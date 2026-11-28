@@ -84,14 +84,14 @@ public class VisionShaderManager {
         if (checkHeld && d <= 3.5) {
             var tag = mc.player.getMainHandItem().getTag();
             String ts = tag == null ? "" : tag.toString().toLowerCase();
-            if (ts.contains("muzzle_silence") || ts.contains("suppress")) { lastGunFlash = now; triggerMuzzleFlash(0.04f); return; }
+            if (ts.contains("muzzle_silence") || ts.contains("suppress")) { lastGunFlash = now; triggerMuzzleFlash(0.09f); return; }
         }
         lastGunFlash = now;
-        triggerMuzzleFlash(d <= 3.5 ? 0.18f : 0.18f * (float) (1.0 - d / 24.0));
+        triggerMuzzleFlash(d <= 3.5 ? 0.26f : 0.26f * (float) (1.0 - d / 24.0));
     }
 
     public static void triggerMuzzleFlash(float intensity) {
-        flashGlare = Math.min(0.36f, Math.max(intensity, flashGlare + intensity * 0.65f));
+        flashGlare = Math.min(0.50f, Math.max(intensity, flashGlare + intensity * 0.65f));
     }
 
     public static void triggerFlash(float intensity) {
