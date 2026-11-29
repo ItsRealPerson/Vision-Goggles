@@ -807,11 +807,14 @@ public class VisionShaderManager {
                 if (isClientNight || (rawSky <= 4 && rawBlock <= 4)) {
                     // Pure black (0.0) outside the scope lens at night / in dark caves / under True Darkness
                     scopeOuterDim = 0.0f;
+                } else if (clientSkyFactor >= 0.75f && rawSky >= 12) {
+                    // Full natural un-dimmed daylight outside the scope lens
+                    scopeOuterDim = 1.0f;
                 } else {
                     float skyAmb = Math.max(0.0f, Math.min(1.0f, (rawSky / 15.0f) * clientSkyFactor));
                     float blockAmb = Math.max(0.0f, Math.min(1.0f, rawBlock / 15.0f));
                     float ambient = Math.max(skyAmb, blockAmb);
-                    scopeOuterDim = (ambient <= 0.30f) ? 0.0f : (ambient * ambient);
+                    scopeOuterDim = (ambient <= 0.30f) ? 0.0f : Math.min(1.0f, ambient * ambient);
                 }
             }
         }
