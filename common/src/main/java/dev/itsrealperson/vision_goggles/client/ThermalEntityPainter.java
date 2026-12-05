@@ -605,7 +605,7 @@ public class ThermalEntityPainter {
     /**
      * Erases ThermalMask pixels occluded by the first-person hand / held weapon.
      * GameRenderer.renderItemInHand() clears the main depth buffer before drawing the hand/gun,
-     * so any pixel with main depth < 1.0 right after renderLevel() belongs to the first-person item.
+     * so any pixel with main depth &lt; 1.0 right after renderLevel() belongs to the first-person item.
      */
     public static void occludeFirstPersonHand() {
         if (!initialized || !maskValidThisFrame || !depthBlitSupported
