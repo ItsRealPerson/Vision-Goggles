@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager.PacketContext;
+import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +37,7 @@ public class ConfigSavePacket {
                 for (ServerPlayer p : player.server.getPlayerList().getPlayers()) {
                     dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayer(p, new ConfigSyncPacket(updatedJson));
                 }
-                System.out.println("[Vision Goggles] Config updated by " + player.getName().getString() + " and broadcasted.");
+                Vision_goggles.LOGGER.info("[Vision Goggles] Config updated by {} and broadcasted.", player.getName().getString());
             }
         });
     }

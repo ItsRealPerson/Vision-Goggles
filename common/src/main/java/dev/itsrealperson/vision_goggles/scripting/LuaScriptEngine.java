@@ -25,6 +25,14 @@ public class LuaScriptEngine {
     private static Globals globals;
     private static final Map<String, Map<String, Object>> EXTERNAL_GLOBAL_TABLES = new ConcurrentHashMap<>();
 
+    private static boolean isClientEnv() {
+        try {
+            return Platform.getEnv() == EnvType.CLIENT;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static synchronized void init() {
         try {
             globals = JsePlatform.standardGlobals();
@@ -60,7 +68,7 @@ public class LuaScriptEngine {
             globals.set("getTime", new ZeroArgFunction() {
                 @Override
                 public LuaValue call() {
-                    if (Platform.getEnv() == EnvType.CLIENT) {
+                    if (isClientEnv()) {
                         try {
                             Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
                             return LuaValue.valueOf((Double) bridge.getMethod("getClientTime").invoke(null));
@@ -79,7 +87,7 @@ public class LuaScriptEngine {
             });
 
             // Register client-specific sub-APIs only if running on a client environment
-            if (Platform.getEnv() == EnvType.CLIENT) {
+            if (isClientEnv()) {
                 try {
                     Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
                     bridge.getMethod("registerClientApis", Globals.class).invoke(null, globals);

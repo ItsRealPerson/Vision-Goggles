@@ -3,6 +3,7 @@ package dev.itsrealperson.vision_goggles.util;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.architectury.platform.Platform;
+import dev.itsrealperson.vision_goggles.Vision_goggles;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -150,7 +151,7 @@ public class ModConfig {
             common = updated;
             updateBatteryMap();
         } catch (Exception e) {
-            System.err.println("[Vision Goggles] Failed to apply synced config: " + e.getMessage());
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to apply synced config: {}", e.getMessage(), e);
         }
     }
 
@@ -169,7 +170,7 @@ public class ModConfig {
                 T loaded = GSON.fromJson(reader, clazz);
                 return loaded != null ? loaded : fallback;
             } catch (IOException e) {
-                e.printStackTrace();
+                Vision_goggles.LOGGER.error("[Vision Goggles] Failed to load config file '{}'", filename, e);
             }
         } else {
             saveConfig(filename, fallback);
@@ -182,7 +183,7 @@ public class ModConfig {
         try (FileWriter writer = new FileWriter(configFile)) {
             GSON.toJson(configObj, writer);
         } catch (IOException e) {
-            e.printStackTrace();
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to save config file '{}'", filename, e);
         }
     }
 
@@ -250,7 +251,7 @@ public class ModConfig {
                 ResourceLocation loc = idStr.contains(":") ? new ResourceLocation(idStr) : new ResourceLocation("minecraft", idStr);
                 BATTERY_MAP.put(loc, charge);
             } catch (Exception e) {
-                System.err.println("[Vision Goggles] Failed to parse config entry: " + entry);
+                Vision_goggles.LOGGER.warn("[Vision Goggles] Failed to parse config entry '{}': {}", entry, e.getMessage());
             }
         }
     }

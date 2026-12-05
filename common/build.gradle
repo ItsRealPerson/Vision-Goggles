@@ -20,4 +20,11 @@ dependencies {
 
     // JEI Common API (Compile only, optional runtime)
     modCompileOnly "mezz.jei:jei-${rootProject.minecraft_version}-common-api:${rootProject.jei_version}"
+
+    // Unit Tests (JUnit 5)
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+test {
+    useJUnitPlatform()
 }

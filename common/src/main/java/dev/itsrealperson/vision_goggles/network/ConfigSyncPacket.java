@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager;
+import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.fabricmc.api.EnvType;
 import net.minecraft.network.FriendlyByteBuf;
@@ -30,7 +31,7 @@ public class ConfigSyncPacket {
 
         context.queue(() -> {
             ModConfig.applyCommonJson(jsonPayload);
-            System.out.println("[Vision Goggles] Config synced from server.");
+            Vision_goggles.LOGGER.info("[Vision Goggles] Config synced from server.");
         });
     }
 }

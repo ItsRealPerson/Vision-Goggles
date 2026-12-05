@@ -52,7 +52,7 @@ public class LuaModuleManager {
         loadAllModules();
     }
 
-    private static Path resolveSafeFile(Path baseDir, String fileName) {
+    public static Path resolveSafeFile(Path baseDir, String fileName) {
         if (fileName == null || fileName.isBlank()
                 || fileName.contains("..")
                 || fileName.contains("/")
