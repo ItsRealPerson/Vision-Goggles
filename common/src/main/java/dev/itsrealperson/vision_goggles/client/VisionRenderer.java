@@ -233,8 +233,8 @@ public class VisionRenderer {
         }
 
         if (hasHelmet) {
-            CompoundTag nbt = helmet.getOrCreateTag();
-            boolean isServerActive = nbt.getBoolean(ModConstants.TAG_ACTIVE);
+            CompoundTag nbt = helmet.getTag();
+            boolean isServerActive = nbt != null && nbt.getBoolean(ModConstants.TAG_ACTIVE);
             
             currentVisionMode = VisionGogglesItem.getActiveVisionMode(helmet);
             int nbtModeId = currentVisionMode != null ? currentVisionMode.getId() : -1;
@@ -252,9 +252,10 @@ public class VisionRenderer {
             }
             
             float maxBattery = (float) goggles.getBatteryCapacity(helmet);
-            float currentBattery = nbt.contains(ModConstants.TAG_BATTERY) ? nbt.getFloat(ModConstants.TAG_BATTERY) : maxBattery;
+            float currentBattery = (nbt != null && nbt.contains(ModConstants.TAG_BATTERY)) ? nbt.getFloat(ModConstants.TAG_BATTERY) : maxBattery;
             currentBatteryPct = currentBattery / maxBattery;
-            boolean isFlashlightActive = nbt.getBoolean(ModConstants.TAG_FLASHLIGHT_ACTIVE) && currentBatteryPct > 0.0f;
+            boolean helmetFlashlightOn = nbt != null && nbt.getBoolean(ModConstants.TAG_FLASHLIGHT_ACTIVE);
+            boolean isFlashlightActive = helmetFlashlightOn && currentBatteryPct > 0.0f;
 
             // Update flip-down / flip-up animation state machine
             GogglesFlipAnimator.updateLocal(isServerActive, true);
@@ -293,7 +294,7 @@ public class VisionRenderer {
             boolean isOpticsActiveAndPowered = isServerActive && isOpticsOn;
 
             lastServerActive = isServerActive;
-            int flashlightModeId = nbt.contains(ModConstants.TAG_FLASHLIGHT_MODE) ? nbt.getInt(ModConstants.TAG_FLASHLIGHT_MODE) : 0;
+            int flashlightModeId = (nbt != null && nbt.contains(ModConstants.TAG_FLASHLIGHT_MODE)) ? nbt.getInt(ModConstants.TAG_FLASHLIGHT_MODE) : 0;
             ItemStack heldFlashlight = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getHeldActiveFlashlight(mc.player);
             if (!heldFlashlight.isEmpty() && !isFlashlightActive) {
                 isFlashlightActive = true;
@@ -301,7 +302,7 @@ public class VisionRenderer {
             }
 
             boolean shouldUpdateFlashlightBattery = !isOpticsActiveAndPowered;
-            if (isFlashlightActive && shouldUpdateFlashlightBattery && !heldFlashlight.isEmpty() && !nbt.getBoolean(ModConstants.TAG_FLASHLIGHT_ACTIVE)) {
+            if (isFlashlightActive && shouldUpdateFlashlightBattery && !heldFlashlight.isEmpty() && !helmetFlashlightOn) {
                 currentBatteryPct = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getBattery(heldFlashlight)
                         / dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY;
             }
@@ -456,6 +457,22 @@ public class VisionRenderer {
         }
     }
 
+    private static final float[] SCRATCH_HIT_RANGES = new float[9];
+    private static final org.joml.Quaternionf SCRATCH_HEAD_ROT = new org.joml.Quaternionf();
+    private static final org.joml.Quaternionf SCRATCH_TORSO_ROT = new org.joml.Quaternionf();
+    private static final org.joml.Quaternionf SCRATCH_BODY_ROT = new org.joml.Quaternionf();
+    private static final org.joml.Vector3f SCRATCH_CAM_DIR = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_CAM_UP = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_CAM_LEFT = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_CAM_RIGHT = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_DIR = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_UP = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_RIGHT = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_POS = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_OFFSET = new org.joml.Vector3f();
+    private static final org.joml.Vector3f SCRATCH_ARM_LOOK = new org.joml.Vector3f();
+    private static final org.joml.Vector3f FLASHLIGHT_COLOR = new org.joml.Vector3f(1.0f, 0.95f, 0.85f);
+
     public static void updateFlashlightEveryFrame(net.minecraft.client.Camera camera, float partialTick) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
@@ -473,13 +490,15 @@ public class VisionRenderer {
             if (playerHelmet.getItem() instanceof ModularGogglesItem modular) {
                 List<ModuleType> utils = modular.getUtilityModules(playerHelmet);
                 boolean hasFlashlight = utils.contains(ModuleType.FLASHLIGHT);
-                CompoundTag helmetNbt = playerHelmet.getOrCreateTag();
-                float batteryLvl = helmetNbt.contains(ModConstants.TAG_BATTERY)
-                        ? helmetNbt.getFloat(ModConstants.TAG_BATTERY)
-                        : (float) modular.getBatteryCapacity(playerHelmet);
-                if (hasFlashlight && helmetNbt.getBoolean(ModConstants.TAG_FLASHLIGHT_ACTIVE) && batteryLvl > 0) {
-                    int modeId = helmetNbt.getInt(ModConstants.TAG_FLASHLIGHT_MODE);
-                    sources.add(new ActiveFlashlightSource(FlashlightSlot.HEAD_GOGGLES, modeId));
+                CompoundTag helmetNbt = playerHelmet.getTag();
+                if (hasFlashlight && helmetNbt != null && helmetNbt.getBoolean(ModConstants.TAG_FLASHLIGHT_ACTIVE)) {
+                    float batteryLvl = helmetNbt.contains(ModConstants.TAG_BATTERY)
+                            ? helmetNbt.getFloat(ModConstants.TAG_BATTERY)
+                            : (float) modular.getBatteryCapacity(playerHelmet);
+                    if (batteryLvl > 0) {
+                        int modeId = helmetNbt.getInt(ModConstants.TAG_FLASHLIGHT_MODE);
+                        sources.add(new ActiveFlashlightSource(FlashlightSlot.HEAD_GOGGLES, modeId));
+                    }
                 }
             }
 
@@ -511,40 +530,40 @@ public class VisionRenderer {
 
             float yaw = player.getViewYRot(partialTick);
             float pitch = player.getViewXRot(partialTick);
-            org.joml.Quaternionf headRot = new org.joml.Quaternionf()
+            org.joml.Quaternionf headRot = SCRATCH_HEAD_ROT.identity()
                 .rotationY((float) Math.toRadians(-yaw))
                 .rotateX((float) Math.toRadians(pitch));
 
             for (ActiveFlashlightSource src : sources) {
                 net.minecraft.world.phys.Vec3 originWorld;
-                org.joml.Vector3f dir;
-                org.joml.Vector3f up;
-                org.joml.Vector3f right;
+                org.joml.Vector3f dir = SCRATCH_DIR;
+                org.joml.Vector3f up = SCRATCH_UP;
+                org.joml.Vector3f right = SCRATCH_RIGHT;
 
                 if (isFirstPerson) {
-                    org.joml.Vector3f camDir = headRot.transform(new org.joml.Vector3f(0, 0, 1));
-                    org.joml.Vector3f camUp = headRot.transform(new org.joml.Vector3f(0, 1, 0));
+                    org.joml.Vector3f camDir = headRot.transform(SCRATCH_CAM_DIR.set(0, 0, 1));
+                    org.joml.Vector3f camUp = headRot.transform(SCRATCH_CAM_UP.set(0, 1, 0));
                     // In Minecraft's right-handed world space (yaw=0 -> +Z South, +Y Up),
                     // headRot(+1,0,0) points LEFT (+X East) and headRot(-1,0,0) points RIGHT (-X West).
-                    org.joml.Vector3f camLeft = headRot.transform(new org.joml.Vector3f(1, 0, 0));
-                    org.joml.Vector3f camRight = headRot.transform(new org.joml.Vector3f(-1, 0, 0));
+                    org.joml.Vector3f camLeft = headRot.transform(SCRATCH_CAM_LEFT.set(1, 0, 0));
+                    org.joml.Vector3f camRight = headRot.transform(SCRATCH_CAM_RIGHT.set(-1, 0, 0));
 
                     switch (src.slot) {
                         case HEAD_GOGGLES -> {
                             originWorld = camPos.add(camUp.x * 0.08 + camLeft.x * 0.12,
                                                      camUp.y * 0.08 + camLeft.y * 0.12,
                                                      camUp.z * 0.08 + camLeft.z * 0.12);
-                            dir = new org.joml.Vector3f(camDir);
-                            up = new org.joml.Vector3f(camUp);
-                            right = new org.joml.Vector3f(camRight);
+                            dir.set(camDir);
+                            up.set(camUp);
+                            right.set(camRight);
                         }
                         case TORSO_CHEST -> {
                             originWorld = camPos.add(-camUp.x * 0.35 + camLeft.x * 0.18 + camDir.x * 0.15,
                                                      -camUp.y * 0.35 + camLeft.y * 0.18 + camDir.y * 0.15,
                                                      -camUp.z * 0.35 + camLeft.z * 0.18 + camDir.z * 0.15);
-                            dir = new org.joml.Vector3f(camDir);
-                            up = new org.joml.Vector3f(camUp);
-                            right = new org.joml.Vector3f(camRight);
+                            dir.set(camDir);
+                            up.set(camUp);
+                            right.set(camRight);
                         }
                         case MAIN_HAND -> {
                             boolean isRightArm = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
@@ -554,9 +573,9 @@ public class VisionRenderer {
                                                      -camUp.z * 0.25 + camRight.z * (0.32 * handSide) + camDir.z * 0.35);
                             net.minecraft.world.phys.Vec3 target = camPos.add(camDir.x * 30.0, camDir.y * 30.0, camDir.z * 30.0);
                             net.minecraft.world.phys.Vec3 delta = target.subtract(originWorld).normalize();
-                            dir = new org.joml.Vector3f((float) delta.x, (float) delta.y, (float) delta.z);
-                            up = new org.joml.Vector3f(camUp);
-                            right = new org.joml.Vector3f(camRight);
+                            dir.set((float) delta.x, (float) delta.y, (float) delta.z);
+                            up.set(camUp);
+                            right.set(camRight);
                         }
                         case OFF_HAND -> {
                             boolean isRightArm = player.getMainArm() != net.minecraft.world.entity.HumanoidArm.RIGHT;
@@ -566,15 +585,15 @@ public class VisionRenderer {
                                                      -camUp.z * 0.25 + camRight.z * (0.32 * handSide) + camDir.z * 0.35);
                             net.minecraft.world.phys.Vec3 target = camPos.add(camDir.x * 30.0, camDir.y * 30.0, camDir.z * 30.0);
                             net.minecraft.world.phys.Vec3 delta = target.subtract(originWorld).normalize();
-                            dir = new org.joml.Vector3f((float) delta.x, (float) delta.y, (float) delta.z);
-                            up = new org.joml.Vector3f(camUp);
-                            right = new org.joml.Vector3f(camRight);
+                            dir.set((float) delta.x, (float) delta.y, (float) delta.z);
+                            up.set(camUp);
+                            right.set(camRight);
                         }
                         default -> {
                             originWorld = player.getEyePosition(partialTick);
-                            dir = new org.joml.Vector3f(camDir);
-                            up = new org.joml.Vector3f(camUp);
-                            right = new org.joml.Vector3f(camRight);
+                            dir.set(camDir);
+                            up.set(camUp);
+                            right.set(camRight);
                         }
                     }
                 } else {
@@ -587,61 +606,59 @@ public class VisionRenderer {
                     switch (src.slot) {
                         case HEAD_GOGGLES -> {
                             originWorld = player.getEyePosition(partialTick);
-                            dir = headRot.transform(new org.joml.Vector3f(0, 0, 1));
-                            up = headRot.transform(new org.joml.Vector3f(0, 1, 0));
-                            right = headRot.transform(new org.joml.Vector3f(1, 0, 0));
+                            headRot.transform(dir.set(0, 0, 1));
+                            headRot.transform(up.set(0, 1, 0));
+                            headRot.transform(right.set(1, 0, 0));
                         }
                         case TORSO_CHEST -> {
                             double torsoY = py + (player.isCrouching() ? 1.05 : 1.25);
                             float bodyPitch = player.isCrouching() ? 28.6f : 0.0f;
-                            org.joml.Quaternionf torsoRot = new org.joml.Quaternionf()
+                            org.joml.Quaternionf torsoRot = SCRATCH_TORSO_ROT.identity()
                                 .rotationY((float) Math.toRadians(-bodyYaw))
                                 .rotateX((float) Math.toRadians(bodyPitch));
 
-                            org.joml.Vector3f localOffset = torsoRot.transform(new org.joml.Vector3f(0.18f, -0.20f, 0.16f));
+                            org.joml.Vector3f localOffset = torsoRot.transform(SCRATCH_OFFSET.set(0.18f, -0.20f, 0.16f));
                             originWorld = new net.minecraft.world.phys.Vec3(px + localOffset.x, torsoY + localOffset.y, pz + localOffset.z);
 
-                            dir = torsoRot.transform(new org.joml.Vector3f(0, 0, 1));
-                            up = torsoRot.transform(new org.joml.Vector3f(0, 1, 0));
-                            right = torsoRot.transform(new org.joml.Vector3f(1, 0, 0));
+                            torsoRot.transform(dir.set(0, 0, 1));
+                            torsoRot.transform(up.set(0, 1, 0));
+                            torsoRot.transform(right.set(1, 0, 0));
                         }
                         case MAIN_HAND -> {
                             boolean isRightArm = player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
                             originWorld = computeArmHandWorldPos(player, px, py, pz, bodyYaw, headRot, isRightArm, partialTick);
-                            dir = headRot.transform(new org.joml.Vector3f(0, 0, 1));
-                            up = headRot.transform(new org.joml.Vector3f(0, 1, 0));
-                            right = headRot.transform(new org.joml.Vector3f(1, 0, 0));
+                            headRot.transform(dir.set(0, 0, 1));
+                            headRot.transform(up.set(0, 1, 0));
+                            headRot.transform(right.set(1, 0, 0));
                         }
                         case OFF_HAND -> {
                             boolean isRightArm = player.getMainArm() != net.minecraft.world.entity.HumanoidArm.RIGHT;
                             originWorld = computeArmHandWorldPos(player, px, py, pz, bodyYaw, headRot, isRightArm, partialTick);
-                            dir = headRot.transform(new org.joml.Vector3f(0, 0, 1));
-                            up = headRot.transform(new org.joml.Vector3f(0, 1, 0));
-                            right = headRot.transform(new org.joml.Vector3f(1, 0, 0));
+                            headRot.transform(dir.set(0, 0, 1));
+                            headRot.transform(up.set(0, 1, 0));
+                            headRot.transform(right.set(1, 0, 0));
                         }
                         default -> {
                             originWorld = player.getEyePosition(partialTick);
-                            dir = headRot.transform(new org.joml.Vector3f(0, 0, 1));
-                            up = headRot.transform(new org.joml.Vector3f(0, 1, 0));
-                            right = headRot.transform(new org.joml.Vector3f(1, 0, 0));
+                            headRot.transform(dir.set(0, 0, 1));
+                            headRot.transform(up.set(0, 1, 0));
+                            headRot.transform(right.set(1, 0, 0));
                         }
                     }
                 }
 
-                org.joml.Vector3f pos = new org.joml.Vector3f(
+                org.joml.Vector3f pos = SCRATCH_POS.set(
                     (float)(originWorld.x - camPos.x),
                     (float)(originWorld.y - camPos.y),
                     (float)(originWorld.z - camPos.z)
                 );
 
-                org.joml.Vector3f color = new org.joml.Vector3f(1.0f, 0.95f, 0.85f);
                 FlashlightMode fMode = FlashlightMode.byId(src.modeId);
 
-                float[] hitRanges = new float[9];
-                hitRanges[0] = performRaycast(player, originWorld, dir, fMode.range);
+                SCRATCH_HIT_RANGES[0] = performRaycast(player, originWorld, dir, fMode.range);
 
                 boolean isLocal = isLocalPlayer && isFirstPerson;
-                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, color, fMode, hitRanges, isLocal, false);
+                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false);
             }
         }
     }
@@ -651,11 +668,11 @@ public class VisionRenderer {
         // With bodyRot = rotationY(-bodyYaw), (+X) maps to the player's LEFT shoulder and (-X) maps to the RIGHT shoulder.
         float sideSign = rightArm ? -1.0f : 1.0f;
 
-        org.joml.Quaternionf bodyRot = new org.joml.Quaternionf().rotationY((float) Math.toRadians(-bodyYaw));
-        org.joml.Vector3f shoulderOffset = bodyRot.transform(new org.joml.Vector3f(sideSign * 0.35f, 0.0f, 0.0f));
+        org.joml.Quaternionf bodyRot = SCRATCH_BODY_ROT.identity().rotationY((float) Math.toRadians(-bodyYaw));
+        org.joml.Vector3f shoulderOffset = bodyRot.transform(SCRATCH_OFFSET.set(sideSign * 0.35f, 0.0f, 0.0f));
         net.minecraft.world.phys.Vec3 shoulderPos = new net.minecraft.world.phys.Vec3(px + shoulderOffset.x, shoulderY + shoulderOffset.y, pz + shoulderOffset.z);
 
-        org.joml.Vector3f armLook = headRot.transform(new org.joml.Vector3f(0, 0, 1));
+        org.joml.Vector3f armLook = headRot.transform(SCRATCH_ARM_LOOK.set(0, 0, 1));
         return shoulderPos.add(armLook.x * 0.38, armLook.y * 0.38 - 0.22, armLook.z * 0.38);
     }
 

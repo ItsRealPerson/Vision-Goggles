@@ -46,17 +46,6 @@ void main() {
         uv = center + distVec * (dist * dist * 0.45 + 0.82);
     }
 
-    // Zoom-dependent distortions
-    if (focus > 0.0) {
-        // Slight chromatic aberration on edges when focused
-        float ab = focus * 0.003 * dist;
-        float r = texture(DiffuseSampler, uv + vec2(ab, 0.0)).r;
-        float g = texture(DiffuseSampler, uv).g;
-        float b = texture(DiffuseSampler, uv - vec2(ab, 0.0)).b;
-        // We'll apply this to the lum calculation later if needed, 
-        // but for now let's just use it to shift the baseColor
-    }
-
     float wear = 0.0;
     float globalAlpha = 1.0;
     if (battery < 0.15) {

@@ -25,7 +25,8 @@ public class MixinFogRenderer {
             if (entity instanceof Player player) {
                 ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
                 if (!helmet.isEmpty() && helmet.getItem() instanceof VisionGogglesItem) {
-                    if (helmet.getOrCreateTag().getBoolean(ModConstants.TAG_ACTIVE)) {
+                    var tag = helmet.getTag();
+                    if (tag != null && tag.getBoolean(ModConstants.TAG_ACTIVE)) {
                         VisionMode mode = VisionGogglesItem.getActiveVisionMode(helmet);
                         
                         if (mode == VisionMode.HYDRO) {

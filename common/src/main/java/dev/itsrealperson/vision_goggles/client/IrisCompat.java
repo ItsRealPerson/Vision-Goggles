@@ -15,18 +15,31 @@ public final class IrisCompat {
     private static boolean lookupAttempted = false;
     private static Object irisApiInstance = null;
     private static Method isShaderPackInUseMethod = null;
+    private static boolean irisLoaded = false;
     private static boolean warnedThisSession = false;
 
     private IrisCompat() {}
 
-    public static boolean isShaderPackInUse() {
+    private static void ensureLookup() {
         if (!lookupAttempted) {
             lookupAttempted = true;
             resolveApi("net.irisshaders.iris.api.v0.IrisApi");
             if (irisApiInstance == null) {
                 resolveApi("net.coderbot.iris.api.v0.IrisApi");
             }
+            irisLoaded = (irisApiInstance != null)
+                    || dev.architectury.platform.Platform.isModLoaded("iris")
+                    || dev.architectury.platform.Platform.isModLoaded("oculus");
         }
+    }
+
+    public static boolean isIrisLoaded() {
+        ensureLookup();
+        return irisLoaded;
+    }
+
+    public static boolean isShaderPackInUse() {
+        ensureLookup();
         if (irisApiInstance == null || isShaderPackInUseMethod == null) {
             return false;
         }

@@ -30,14 +30,12 @@ public class MixinGameRenderer {
      *
      * Injecting after renderLevel() also means this only fires when a world is loaded,
      * so it never runs in the main menu or loading screens.
-     *
-     * require = 0: if the target method signature ever changes, fail silently rather than crash.
      */
     @Inject(method = "render",
             at = @At(value = "INVOKE",
                      target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V",
                      shift = At.Shift.BEFORE),
-            require = 0)
+            require = 1)
     private void vision_goggles$syncFlipBeforeLevel(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
         VisionRenderer.syncOpticsForRenderFrame(Minecraft.getInstance());
     }
@@ -46,7 +44,7 @@ public class MixinGameRenderer {
             at = @At(value = "INVOKE",
                      target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJLcom/mojang/blaze3d/vertex/PoseStack;)V",
                      shift = At.Shift.AFTER),
-            require = 0)
+            require = 1)
     private void vision_goggles$processOurShader(float partialTick, long nanoTime, boolean renderLevel, CallbackInfo ci) {
         dev.itsrealperson.vision_goggles.client.ThermalEntityPainter.occludeFirstPersonHand();
         VisionShaderManager.processShader(partialTick);
@@ -92,7 +90,8 @@ public class MixinGameRenderer {
         if (livingEntity instanceof Player player) {
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
             if (!helmet.isEmpty() && helmet.getItem() instanceof VisionGogglesItem) {
-                if (!helmet.getOrCreateTag().getBoolean(ModConstants.TAG_ACTIVE)) {
+                var tag = helmet.getTag();
+                if (tag == null || !tag.getBoolean(ModConstants.TAG_ACTIVE)) {
                     MobEffectInstance effect = livingEntity.getEffect(MobEffects.NIGHT_VISION);
                     if (effect != null && !effect.isVisible() && !effect.showIcon()) {
                         cir.setReturnValue(0.0f);

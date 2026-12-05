@@ -52,19 +52,34 @@ public class LuaModuleManager {
         loadAllModules();
     }
 
+    private static Path resolveSafeFile(Path baseDir, String fileName) {
+        if (fileName == null || fileName.isBlank()
+                || fileName.contains("..")
+                || fileName.contains("/")
+                || fileName.contains("\\")) {
+            throw new IllegalArgumentException("Invalid Lua script fileName: " + fileName);
+        }
+        Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        Path target = normalizedBase.resolve(fileName).normalize();
+        if (!target.startsWith(normalizedBase) || target.equals(normalizedBase)) {
+            throw new IllegalArgumentException("Lua script path escapes target directory: " + fileName);
+        }
+        return target;
+    }
+
     public static synchronized void syncExternalScriptIfInitialized(String fileName, String luaSource) {
         if (!initialized) {
             return;
         }
+        Path modulesDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
+        Path scriptsDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("scripts");
+        Path moduleTarget = resolveSafeFile(modulesDir, fileName);
+        Path scriptTarget = resolveSafeFile(scriptsDir, fileName);
         try {
-            Path modulesDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
-            Path scriptsDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("scripts");
             Files.createDirectories(modulesDir);
             Files.createDirectories(scriptsDir);
 
-            Path moduleTarget = modulesDir.resolve(fileName);
             Files.writeString(moduleTarget, luaSource, java.nio.charset.StandardCharsets.UTF_8);
-            Path scriptTarget = scriptsDir.resolve(fileName);
             Files.writeString(scriptTarget, luaSource, java.nio.charset.StandardCharsets.UTF_8);
 
             loadModuleFile(moduleTarget.toFile());
@@ -245,13 +260,18 @@ public class LuaModuleManager {
                 Path scriptsDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("scripts");
                 Files.createDirectories(scriptsDir);
                 for (Map.Entry<String, String> entry : externalScripts.entrySet()) {
-                    File moduleTarget = new File(dir, entry.getKey());
-                    if (!moduleTarget.exists() || shouldUpgradeBundledScript(moduleTarget)) {
-                        Files.writeString(moduleTarget.toPath(), entry.getValue(), java.nio.charset.StandardCharsets.UTF_8);
-                    }
-                    Path scriptTarget = scriptsDir.resolve(entry.getKey());
-                    if (!Files.exists(scriptTarget)) {
-                        Files.writeString(scriptTarget, entry.getValue(), java.nio.charset.StandardCharsets.UTF_8);
+                    try {
+                        Path moduleTargetPath = resolveSafeFile(dir.toPath(), entry.getKey());
+                        File moduleTarget = moduleTargetPath.toFile();
+                        if (!moduleTarget.exists() || shouldUpgradeBundledScript(moduleTarget)) {
+                            Files.writeString(moduleTargetPath, entry.getValue(), java.nio.charset.StandardCharsets.UTF_8);
+                        }
+                        Path scriptTarget = resolveSafeFile(scriptsDir, entry.getKey());
+                        if (!Files.exists(scriptTarget)) {
+                            Files.writeString(scriptTarget, entry.getValue(), java.nio.charset.StandardCharsets.UTF_8);
+                        }
+                    } catch (IllegalArgumentException iae) {
+                        Vision_goggles.LOGGER.warn("[Vision Goggles] Rejected unsafe external Lua script name '{}': {}", entry.getKey(), iae.getMessage());
                     }
                 }
             }

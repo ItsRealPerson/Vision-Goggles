@@ -18,6 +18,11 @@ public class ModClient {
         ModKeyMappings.init();
         VisionRenderer.init();
 
+        dev.architectury.registry.ReloadListenerRegistry.register(
+                net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
+                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> VisionShaderManager.clearCache()
+        );
+
         // Registrar módulos del HUD (El orden importa: los primeros se dibujan debajo)
         VisionHUDOverlay.registerModule(new DurabilityModule()); // Primero las grietas (fondo)
         VisionHUDOverlay.registerModule(new GogglesStatusModule()); // Batería y Modo (Encima)

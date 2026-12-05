@@ -41,6 +41,8 @@ public class LuaScriptEngine {
             globals.set("io", LuaValue.NIL);
             globals.set("loadfile", LuaValue.NIL);
             globals.set("dofile", LuaValue.NIL);
+            globals.set("load", LuaValue.NIL);
+            globals.set("loadstring", LuaValue.NIL);
             globals.set("debug", LuaValue.NIL);
 
             // Sanitize 'os' table: retain only safe clock/time functions

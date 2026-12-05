@@ -644,10 +644,11 @@ public class VisionShaderManager {
                 if (!otherHelmet.isEmpty() && otherHelmet.getItem() instanceof dev.itsrealperson.vision_goggles.item.ModularGogglesItem otherModular) {
                     java.util.List<dev.itsrealperson.vision_goggles.util.ModuleType> otherUtils = otherModular.getUtilityModules(otherHelmet);
                     boolean flashlightInstalled = otherUtils.contains(dev.itsrealperson.vision_goggles.util.ModuleType.FLASHLIGHT);
-                    boolean flashlightOn = otherHelmet.getOrCreateTag().getBoolean(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_ACTIVE);
+                    var otherTag = otherHelmet.getTag();
+                    boolean flashlightOn = otherTag != null && otherTag.getBoolean(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_ACTIVE);
                     hasModFlashlight = flashlightInstalled && flashlightOn;
                     if (hasModFlashlight) {
-                        int modeId = otherHelmet.getOrCreateTag().getInt(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_MODE);
+                        int modeId = otherTag.getInt(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_MODE);
                         flashMode = dev.itsrealperson.vision_goggles.util.FlashlightMode.byId(modeId);
                     }
                 }
@@ -701,23 +702,24 @@ public class VisionShaderManager {
             net.minecraft.world.item.ItemStack myHelmet = dev.itsrealperson.vision_goggles.util.PlatformMethods.getEquippedHelmet(mc.player);
             if (!myHelmet.isEmpty() && myHelmet.getItem() instanceof dev.itsrealperson.vision_goggles.item.ModularGogglesItem myModular) {
                 if (myModular.getUtilityModules(myHelmet).contains(dev.itsrealperson.vision_goggles.util.ModuleType.FLASHLIGHT)) {
-                    var myTag = myHelmet.getOrCreateTag();
-                    float helmetBatt = myTag.contains(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_BATTERY)
-                            ? myTag.getFloat(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_BATTERY)
-                            : (float) myModular.getBatteryCapacity(myHelmet);
-                    if (myTag.getBoolean(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_ACTIVE) && helmetBatt > 0.0f) {
-                        int myModeId = myTag.getInt(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_MODE);
-                        dev.itsrealperson.vision_goggles.util.FlashlightMode myFlashMode = dev.itsrealperson.vision_goggles.util.FlashlightMode.byId(myModeId);
-                        if (myFlashMode == dev.itsrealperson.vision_goggles.util.FlashlightMode.STROBE) {
-                            float residual = 0.04f;
-                            if (targetGlare < residual) targetGlare = residual;
-                            float pulse = 0.38f * dev.itsrealperson.vision_goggles.util.FlashlightMode.getStrobeFactor(System.nanoTime());
-                            if (strobeGlarePulse < pulse) strobeGlarePulse = pulse;
-                        } else {
-                            float flashIntensity = Math.max(1.25f, myFlashMode.glareIntensity);
-                            if (targetGlare < flashIntensity) targetGlare = flashIntensity;
+                    var myTag = myHelmet.getTag();
+                    if (myTag != null && myTag.getBoolean(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_ACTIVE)) {
+                        float helmetBatt = myTag.contains(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_BATTERY)
+                                ? myTag.getFloat(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_BATTERY)
+                                : (float) myModular.getBatteryCapacity(myHelmet);
+                        if (helmetBatt > 0.0f) {
+                            int myModeId = myTag.getInt(dev.itsrealperson.vision_goggles.util.ModConstants.TAG_FLASHLIGHT_MODE);
+                            dev.itsrealperson.vision_goggles.util.FlashlightMode myFlashMode = dev.itsrealperson.vision_goggles.util.FlashlightMode.byId(myModeId);
+                            if (myFlashMode == dev.itsrealperson.vision_goggles.util.FlashlightMode.STROBE) {
+                                float residual = 0.04f;
+                                if (targetGlare < residual) targetGlare = residual;
+                                float pulse = 0.38f * dev.itsrealperson.vision_goggles.util.FlashlightMode.getStrobeFactor(System.nanoTime());
+                                if (strobeGlarePulse < pulse) strobeGlarePulse = pulse;
+                            } else {
+                                float flashIntensity = Math.max(1.25f, myFlashMode.glareIntensity);
+                                if (targetGlare < flashIntensity) targetGlare = flashIntensity;
+                            }
                         }
-
                     }
                 }
             }
@@ -866,7 +868,7 @@ public class VisionShaderManager {
                 }
             }
         }
-        return dev.architectury.platform.Platform.isModLoaded("computercraft");
+        return false;
     }
 
     private static boolean isHoldingLight(net.minecraft.world.item.ItemStack stack) {

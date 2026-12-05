@@ -77,6 +77,9 @@ public class ShaderRewriter {
             "}";
 
     public static boolean isIrisCallerOnStack() {
+        if (!dev.itsrealperson.vision_goggles.client.IrisCompat.isIrisLoaded()) {
+            return false;
+        }
         for (StackTraceElement el : Thread.currentThread().getStackTrace()) {
             String cls = el.getClassName();
             if (cls.startsWith("net.irisshaders.") || cls.startsWith("net.coderbot.iris.")) {
