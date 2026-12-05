@@ -167,9 +167,6 @@ public class VisionRenderer {
     }
 
     public static void onClientTick(Minecraft mc) {
-        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.KEYBINDS)) {
-            return;
-        }
         if (mc.player == null || mc.level == null) {
             GogglesEquipAnimator.reset();
             return;
@@ -198,47 +195,55 @@ public class VisionRenderer {
         boolean hasSonar = hasHelmet && goggles.hasModule(helmet, ModConstants.ID_SONAR);
         boolean hasZoom = hasHelmet && goggles.hasModule(helmet, ModConstants.ID_ZOOM);
 
-        // 'N' Key: Quick tap (< 220ms) = Toggle on/off; Long press (> 220ms) = Tactical Radial Menu
-        if (ModKeyMappings.toggleGrayscaleKey.isDown()) {
-            if (mc.screen != null) {
-                nKeyHoldStart = 0L;
-                radialMenuOpened = false;
-            } else if (nKeyHoldStart == 0L) {
-                nKeyHoldStart = System.currentTimeMillis();
-                radialMenuOpened = false;
-            } else if (!radialMenuOpened && (System.currentTimeMillis() - nKeyHoldStart > 220L)) {
-                if (hasHelmet || dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
-                    radialMenuOpened = true;
-                    mc.setScreen(new dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen());
-                }
-            }
+        boolean keybindsSuppressed = VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.KEYBINDS);
+        if (keybindsSuppressed) {
+            nKeyHoldStart = 0L;
+            radialMenuOpened = false;
+            while (ModKeyMappings.toggleFlashlightKey.consumeClick()) {}
+            while (ModKeyMappings.cycleFlashlightModeKey.consumeClick()) {}
+            while (ModKeyMappings.markTargetKey.consumeClick()) {}
         } else {
-            if (nKeyHoldStart != 0L) {
-                if (!radialMenuOpened) {
-                    NetworkManager.INSTANCE.sendToServer(new ToggleNVGPacket(false));
+            // 'N' Key: Quick tap (< 220ms) = Toggle on/off; Long press (> 220ms) = Tactical Radial Menu
+            if (ModKeyMappings.toggleGrayscaleKey.isDown()) {
+                if (mc.screen != null) {
+                    nKeyHoldStart = 0L;
+                    radialMenuOpened = false;
+                } else if (nKeyHoldStart == 0L) {
+                    nKeyHoldStart = System.currentTimeMillis();
+                    radialMenuOpened = false;
+                } else if (!radialMenuOpened && (System.currentTimeMillis() - nKeyHoldStart > 220L)) {
+                    if (hasHelmet || dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
+                        radialMenuOpened = true;
+                        mc.setScreen(new dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen());
+                    }
                 }
-                nKeyHoldStart = 0L;
-                radialMenuOpened = false;
+            } else {
+                if (nKeyHoldStart != 0L) {
+                    if (!radialMenuOpened) {
+                        NetworkManager.INSTANCE.sendToServer(new ToggleNVGPacket(false));
+                    }
+                    nKeyHoldStart = 0L;
+                    radialMenuOpened = false;
+                }
             }
-        }
 
-        
-        while (ModKeyMappings.toggleFlashlightKey.consumeClick()) {
-            if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
-                NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.ToggleFlashlightPacket());
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_SWITCH.get(), 1.0F));
+            while (ModKeyMappings.toggleFlashlightKey.consumeClick()) {
+                if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
+                    NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.ToggleFlashlightPacket());
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_SWITCH.get(), 1.0F));
+                }
             }
-        }
-        
-        while (ModKeyMappings.cycleFlashlightModeKey.consumeClick()) {
-            if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
-                NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.CycleFlashlightModePacket());
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_MODE.get(), 1.0F));
-            }
-        }
 
-        while (ModKeyMappings.markTargetKey.consumeClick()) {
-            VisionHUDOverlay.handleMarkTargetKey(mc);
+            while (ModKeyMappings.cycleFlashlightModeKey.consumeClick()) {
+                if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
+                    NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.CycleFlashlightModePacket());
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_MODE.get(), 1.0F));
+                }
+            }
+
+            while (ModKeyMappings.markTargetKey.consumeClick()) {
+                VisionHUDOverlay.handleMarkTargetKey(mc);
+            }
         }
 
         if (hasHelmet) {
@@ -344,7 +349,7 @@ public class VisionRenderer {
                 mc.player.playSound(dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(), 1.0f, 1.0f);
             }
 
-            if (isOpticsActiveAndPowered && hasZoom && (ModKeyMappings.zoomKey.isDown() || zoomLocked)) {
+            if (isOpticsActiveAndPowered && hasZoom && ((!keybindsSuppressed && ModKeyMappings.zoomKey.isDown()) || zoomLocked)) {
                 zoomActive = true;
                 if (targetZoomFactor < 1.2f) {
                     targetZoomFactor = 2.5f; // Default starting magnification
