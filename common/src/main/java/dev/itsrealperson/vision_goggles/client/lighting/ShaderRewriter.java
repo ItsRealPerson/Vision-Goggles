@@ -1,5 +1,6 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
+import dev.itsrealperson.vision_goggles.Vision_goggles;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceProvider;
 import net.minecraft.resources.ResourceLocation;
@@ -126,7 +127,7 @@ public class ShaderRewriter {
                     byte[] patchedBytes = patched.getBytes(StandardCharsets.UTF_8);
                     return Optional.of(new Resource(res.source(), () -> new ByteArrayInputStream(patchedBytes), () -> res.metadata()));
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    Vision_goggles.LOGGER.error("Failed to rewrite shader resource {}", location, e);
                 }
             }
             return resourceOpt;
