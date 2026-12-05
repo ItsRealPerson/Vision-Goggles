@@ -27,8 +27,26 @@ import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
 /**
- * Client-only public API for Vision Goggles 2.0.0 addons (optical spectrum state, IR spotlight injection,
- * NVG glare triggers, thermal entity overrides/modifiers, and HUD layers).
+ * Client-only public API for Vision Goggles addons (optical spectrum state, IR spotlight injection,
+ * NVG glare triggers, thermal entity overrides/modifiers, suppression layers, and HUD overlays).
+ *
+ * <p><b>Side:</b> Client-only ({@link EnvType#CLIENT}). Never reference or invoke from dedicated
+ * server code or server threads; use {@link VisionGogglesAPI} for common/server-safe queries.</p>
+ *
+ * <p><b>Thread safety:</b> Callback registration methods ({@link #registerFrameLightEmitter},
+ * {@link #registerThermalEntityModifier}, {@link #registerThermalEntityColorOverride},
+ * {@link #registerHudOverlayLayer}) are backed by {@link CopyOnWriteArrayList} and safe to call
+ * during client initialization. Suppression calls delegate to the synchronized
+ * {@link ClientSuppression} registry. Rendering, uniform emission, and optical state queries
+ * should be invoked on the Minecraft client render/tick thread (external override fields are
+ * {@code volatile} for safe visibility).</p>
+ *
+ * <p><b>Stability &amp; Deprecation Policy:</b> Public client API stable since {@code 2.0.0}.
+ * Compatibility aliases are retained for satellite addons; any future removal or breaking change
+ * will first be marked with {@code @Deprecated(since = "<version>", forRemoval = true)} and kept
+ * for at least one minor release cycle before removal.</p>
+ *
+ * @since 2.0.0
  */
 @Environment(EnvType.CLIENT)
 public final class VisionGogglesClientAPI {
@@ -159,14 +177,32 @@ public final class VisionGogglesClientAPI {
         return mode != null ? mode : VisionRenderer.getCurrentVisionMode();
     }
 
+    /**
+     * Returns the local player's current goggles battery percentage in {@code [0.0, 100.0]}.
+     *
+     * @return battery percentage
+     * @since 2.0.0
+     */
     public static float getBatteryPercent() {
         return VisionRenderer.getCurrentBatteryPct();
     }
 
+    /**
+     * Returns {@code true} if the local player's optical zoom is currently engaged.
+     *
+     * @return {@code true} when zoomed in
+     * @since 2.0.0
+     */
     public static boolean isZoomActive() {
         return VisionRenderer.isZoomActive();
     }
 
+    /**
+     * Returns the current optical zoom magnification factor ({@code 1.0f} when unzoomed).
+     *
+     * @return current zoom factor
+     * @since 2.0.0
+     */
     public static float getZoomFactor() {
         return VisionRenderer.getCurrentZoomFactor();
     }
@@ -298,6 +334,15 @@ public final class VisionGogglesClientAPI {
         }
     }
 
+    /**
+     * Evaluates all registered thermal entity heat modifiers for {@code entity}, clamping the
+     * resulting normalized heat value to {@code [0.0f, 1.0f]}.
+     *
+     * @param entity   living entity being rendered into the thermal mask
+     * @param baseHeat baseline heat value in {@code [0.0f, 1.0f]}
+     * @return modified heat value in {@code [0.0f, 1.0f]}
+     * @since 2.0.0
+     */
     public static float applyThermalEntityModifiers(LivingEntity entity, float baseHeat) {
         float heat = baseHeat;
         for (BiFunction<LivingEntity, Float, Float> mod : THERMAL_ENTITY_MODIFIERS) {
@@ -334,6 +379,13 @@ public final class VisionGogglesClientAPI {
         }
     }
 
+    /**
+     * Resolves the first matching custom thermal RGB color override for {@code entity}.
+     *
+     * @param entity living entity being rendered; may be {@code null}
+     * @return packed {@code 0xRRGGBB} color override, or {@code null} if none matched
+     * @since 2.0.0
+     */
     public static Integer resolveThermalEntityColorOverride(LivingEntity entity) {
         if (entity == null) {
             return null;
@@ -368,6 +420,14 @@ public final class VisionGogglesClientAPI {
         }
     }
 
+    /**
+     * Internal hook invoked by {@link VisionHUDOverlay#render(GuiGraphics, float)} to render all
+     * registered {@link BiConsumer} HUD overlay layers.
+     *
+     * @param gui          active GUI graphics context
+     * @param partialTicks frame partial tick
+     * @since 2.0.0
+     */
     public static void renderHudOverlayLayers(GuiGraphics gui, float partialTicks) {
         for (BiConsumer<GuiGraphics, Float> layer : HUD_OVERLAY_LAYERS) {
             try {
@@ -377,8 +437,22 @@ public final class VisionGogglesClientAPI {
         }
     }
 
+    /**
+     * Functional interface for custom HUD overlay layers rendered while Vision Goggles are active.
+     *
+     * @since 2.0.0
+     */
     @FunctionalInterface
     public interface HudOverlayLayer {
+        /**
+         * Renders a custom HUD overlay layer on the client render thread.
+         *
+         * @param gui          active GUI graphics context
+         * @param goggles      equipped goggles stack
+         * @param partialTicks frame partial tick
+         * @param width        scaled GUI width
+         * @param height       scaled GUI height
+         */
         void render(GuiGraphics gui, ItemStack goggles, float partialTicks, int width, int height);
     }
 
@@ -414,30 +488,73 @@ public final class VisionGogglesClientAPI {
 
     // --- Reference-counted client suppression API ---
 
+    /**
+     * Pushes a reference-counted suppression for {@code layer} attributed to {@code source}.
+     * Thread-safe; delegates to {@link ClientSuppression#push(ClientSuppression.Layer, String)}.
+     *
+     * @param layer  client subsystem layer to suppress
+     * @param source caller identifier (e.g. addon mod ID)
+     * @since 2.0.0
+     */
     public static void pushSuppression(ClientSuppression.Layer layer, String source) {
         ClientSuppression.push(layer, source);
     }
 
+    /**
+     * Pops a previously pushed suppression for {@code layer} attributed to {@code source}.
+     * Thread-safe; delegates to {@link ClientSuppression#pop(ClientSuppression.Layer, String)}.
+     *
+     * @param layer  client subsystem layer to unsuppress
+     * @param source caller identifier matching the earlier {@link #pushSuppression}
+     * @since 2.0.0
+     */
     public static void popSuppression(ClientSuppression.Layer layer, String source) {
         ClientSuppression.pop(layer, source);
     }
 
+    /**
+     * Returns {@code true} if {@code layer} is currently suppressed by at least one source.
+     *
+     * @param layer client subsystem layer to query
+     * @return {@code true} if suppressed
+     * @since 2.0.0
+     */
     public static boolean isSuppressed(ClientSuppression.Layer layer) {
         return ClientSuppression.isActive(layer);
     }
 
+    /**
+     * Clears all suppression entries held by {@code source} across every {@link ClientSuppression.Layer}.
+     *
+     * @param source caller identifier to clear
+     * @since 2.0.0
+     */
     public static void clearSuppressionSource(String source) {
         ClientSuppression.clearSource(source);
     }
 
-    /** {@code true} if the thermal PostChain is currently active (for optics addons). */
+    /**
+     * Returns {@code true} if the thermal PostChain is currently active (for optics addons).
+     *
+     * @return {@code true} when thermal post-processing is active
+     * @since 2.0.0
+     */
     public static boolean isThermalShaderActive() {
         return VisionShaderManager.isThermalShaderActive();
     }
 
     /**
-     * Emits a custom spotlight in camera-relative space.
+     * Emits a custom spotlight in camera-relative space on the client render thread.
      * Public API equivalent of {@code FlashlightUniforms.addCustomSpot(...)}.
+     *
+     * @param relPos    camera-relative spotlight origin
+     * @param dir       normalized world-space beam direction
+     * @param color     linear RGB beam color
+     * @param coneInner cosine of outer penumbra edge
+     * @param coneOuter cosine of inner core edge
+     * @param range     maximum beam range in blocks
+     * @param intensity beam intensity multiplier
+     * @since 2.0.0
      */
     public static void emitCustomSpot(Vector3f relPos,
                                       Vector3f dir,

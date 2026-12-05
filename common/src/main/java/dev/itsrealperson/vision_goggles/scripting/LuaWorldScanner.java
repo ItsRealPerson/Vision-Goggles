@@ -5,6 +5,7 @@ import dev.itsrealperson.vision_goggles.mixin.client.GameRendererAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.luaj.vm2.Globals;
+import org.luaj.vm2.LuaString;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.Varargs;
@@ -44,6 +46,40 @@ import java.util.Set;
 
 @Environment(EnvType.CLIENT)
 public class LuaWorldScanner {
+
+    private static final LuaString KEY_NAME = LuaValue.valueOf("name");
+    private static final LuaString KEY_ID = LuaValue.valueOf("id");
+    private static final LuaString KEY_TYPE = LuaValue.valueOf("type");
+    private static final LuaString KEY_X = LuaValue.valueOf("x");
+    private static final LuaString KEY_Y = LuaValue.valueOf("y");
+    private static final LuaString KEY_Z = LuaValue.valueOf("z");
+    private static final LuaString KEY_VX = LuaValue.valueOf("vx");
+    private static final LuaString KEY_VY = LuaValue.valueOf("vy");
+    private static final LuaString KEY_VZ = LuaValue.valueOf("vz");
+    private static final LuaString KEY_VISIBLE = LuaValue.valueOf("visible");
+    private static final LuaString KEY_BEHIND = LuaValue.valueOf("behind");
+    private static final LuaString KEY_DISTANCE = LuaValue.valueOf("distance");
+    private static final LuaString KEY_APPROACHING = LuaValue.valueOf("approaching");
+    private static final LuaString KEY_LIGHT_LEVEL = LuaValue.valueOf("light_level");
+    private static final LuaString KEY_CAN_SEE_SKY = LuaValue.valueOf("can_see_sky");
+    private static final LuaString KEY_HEALTH = LuaValue.valueOf("health");
+    private static final LuaString KEY_MAX_HEALTH = LuaValue.valueOf("max_health");
+    private static final LuaString KEY_ARMOR = LuaValue.valueOf("armor");
+    private static final LuaString KEY_EYE_Y = LuaValue.valueOf("eye_y");
+    private static final LuaString KEY_HEIGHT = LuaValue.valueOf("height");
+    private static final LuaString KEY_PITCH = LuaValue.valueOf("pitch");
+    private static final LuaString KEY_YAW = LuaValue.valueOf("yaw");
+    private static final LuaString KEY_IS_HOSTILE = LuaValue.valueOf("is_hostile");
+    private static final LuaString KEY_IS_PLAYER = LuaValue.valueOf("is_player");
+    private static final LuaString KEY_EMITS_HEAT = LuaValue.valueOf("emits_heat");
+    private static final LuaString KEY_THERMAL_VISIBLE = LuaValue.valueOf("thermal_visible");
+    private static final LuaString KEY_IS_UNDEAD = LuaValue.valueOf("is_undead");
+    private static final LuaString KEY_AMPLIFIER = LuaValue.valueOf("amplifier");
+    private static final LuaString KEY_DURATION = LuaValue.valueOf("duration");
+    private static final LuaString KEY_IS_BENEFICIAL = LuaValue.valueOf("is_beneficial");
+    private static final LuaString VAL_AIR = LuaValue.valueOf("minecraft:air");
+    private static final BlockPos.MutableBlockPos QUERY_POS = new BlockPos.MutableBlockPos();
+    private static final double APPROACH_DOT_SQ = 0.55 * 0.55;
 
     public static void register(Globals globals) {
         LuaTable world = new LuaTable();
@@ -103,11 +139,15 @@ public class LuaWorldScanner {
 
                 List<LivingEntity> entities = mc.level.getEntitiesOfClass(LivingEntity.class, searchBox, e -> e != mc.player);
                 LuaTable list = new LuaTable();
+                double radiusSq = radius * radius;
                 int idx = 1;
                 for (LivingEntity living : entities) {
-                    double dist = playerPos.distanceTo(living.position());
-                    if (dist <= radius) {
-                        list.set(idx++, wrapEntity(living, dist));
+                    double dx = living.getX() - playerPos.x;
+                    double dy = living.getY() - playerPos.y;
+                    double dz = living.getZ() - playerPos.z;
+                    double distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq <= radiusSq) {
+                        list.set(idx++, wrapEntity(living, Math.sqrt(distSq)));
                     }
                 }
                 return list;
@@ -134,16 +174,20 @@ public class LuaWorldScanner {
                     BlockPos pos = hit.getBlockPos();
                     BlockState state = mc.level.getBlockState(pos);
                     String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                    double dx = (pos.getX() + 0.5) - eyePos.x;
+                    double dy = (pos.getY() + 0.5) - eyePos.y;
+                    double dz = (pos.getZ() + 0.5) - eyePos.z;
 
                     LuaTable res = new LuaTable();
-                    res.set("name", blockId);
-                    res.set("id", blockId);
-                    res.set("x", pos.getX());
-                    res.set("y", pos.getY());
-                    res.set("z", pos.getZ());
-                    res.set("light_level", mc.level.getMaxLocalRawBrightness(pos));
-                    res.set("can_see_sky", LuaValue.valueOf(mc.level.canSeeSky(pos)));
-                    res.set("distance", eyePos.distanceTo(Vec3.atCenterOf(pos)));
+                    LuaString idVal = LuaValue.valueOf(blockId);
+                    res.set(KEY_NAME, idVal);
+                    res.set(KEY_ID, idVal);
+                    res.set(KEY_X, LuaValue.valueOf(pos.getX()));
+                    res.set(KEY_Y, LuaValue.valueOf(pos.getY()));
+                    res.set(KEY_Z, LuaValue.valueOf(pos.getZ()));
+                    res.set(KEY_LIGHT_LEVEL, LuaValue.valueOf(mc.level.getMaxLocalRawBrightness(pos)));
+                    res.set(KEY_CAN_SEE_SKY, LuaValue.valueOf(mc.level.canSeeSky(pos)));
+                    res.set(KEY_DISTANCE, LuaValue.valueOf(Math.sqrt(dx * dx + dy * dy + dz * dz)));
                     return res;
                 }
                 return LuaValue.NIL;
@@ -176,11 +220,11 @@ public class LuaWorldScanner {
                 double roundedDist = Math.round(totalDist * 10.0) / 10.0;
                 if (forward <= 0.05f) {
                     LuaTable res = new LuaTable();
-                    res.set("x", LuaValue.valueOf(-1000));
-                    res.set("y", LuaValue.valueOf(-1000));
-                    res.set("visible", LuaValue.valueOf(false));
-                    res.set("behind", LuaValue.valueOf(true));
-                    res.set("distance", LuaValue.valueOf(roundedDist));
+                    res.set(KEY_X, LuaValue.valueOf(-1000));
+                    res.set(KEY_Y, LuaValue.valueOf(-1000));
+                    res.set(KEY_VISIBLE, LuaValue.FALSE);
+                    res.set(KEY_BEHIND, LuaValue.TRUE);
+                    res.set(KEY_DISTANCE, LuaValue.valueOf(roundedDist));
                     return res;
                 }
 
@@ -204,11 +248,11 @@ public class LuaWorldScanner {
                 boolean onScreen = ndcX >= -1.05f && ndcX <= 1.05f && ndcY >= -1.05f && ndcY <= 1.05f;
 
                 LuaTable res = new LuaTable();
-                res.set("x", LuaValue.valueOf(screenX));
-                res.set("y", LuaValue.valueOf(screenY));
-                res.set("visible", LuaValue.valueOf(onScreen));
-                res.set("behind", LuaValue.valueOf(false));
-                res.set("distance", LuaValue.valueOf(roundedDist));
+                res.set(KEY_X, LuaValue.valueOf(screenX));
+                res.set(KEY_Y, LuaValue.valueOf(screenY));
+                res.set(KEY_VISIBLE, LuaValue.valueOf(onScreen));
+                res.set(KEY_BEHIND, LuaValue.FALSE);
+                res.set(KEY_DISTANCE, LuaValue.valueOf(roundedDist));
                 return res;
             }
         });
@@ -216,12 +260,12 @@ public class LuaWorldScanner {
         world.set("getBlock", new ThreeArgFunction() {
             @Override
             public LuaValue call(LuaValue argX, LuaValue argY, LuaValue argZ) {
-                if (!argX.isnumber() || !argY.isnumber() || !argZ.isnumber()) return LuaValue.valueOf("minecraft:air");
+                if (!argX.isnumber() || !argY.isnumber() || !argZ.isnumber()) return VAL_AIR;
                 Minecraft mc = Minecraft.getInstance();
-                if (mc.level == null) return LuaValue.valueOf("minecraft:air");
-                BlockPos pos = BlockPos.containing(argX.todouble(), argY.todouble(), argZ.todouble());
-                if (!mc.level.isLoaded(pos)) return LuaValue.valueOf("minecraft:air");
-                BlockState state = mc.level.getBlockState(pos);
+                if (mc.level == null) return VAL_AIR;
+                QUERY_POS.set(Mth.floor(argX.todouble()), Mth.floor(argY.todouble()), Mth.floor(argZ.todouble()));
+                if (!mc.level.isLoaded(QUERY_POS)) return VAL_AIR;
+                BlockState state = mc.level.getBlockState(QUERY_POS);
                 return LuaValue.valueOf(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
             }
         });
@@ -229,12 +273,12 @@ public class LuaWorldScanner {
         world.set("getLightAt", new ThreeArgFunction() {
             @Override
             public LuaValue call(LuaValue argX, LuaValue argY, LuaValue argZ) {
-                if (!argX.isnumber() || !argY.isnumber() || !argZ.isnumber()) return LuaValue.valueOf(0);
+                if (!argX.isnumber() || !argY.isnumber() || !argZ.isnumber()) return LuaValue.ZERO;
                 Minecraft mc = Minecraft.getInstance();
-                if (mc.level == null) return LuaValue.valueOf(0);
-                BlockPos pos = BlockPos.containing(argX.todouble(), argY.todouble(), argZ.todouble());
-                if (!mc.level.isLoaded(pos)) return LuaValue.valueOf(0);
-                return LuaValue.valueOf(mc.level.getMaxLocalRawBrightness(pos));
+                if (mc.level == null) return LuaValue.ZERO;
+                QUERY_POS.set(Mth.floor(argX.todouble()), Mth.floor(argY.todouble()), Mth.floor(argZ.todouble()));
+                if (!mc.level.isLoaded(QUERY_POS)) return LuaValue.ZERO;
+                return LuaValue.valueOf(mc.level.getMaxLocalRawBrightness(QUERY_POS));
             }
         });
 
@@ -357,11 +401,11 @@ public class LuaWorldScanner {
                 for (int i = 0; i < matches.size(); i++) {
                     ScannedBlock m = matches.get(i);
                     LuaTable entry = new LuaTable();
-                    entry.set("id", BuiltInRegistries.BLOCK.getKey(m.block).toString());
-                    entry.set("x", m.x);
-                    entry.set("y", m.y);
-                    entry.set("z", m.z);
-                    entry.set("distance", Math.round(Math.sqrt(m.distSq) * 10.0) / 10.0);
+                    entry.set(KEY_ID, LuaValue.valueOf(BuiltInRegistries.BLOCK.getKey(m.block).toString()));
+                    entry.set(KEY_X, LuaValue.valueOf(m.x));
+                    entry.set(KEY_Y, LuaValue.valueOf(m.y));
+                    entry.set(KEY_Z, LuaValue.valueOf(m.z));
+                    entry.set(KEY_DISTANCE, LuaValue.valueOf(Math.round(Math.sqrt(m.distSq) * 10.0) / 10.0));
                     result.set(i + 1, entry);
                 }
                 return result;
@@ -386,34 +430,42 @@ public class LuaWorldScanner {
 
                 List<Projectile> projectiles = mc.level.getEntitiesOfClass(Projectile.class, searchBox);
                 LuaTable list = new LuaTable();
+                double radiusSq = radius * radius;
                 int idx = 1;
                 float pt = mc.getFrameTime();
 
                 for (Projectile proj : projectiles) {
                     if (proj.getOwner() == mc.player || proj.onGround()) continue;
                     Vec3 vel = proj.getDeltaMovement();
-                    if (vel.lengthSqr() < 0.0025) continue;
+                    double velLenSq = vel.lengthSqr();
+                    if (velLenSq < 0.0025) continue;
 
-                    Vec3 interp = proj.getPosition(pt);
-                    double dist = playerEye.distanceTo(interp);
-                    if (dist > radius) continue;
+                    double ix = Mth.lerp(pt, proj.xo, proj.getX());
+                    double iy = Mth.lerp(pt, proj.yo, proj.getY());
+                    double iz = Mth.lerp(pt, proj.zo, proj.getZ());
+                    double toPx = playerEye.x - ix;
+                    double toPy = playerEye.y - iy;
+                    double toPz = playerEye.z - iz;
+                    double distSq = toPx * toPx + toPy * toPy + toPz * toPz;
+                    if (distSq > radiusSq) continue;
 
-                    Vec3 toPlayer = playerEye.subtract(interp);
                     boolean approaching = false;
-                    if (toPlayer.lengthSqr() > 1.0E-4) {
-                        approaching = vel.normalize().dot(toPlayer.normalize()) > 0.55;
+                    if (distSq > 1.0E-4) {
+                        double dot = vel.x * toPx + vel.y * toPy + vel.z * toPz;
+                        approaching = dot > 0.0 && (dot * dot) > APPROACH_DOT_SQ * velLenSq * distSq;
                     }
+                    double dist = Math.sqrt(distSq);
 
                     LuaTable entry = new LuaTable();
-                    entry.set("type", BuiltInRegistries.ENTITY_TYPE.getKey(proj.getType()).toString());
-                    entry.set("x", Math.round(interp.x * 1000.0) / 1000.0);
-                    entry.set("y", Math.round(interp.y * 1000.0) / 1000.0);
-                    entry.set("z", Math.round(interp.z * 1000.0) / 1000.0);
-                    entry.set("vx", Math.round(vel.x * 1000.0) / 1000.0);
-                    entry.set("vy", Math.round(vel.y * 1000.0) / 1000.0);
-                    entry.set("vz", Math.round(vel.z * 1000.0) / 1000.0);
-                    entry.set("distance", Math.round(dist * 10.0) / 10.0);
-                    entry.set("approaching", LuaValue.valueOf(approaching));
+                    entry.set(KEY_TYPE, LuaValue.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(proj.getType()).toString()));
+                    entry.set(KEY_X, LuaValue.valueOf(Math.round(ix * 1000.0) / 1000.0));
+                    entry.set(KEY_Y, LuaValue.valueOf(Math.round(iy * 1000.0) / 1000.0));
+                    entry.set(KEY_Z, LuaValue.valueOf(Math.round(iz * 1000.0) / 1000.0));
+                    entry.set(KEY_VX, LuaValue.valueOf(Math.round(vel.x * 1000.0) / 1000.0));
+                    entry.set(KEY_VY, LuaValue.valueOf(Math.round(vel.y * 1000.0) / 1000.0));
+                    entry.set(KEY_VZ, LuaValue.valueOf(Math.round(vel.z * 1000.0) / 1000.0));
+                    entry.set(KEY_DISTANCE, LuaValue.valueOf(Math.round(dist * 10.0) / 10.0));
+                    entry.set(KEY_APPROACHING, LuaValue.valueOf(approaching));
                     list.set(idx++, entry);
                 }
                 return list;
@@ -591,11 +643,11 @@ public class LuaWorldScanner {
                 int idx = 1;
                 for (MobEffectInstance eff : effects) {
                     LuaTable entry = new LuaTable();
-                    entry.set("id", BuiltInRegistries.MOB_EFFECT.getKey(eff.getEffect()).toString());
-                    entry.set("name", eff.getEffect().getDescriptionId());
-                    entry.set("amplifier", eff.getAmplifier());
-                    entry.set("duration", eff.getDuration());
-                    entry.set("is_beneficial", LuaValue.valueOf(eff.getEffect().isBeneficial()));
+                    entry.set(KEY_ID, LuaValue.valueOf(BuiltInRegistries.MOB_EFFECT.getKey(eff.getEffect()).toString()));
+                    entry.set(KEY_NAME, LuaValue.valueOf(eff.getEffect().getDescriptionId()));
+                    entry.set(KEY_AMPLIFIER, LuaValue.valueOf(eff.getAmplifier()));
+                    entry.set(KEY_DURATION, LuaValue.valueOf(eff.getDuration()));
+                    entry.set(KEY_IS_BENEFICIAL, LuaValue.valueOf(eff.getEffect().isBeneficial()));
                     list.set(idx++, entry);
                 }
                 return list;
@@ -752,24 +804,26 @@ public class LuaWorldScanner {
         LuaTable t = new LuaTable();
         Minecraft mc = Minecraft.getInstance();
         float pt = mc.getFrameTime();
-        Vec3 interp = living.getPosition(pt);
+        double ix = Mth.lerp(pt, living.xo, living.getX());
+        double iy = Mth.lerp(pt, living.yo, living.getY());
+        double iz = Mth.lerp(pt, living.zo, living.getZ());
         double roundedHealth = Math.round(living.getHealth() * 10.0) / 10.0;
         double roundedMaxHealth = Math.round(living.getMaxHealth() * 10.0) / 10.0;
         double roundedDist = Math.round(dist * 10.0) / 10.0;
 
-        t.set("name", living.getName().getString());
-        t.set("type", BuiltInRegistries.ENTITY_TYPE.getKey(living.getType()).toString());
-        t.set("health", roundedHealth);
-        t.set("max_health", roundedMaxHealth);
-        t.set("armor", living.getArmorValue());
-        t.set("x", Math.round(interp.x * 1000.0) / 1000.0);
-        t.set("y", Math.round(interp.y * 1000.0) / 1000.0);
-        t.set("z", Math.round(interp.z * 1000.0) / 1000.0);
-        t.set("eye_y", Math.round((interp.y + living.getEyeHeight()) * 1000.0) / 1000.0);
-        t.set("height", Math.round(living.getBbHeight() * 100.0) / 100.0);
-        t.set("pitch", Math.round(living.getXRot() * 10.0) / 10.0);
-        t.set("yaw", Math.round(living.getYRot() * 10.0) / 10.0);
-        t.set("distance", roundedDist);
+        t.set(KEY_NAME, LuaValue.valueOf(living.getName().getString()));
+        t.set(KEY_TYPE, LuaValue.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(living.getType()).toString()));
+        t.set(KEY_HEALTH, LuaValue.valueOf(roundedHealth));
+        t.set(KEY_MAX_HEALTH, LuaValue.valueOf(roundedMaxHealth));
+        t.set(KEY_ARMOR, LuaValue.valueOf(living.getArmorValue()));
+        t.set(KEY_X, LuaValue.valueOf(Math.round(ix * 1000.0) / 1000.0));
+        t.set(KEY_Y, LuaValue.valueOf(Math.round(iy * 1000.0) / 1000.0));
+        t.set(KEY_Z, LuaValue.valueOf(Math.round(iz * 1000.0) / 1000.0));
+        t.set(KEY_EYE_Y, LuaValue.valueOf(Math.round((iy + living.getEyeHeight()) * 1000.0) / 1000.0));
+        t.set(KEY_HEIGHT, LuaValue.valueOf(Math.round(living.getBbHeight() * 100.0) / 100.0));
+        t.set(KEY_PITCH, LuaValue.valueOf(Math.round(living.getXRot() * 10.0) / 10.0));
+        t.set(KEY_YAW, LuaValue.valueOf(Math.round(living.getYRot() * 10.0) / 10.0));
+        t.set(KEY_DISTANCE, LuaValue.valueOf(roundedDist));
         boolean emitsHeat = dev.itsrealperson.vision_goggles.client.ThermalEntityPainter.emitsThermalHeat(living);
         boolean thermalVisible = false;
         if (emitsHeat && mc.level != null && mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
@@ -777,11 +831,11 @@ public class LuaWorldScanner {
                     living, mc.gameRenderer.getMainCamera().getPosition(), pt, mc.level) > 0.11f;
         }
 
-        t.set("is_hostile", LuaValue.valueOf(living instanceof net.minecraft.world.entity.monster.Enemy || living instanceof Monster));
-        t.set("is_player", LuaValue.valueOf(living instanceof Player));
-        t.set("emits_heat", LuaValue.valueOf(emitsHeat));
-        t.set("thermal_visible", LuaValue.valueOf(thermalVisible));
-        t.set("is_undead", LuaValue.valueOf(living.getMobType() == MobType.UNDEAD));
+        t.set(KEY_IS_HOSTILE, LuaValue.valueOf(living instanceof net.minecraft.world.entity.monster.Enemy || living instanceof Monster));
+        t.set(KEY_IS_PLAYER, LuaValue.valueOf(living instanceof Player));
+        t.set(KEY_EMITS_HEAT, LuaValue.valueOf(emitsHeat));
+        t.set(KEY_THERMAL_VISIBLE, LuaValue.valueOf(thermalVisible));
+        t.set(KEY_IS_UNDEAD, LuaValue.valueOf(living.getMobType() == MobType.UNDEAD));
         return t;
     }
 

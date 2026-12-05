@@ -21,10 +21,28 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Common/server-safe public API for Vision Goggles 2.0.0 addons.
- * Never imports client-only classes; use {@link VisionGogglesClientAPI} on the client.
+ * Common/server-safe public API for Vision Goggles addons.
+ *
+ * <p><b>Side:</b> Common (safe to reference and invoke on both physical client and dedicated server).
+ * This class never imports {@code net.minecraft.client.*}; use {@link VisionGogglesClientAPI} for
+ * client-only rendering, shader, lighting, and HUD hooks.</p>
+ *
+ * <p><b>Thread safety:</b> Registration methods ({@link #registerAddonModule(Item, String)},
+ * {@link #registerExternalLuaScript(String, String)}, {@link #registerLuaGlobalTable(String, Map)},
+ * {@link #registerStationBlueprint(StationBlueprints.Blueprint)}) are thread-safe and may be called
+ * during mod initialization. Query and mutation methods operating on {@link Player} or
+ * {@link ItemStack} instances must be called on the owning game thread (server thread or client
+ * tick/render thread).</p>
+ *
+ * <p><b>Stability &amp; Deprecation Policy:</b> Public API stable since {@code 2.0.0}. Any future
+ * removal or breaking signature change will first be marked with
+ * {@code @Deprecated(since = "<version>", forRemoval = true)} and retained for at least one minor
+ * release cycle before removal.</p>
+ *
+ * @since 2.0.0
  */
 public final class VisionGogglesAPI {
+    /** Canonical mod identifier for Vision Goggles ({@value}). */
     public static final String MOD_ID = "vision_goggles";
 
     private static final Map<String, String> EXTERNAL_LUA_SCRIPTS = new ConcurrentHashMap<>();
@@ -35,8 +53,12 @@ public final class VisionGogglesAPI {
     }
 
     /**
-     * Returns true if the player currently has any Vision Goggles equipped in the head slot
-     * or compatible accessory/curio slot.
+     * Returns {@code true} if the player currently has any Vision Goggles equipped in the head slot
+     * or a compatible Curios/Accessories slot.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return {@code true} if valid Vision Goggles are equipped
+     * @since 2.0.0
      */
     public static boolean hasEquippedGoggles(Player player) {
         return !getEquippedGoggles(player).isEmpty();
@@ -45,6 +67,10 @@ public final class VisionGogglesAPI {
     /**
      * Returns the equipped Vision Goggles stack (Curios/Accessories or {@link EquipmentSlot#HEAD}),
      * or {@link ItemStack#EMPTY} if none are equipped.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return equipped goggles stack, or {@link ItemStack#EMPTY}
+     * @since 2.0.0
      */
     public static ItemStack getEquippedGoggles(Player player) {
         if (player == null) {
@@ -64,7 +90,13 @@ public final class VisionGogglesAPI {
         return ItemStack.EMPTY;
     }
 
-    /** Returns true if the given goggles stack is valid and currently switched ON (active in NBT). */
+    /**
+     * Returns {@code true} if the given goggles stack is valid and currently switched ON in NBT.
+     *
+     * @param stack item stack to check; may be {@code null} or empty
+     * @return {@code true} if the stack is a {@link VisionGogglesItem} with its active flag set
+     * @since 2.0.0
+     */
     public static boolean isGogglesActive(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof VisionGogglesItem)) {
             return false;
@@ -73,7 +105,14 @@ public final class VisionGogglesAPI {
         return tag != null && tag.getBoolean(ModConstants.TAG_ACTIVE);
     }
 
-    /** Returns true if the player has Vision Goggles equipped, switched on, and with battery > 0. */
+    /**
+     * Returns {@code true} if the player has Vision Goggles equipped, switched on, and with
+     * remaining battery greater than {@code 0}.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return {@code true} if vision optics are actively powered
+     * @since 2.0.0
+     */
     public static boolean isVisionActive(Player player) {
         ItemStack goggles = getEquippedGoggles(player);
         if (goggles.isEmpty()) return false;
@@ -81,13 +120,27 @@ public final class VisionGogglesAPI {
         return tag != null && tag.getBoolean(ModConstants.TAG_ACTIVE) && getBattery(goggles) > 0;
     }
 
-    /** Returns the active {@link VisionMode} for the player, or null if vision is off. */
+    /**
+     * Returns the active {@link VisionMode} for the player, or {@code null} if vision is off.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return active {@link VisionMode}, or {@code null}
+     * @since 2.0.0
+     */
     public static VisionMode getActiveVisionMode(Player player) {
         if (!isVisionActive(player)) return null;
         return VisionGogglesItem.getActiveVisionMode(getEquippedGoggles(player));
     }
 
-    /** Returns true if the given goggles stack has the specified hardware or Lua module installed. */
+    /**
+     * Returns {@code true} if the given goggles stack has the specified hardware, addon, or Lua
+     * module installed.
+     *
+     * @param stack    goggles stack to inspect; may be {@code null}
+     * @param moduleId module identifier (namespaced or short); may be {@code null}
+     * @return {@code true} if the module is installed on {@code stack}
+     * @since 2.0.0
+     */
     public static boolean hasModuleInstalled(ItemStack stack, String moduleId) {
         if (stack == null || stack.isEmpty() || moduleId == null || moduleId.isEmpty()) {
             return false;
@@ -98,7 +151,15 @@ public final class VisionGogglesAPI {
         return false;
     }
 
-    /** Returns true if the player's equipped modular goggles contain the given module ID. */
+    /**
+     * Returns {@code true} if the player's equipped goggles contain the given module ID
+     * (including built-in utility modules on {@link ModularGogglesItem}).
+     *
+     * @param player   player to inspect; may be {@code null}
+     * @param moduleId module identifier; may be {@code null}
+     * @return {@code true} if the module is present on the equipped goggles
+     * @since 2.0.0
+     */
     public static boolean hasModule(Player player, String moduleId) {
         if (player == null || moduleId == null || moduleId.isEmpty()) return false;
         ItemStack goggles = getEquippedGoggles(player);
@@ -115,7 +176,15 @@ public final class VisionGogglesAPI {
         return false;
     }
 
-    /** Returns true if the given goggles stack has the specified {@link ModuleType} installed. */
+    /**
+     * Returns {@code true} if the given {@link ModularGogglesItem} stack has the specified
+     * {@link ModuleType} installed.
+     *
+     * @param stack goggles stack to inspect; may be {@code null}
+     * @param type  built-in module type; may be {@code null}
+     * @return {@code true} if {@code type} is installed
+     * @since 2.0.0
+     */
     public static boolean hasModule(ItemStack stack, ModuleType type) {
         if (stack == null || stack.isEmpty() || type == null) return false;
         if (!(stack.getItem() instanceof ModularGogglesItem modular)) return false;
@@ -126,7 +195,10 @@ public final class VisionGogglesAPI {
      * Attempts to install a module into a {@link ModularGogglesItem} stack (or a registered addon
      * module into any {@link VisionGogglesItem}) if compatible and capacity permits.
      *
-     * @return true if the module was newly installed, false otherwise.
+     * @param stack    target goggles stack (mutated in place on success)
+     * @param moduleId module identifier to install
+     * @return {@code true} if the module was newly installed, {@code false} otherwise
+     * @since 2.0.0
      */
     public static boolean installModule(ItemStack stack, String moduleId) {
         if (stack == null || stack.isEmpty() || moduleId == null || moduleId.isEmpty()) {
@@ -152,6 +224,12 @@ public final class VisionGogglesAPI {
     /**
      * Registers an external addon module item so it can be installed into and extracted from
      * Vision Goggles in the Modification Station and displayed by its localized item name.
+     *
+     * <p>Thread-safe; call during common mod setup.</p>
+     *
+     * @param item     addon module item instance
+     * @param moduleId canonical module identifier (e.g. {@code "my_addon:lidar"})
+     * @since 2.0.0
      */
     public static void registerAddonModule(Item item, String moduleId) {
         if (item == null || moduleId == null || moduleId.isBlank()) {
@@ -165,10 +243,25 @@ public final class VisionGogglesAPI {
         }
     }
 
+    /**
+     * Looks up the registered addon module ID for an {@link Item}.
+     *
+     * @param item item to look up; may be {@code null}
+     * @return registered module ID, or {@code null} if not registered
+     * @since 2.0.0
+     */
     public static String getRegisteredAddonModuleId(Item item) {
         return item == null ? null : ADDON_MODULE_ITEMS.get(item);
     }
 
+    /**
+     * Looks up the registered addon {@link Item} for a module ID (accepting either full
+     * {@code namespace:path} or short {@code path} form).
+     *
+     * @param moduleId module identifier; may be {@code null}
+     * @return registered {@link Item}, or {@code null} if not registered
+     * @since 2.0.0
+     */
     public static Item getRegisteredAddonModuleItem(String moduleId) {
         if (moduleId == null || moduleId.isBlank()) {
             return null;
@@ -183,11 +276,26 @@ public final class VisionGogglesAPI {
         return null;
     }
 
+    /**
+     * Returns {@code true} if {@code moduleId} has been registered via
+     * {@link #registerAddonModule(Item, String)}.
+     *
+     * @param moduleId module identifier; may be {@code null}
+     * @return {@code true} if registered
+     * @since 2.0.0
+     */
     public static boolean isRegisteredAddonModule(String moduleId) {
         return getRegisteredAddonModuleItem(moduleId) != null;
     }
 
-    /** Returns true if the player has an active Tactical Flashlight or active Modular Flashlight module. */
+    /**
+     * Returns {@code true} if the player has an active Tactical Flashlight (held or torso-mounted)
+     * or an active Modular Flashlight module with remaining battery.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return {@code true} if any flashlight source is active
+     * @since 2.0.0
+     */
     public static boolean isFlashlightActive(Player player) {
         if (player == null) return false;
         if (!TacticalFlashlightItem.getHeldActiveFlashlight(player).isEmpty()) {
@@ -203,7 +311,13 @@ public final class VisionGogglesAPI {
         return false;
     }
 
-    /** Returns the player's active {@link FlashlightMode}, or null if no flashlight is active. */
+    /**
+     * Returns the player's active {@link FlashlightMode}, or {@code null} if no flashlight is active.
+     *
+     * @param player player to inspect; may be {@code null}
+     * @return active {@link FlashlightMode}, or {@code null}
+     * @since 2.0.0
+     */
     public static FlashlightMode getActiveFlashlightMode(Player player) {
         if (player == null) return null;
         ItemStack tactical = TacticalFlashlightItem.getHeldActiveFlashlight(player);
@@ -222,7 +336,14 @@ public final class VisionGogglesAPI {
         return null;
     }
 
-    /** Returns the current battery charge stored on a goggles or tactical flashlight stack. */
+    /**
+     * Returns the current battery charge stored on a goggles or tactical flashlight stack.
+     * Defaults to {@link #getMaxBattery(ItemStack)} if no battery NBT tag is present yet.
+     *
+     * @param stack item stack to inspect; may be {@code null}
+     * @return non-negative current battery charge
+     * @since 2.0.0
+     */
     public static int getBattery(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0;
         CompoundTag tag = stack.getTag();
@@ -232,7 +353,13 @@ public final class VisionGogglesAPI {
         return getMaxBattery(stack);
     }
 
-    /** Returns the maximum battery capacity for a goggles or tactical flashlight stack. */
+    /**
+     * Returns the maximum battery capacity for a goggles or tactical flashlight stack.
+     *
+     * @param stack item stack to inspect; may be {@code null}
+     * @return maximum battery capacity, or {@code 0} for unsupported items
+     * @since 2.0.0
+     */
     public static int getMaxBattery(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0;
         if (stack.getItem() instanceof VisionGogglesItem goggles) {
@@ -244,7 +371,13 @@ public final class VisionGogglesAPI {
         return 0;
     }
 
-    /** Returns the normalized battery ratio in [0.0, 1.0]. */
+    /**
+     * Returns the normalized battery ratio in {@code [0.0, 1.0]}.
+     *
+     * @param stack item stack to inspect; may be {@code null}
+     * @return normalized battery charge in {@code [0.0f, 1.0f]}
+     * @since 2.0.0
+     */
     public static float getBatteryRatio(ItemStack stack) {
         int max = getMaxBattery(stack);
         if (max <= 0) return 0.0f;
@@ -253,7 +386,11 @@ public final class VisionGogglesAPI {
 
     /**
      * Drains {@code amount} battery units from a goggles or tactical flashlight stack.
-     * Returns true if any charge was drained.
+     *
+     * @param stack  item stack to mutate on the owning game thread
+     * @param amount positive battery units to subtract
+     * @return {@code true} if any charge was drained, {@code false} if already empty or invalid
+     * @since 2.0.0
      */
     public static boolean drainBattery(ItemStack stack, int amount) {
         if (stack == null || stack.isEmpty() || amount <= 0) return false;
@@ -266,7 +403,12 @@ public final class VisionGogglesAPI {
         return true;
     }
 
-    /** Registers a custom 3D assembly blueprint in the Modification Station. */
+    /**
+     * Registers a custom 3D assembly blueprint in the Modification Station.
+     *
+     * @param blueprint blueprint definition to register
+     * @since 2.0.0
+     */
     public static void registerStationBlueprint(StationBlueprints.Blueprint blueprint) {
         StationBlueprints.registerBlueprint(blueprint);
     }
@@ -274,6 +416,12 @@ public final class VisionGogglesAPI {
     /**
      * Registers an external Lua script provided by a satellite mod so {@link LuaModuleManager}
      * writes it to the config scripts directory and loads it on startup and reload.
+     *
+     * <p>Thread-safe; call during common mod initialization.</p>
+     *
+     * @param fileName  script file name (the {@code .lua} extension is appended if omitted)
+     * @param luaSource non-blank Lua source code
+     * @since 2.0.0
      */
     public static void registerExternalLuaScript(String fileName, String luaSource) {
         if (fileName == null || fileName.isBlank() || luaSource == null || luaSource.isBlank()) {
@@ -287,13 +435,26 @@ public final class VisionGogglesAPI {
         LuaModuleManager.syncExternalScriptIfInitialized(cleanName, luaSource);
     }
 
+    /**
+     * Returns an unmodifiable view of all external Lua scripts registered by addons.
+     *
+     * @return unmodifiable map of script file name to Lua source
+     * @since 2.0.0
+     */
     public static Map<String, String> getRegisteredExternalLuaScripts() {
         return Collections.unmodifiableMap(EXTERNAL_LUA_SCRIPTS);
     }
 
     /**
-     * Registers a global Lua table using standard Java types ({@link Map}, {@link java.util.function.Supplier},
-     * {@link java.util.function.Function}) without exposing relocated {@code org.luaj.vm2.*} classes.
+     * Registers a global Lua table using standard Java types ({@link Map},
+     * {@link java.util.function.Supplier}, {@link java.util.function.Function}) without exposing
+     * relocated {@code org.luaj.vm2.*} classes across mod boundaries.
+     *
+     * <p>Thread-safe; call during mod initialization before Lua scripts execute.</p>
+     *
+     * @param tableName global Lua variable name to bind
+     * @param members   map of member names to Java values/callbacks
+     * @since 2.0.0
      */
     public static void registerLuaGlobalTable(String tableName, Map<String, Object> members) {
         dev.itsrealperson.vision_goggles.scripting.LuaScriptEngine.registerGlobalTable(tableName, members);

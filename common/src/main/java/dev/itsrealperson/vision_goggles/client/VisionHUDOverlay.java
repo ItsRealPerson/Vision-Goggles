@@ -49,6 +49,16 @@ import java.util.UUID;
 public class VisionHUDOverlay {
     private static final List<IHudModule> MODULES = new ArrayList<>();
     private static final Set<UUID> MARKED_BIOMETRIC_TARGETS = new HashSet<>();
+    private static final List<BiometricCandidate> BIOMETRIC_CANDIDATES = new ArrayList<>(16);
+    private static final Comparator<BiometricCandidate> BIOMETRIC_SORT = (a, b) -> Float.compare(a.sortScore, b.sortScore);
+    private static final float[] PROJ_SCRATCH = new float[4];
+    private static final float[] TOP_PROJ_SCRATCH = new float[4];
+    private static final float[] BOT_PROJ_SCRATCH = new float[4];
+    private static final float[] EYE_PROJ_SCRATCH = new float[4];
+    private static final float[] END_PROJ_SCRATCH = new float[4];
+    private static final ItemStack[] GEAR_SCRATCH = new ItemStack[6];
+    private static final StringBuilder STATS_SB = new StringBuilder(32);
+    private static final java.util.Random SHORT_CIRCUIT_RNG = new java.util.Random();
     private static int lastBiometricTargetId = -1;
     private static long biometricLockStartMs = 0L;
 
@@ -91,9 +101,14 @@ public class VisionHUDOverlay {
      * Returns float[]{screenX, screenY, distance, onScreen(1/0)} or null if behind the camera.
      */
     public static float[] projectWorldToGui(Minecraft mc, double x, double y, double z, float partialTicks) {
-        if (mc == null || mc.gameRenderer == null || mc.level == null) return null;
+        float[] out = new float[4];
+        return projectWorldToGuiInto(mc, x, y, z, partialTicks, out) ? out : null;
+    }
+
+    private static boolean projectWorldToGuiInto(Minecraft mc, double x, double y, double z, float partialTicks, float[] out) {
+        if (mc == null || mc.gameRenderer == null || mc.level == null) return false;
         Camera camera = mc.gameRenderer.getMainCamera();
-        if (camera == null) return null;
+        if (camera == null) return false;
 
         Vec3 camPos = camera.getPosition();
         double relX = x - camPos.x;
@@ -105,10 +120,10 @@ public class VisionHUDOverlay {
         Vector3f leftVec = camera.getLeftVector();
 
         float forward = (float) (relX * look.x + relY * look.y + relZ * look.z);
-        double totalDist = Math.sqrt(relX * relX + relY * relY + relZ * relZ);
         if (forward <= 0.08f) {
-            return null;
+            return false;
         }
+        double totalDist = Math.sqrt(relX * relX + relY * relY + relZ * relZ);
 
         float up = (float) (relX * upVec.x + relY * upVec.y + relZ * upVec.z);
         float right = -(float) (relX * leftVec.x + relY * leftVec.y + relZ * leftVec.z);
@@ -147,11 +162,11 @@ public class VisionHUDOverlay {
         float screenWidth = (float) mc.getWindow().getGuiScaledWidth();
         float screenHeight = (float) mc.getWindow().getGuiScaledHeight();
 
-        float screenX = (ndcX + 1.0f) * 0.5f * screenWidth;
-        float screenY = (1.0f - ndcY) * 0.5f * screenHeight;
-        boolean onScreen = ndcX >= -1.02f && ndcX <= 1.02f && ndcY >= -1.02f && ndcY <= 1.02f;
-
-        return new float[]{screenX, screenY, (float) totalDist, onScreen ? 1.0f : 0.0f};
+        out[0] = (ndcX + 1.0f) * 0.5f * screenWidth;
+        out[1] = (1.0f - ndcY) * 0.5f * screenHeight;
+        out[2] = (float) totalDist;
+        out[3] = (ndcX >= -1.02f && ndcX <= 1.02f && ndcY >= -1.02f && ndcY <= 1.02f) ? 1.0f : 0.0f;
+        return true;
     }
 
     public static void drawCornerBrackets(GuiGraphics gui, int cx, int cy, int halfSize, int armLen, int color) {
@@ -189,16 +204,14 @@ public class VisionHUDOverlay {
         final float screenY;
         final float worldDist;
         final float centerDistSq;
-        final Vec3 aimPos;
         final float sortScore;
 
-        BiometricCandidate(LivingEntity entity, float screenX, float screenY, float worldDist, float centerDistSq, Vec3 aimPos) {
+        BiometricCandidate(LivingEntity entity, float screenX, float screenY, float worldDist, float centerDistSq) {
             this.entity = entity;
             this.screenX = screenX;
             this.screenY = screenY;
             this.worldDist = worldDist;
             this.centerDistSq = centerDistSq;
-            this.aimPos = aimPos;
             this.sortScore = centerDistSq * 0.002f + worldDist;
         }
     }
@@ -302,60 +315,65 @@ public class VisionHUDOverlay {
                         && !(e instanceof ArmorStand)
         );
 
-        List<BiometricCandidate> candidates = new ArrayList<>();
-        for (LivingEntity entity : nearby) {
-            if (!player.hasLineOfSight(entity)) {
-                continue;
+        List<BiometricCandidate> candidates = BIOMETRIC_CANDIDATES;
+        candidates.clear();
+        try {
+            for (LivingEntity entity : nearby) {
+                if (!player.hasLineOfSight(entity)) {
+                    continue;
+                }
+                double bx = Mth.lerp(partialTicks, entity.xo, entity.getX());
+                double by = Mth.lerp(partialTicks, entity.yo, entity.getY()) + entity.getBbHeight() * 0.55;
+                double bz = Mth.lerp(partialTicks, entity.zo, entity.getZ());
+                if (!projectWorldToGuiInto(mc, bx, by, bz, partialTicks, PROJ_SCRATCH) || PROJ_SCRATCH[3] < 0.5f) {
+                    continue;
+                }
+                float sx = PROJ_SCRATCH[0];
+                float sy = PROJ_SCRATCH[1];
+                float dist = PROJ_SCRATCH[2];
+                if (dist > maxRange) {
+                    continue;
+                }
+                float dx = sx - midX;
+                float dy = sy - midY;
+                float centerDistSq = dx * dx + dy * dy;
+                if (centerDistSq > lensRadiusSq) {
+                    continue;
+                }
+                candidates.add(new BiometricCandidate(entity, sx, sy, dist, centerDistSq));
             }
-            Vec3 basePos = entity.getPosition(partialTicks);
-            Vec3 aimPos = basePos.add(0.0, entity.getBbHeight() * 0.55, 0.0);
-            float[] proj = projectWorldToGui(mc, aimPos.x, aimPos.y, aimPos.z, partialTicks);
-            if (proj == null || proj[3] < 0.5f) {
-                continue;
-            }
-            float sx = proj[0];
-            float sy = proj[1];
-            float dist = proj[2];
-            if (dist > maxRange) {
-                continue;
-            }
-            float dx = sx - midX;
-            float dy = sy - midY;
-            float centerDistSq = dx * dx + dy * dy;
-            if (centerDistSq > lensRadiusSq) {
-                continue;
-            }
-            candidates.add(new BiometricCandidate(entity, sx, sy, dist, centerDistSq, aimPos));
-        }
 
-        if (candidates.isEmpty()) {
-            lastBiometricTargetId = -1;
-            return;
-        }
-
-        candidates.sort(Comparator.comparingDouble(c -> c.sortScore));
-        int count = Math.min(maxTargets, candidates.size());
-
-        // Trigger soft audio blip when focusing a new direct crosshair target
-        BiometricCandidate primary = candidates.get(0);
-        boolean primaryDirect = (primary.entity.getId() == directHitId) || (primary.centerDistSq <= (22.0f * 22.0f));
-        long now = System.currentTimeMillis();
-        if (primaryDirect) {
-            if (primary.entity.getId() != lastBiometricTargetId) {
-                lastBiometricTargetId = primary.entity.getId();
-                biometricLockStartMs = now;
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.55F, 0.22F));
+            if (candidates.isEmpty()) {
+                lastBiometricTargetId = -1;
+                return;
             }
-        } else {
-            lastBiometricTargetId = -1;
-        }
 
-        for (int i = count - 1; i >= 0; i--) {
-            BiometricCandidate cand = candidates.get(i);
-            boolean isLookedAt = (cand.entity.getId() == directHitId)
-                    || (i == 0 && cand.centerDistSq <= (22.0f * 22.0f));
-            boolean isMarked = MARKED_BIOMETRIC_TARGETS.contains(cand.entity.getUUID());
-            renderBiometricEntityAr(gui, mc, cand, isLookedAt, isMarked, partialTicks, width, height);
+            candidates.sort(BIOMETRIC_SORT);
+            int count = Math.min(maxTargets, candidates.size());
+
+            // Trigger soft audio blip when focusing a new direct crosshair target
+            BiometricCandidate primary = candidates.get(0);
+            boolean primaryDirect = (primary.entity.getId() == directHitId) || (primary.centerDistSq <= (22.0f * 22.0f));
+            long now = System.currentTimeMillis();
+            if (primaryDirect) {
+                if (primary.entity.getId() != lastBiometricTargetId) {
+                    lastBiometricTargetId = primary.entity.getId();
+                    biometricLockStartMs = now;
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.55F, 0.22F));
+                }
+            } else {
+                lastBiometricTargetId = -1;
+            }
+
+            for (int i = count - 1; i >= 0; i--) {
+                BiometricCandidate cand = candidates.get(i);
+                boolean isLookedAt = (cand.entity.getId() == directHitId)
+                        || (i == 0 && cand.centerDistSq <= (22.0f * 22.0f));
+                boolean isMarked = MARKED_BIOMETRIC_TARGETS.contains(cand.entity.getUUID());
+                renderBiometricEntityAr(gui, mc, cand, isLookedAt, isMarked, partialTicks, width, height);
+            }
+        } finally {
+            candidates.clear();
         }
     }
 
@@ -409,15 +427,17 @@ public class VisionHUDOverlay {
         // High-contrast frame color when manually marked (Gold) or directly looked at (Bright Cyan)
         int frameColor = isMarked ? 0xFFFFD700 : (isLookedAt ? 0xFF00F5FF : iffColor);
 
-        Vec3 basePos = target.getPosition(partialTicks);
-        float[] topProj = projectWorldToGui(mc, basePos.x, basePos.y + target.getBbHeight() + 0.12, basePos.z, partialTicks);
-        float[] botProj = projectWorldToGui(mc, basePos.x, basePos.y - 0.05, basePos.z, partialTicks);
+        double bx = Mth.lerp(partialTicks, target.xo, target.getX());
+        double by = Mth.lerp(partialTicks, target.yo, target.getY());
+        double bz = Mth.lerp(partialTicks, target.zo, target.getZ());
+        boolean hasTop = projectWorldToGuiInto(mc, bx, by + target.getBbHeight() + 0.12, bz, partialTicks, TOP_PROJ_SCRATCH);
+        boolean hasBot = projectWorldToGuiInto(mc, bx, by - 0.05, bz, partialTicks, BOT_PROJ_SCRATCH);
 
         int cx = Math.round(cand.screenX);
         int cy = Math.round(cand.screenY);
         int halfH = 12;
-        if (topProj != null && botProj != null) {
-            halfH = Mth.clamp(Math.round(Math.abs(botProj[1] - topProj[1]) * 0.5f), 8, 34);
+        if (hasTop && hasBot) {
+            halfH = Mth.clamp(Math.round(Math.abs(BOT_PROJ_SCRATCH[1] - TOP_PROJ_SCRATCH[1]) * 0.5f), 8, 34);
         } else {
             halfH = Mth.clamp(Math.round(180.0f / Math.max(3.0f, cand.worldDist)), 8, 30);
         }
@@ -447,10 +467,7 @@ public class VisionHUDOverlay {
             gui.fill(barX, barY, barX + fillW, barY + 2, barCol);
         }
 
-        String statsLine = expanded
-                ? (isMarked ? String.format("[LOCK] %.1fm | %.0f/%.0f", cand.worldDist, hp, maxHp)
-                : String.format("%.1fm | %.0f/%.0f", cand.worldDist, hp, maxHp))
-                : String.format("%.0f/%.0f", hp, maxHp);
+        String statsLine = formatBiometricStats(isMarked, expanded, cand.worldDist, hp, maxHp);
         float textScale = expanded ? 0.66f : 0.56f;
         int statsW = Math.round(mc.font.width(statsLine) * textScale);
         int statsX = Mth.clamp(cx - statsW / 2, 4, screenW - statsW - 4);
@@ -464,16 +481,27 @@ public class VisionHUDOverlay {
         }
 
         // 3. Aim / Gaze Vector (Tier 2 only): projects where the target/player is looking/aiming + [! AIM !] threat alert
-        Vec3 targetEyePos = basePos.add(0.0, target.getEyeHeight(), 0.0);
+        double eyeY = by + target.getEyeHeight();
         Vec3 viewVec = target.getViewVector(partialTicks);
-        if (viewVec.lengthSqr() > 1.0e-5) {
-            viewVec = viewVec.normalize();
-            Vec3 aimEndPos = targetEyePos.add(viewVec.scale(3.2));
-            float[] eyeProj = projectWorldToGui(mc, targetEyePos.x, targetEyePos.y, targetEyePos.z, partialTicks);
-            float[] endProj = projectWorldToGui(mc, aimEndPos.x, aimEndPos.y, aimEndPos.z, partialTicks);
+        double viewLenSq = viewVec.lengthSqr();
+        if (viewLenSq > 1.0e-5) {
+            double invViewLen = 1.0 / Math.sqrt(viewLenSq);
+            double vx = viewVec.x * invViewLen;
+            double vy = viewVec.y * invViewLen;
+            double vz = viewVec.z * invViewLen;
+            boolean hasEye = projectWorldToGuiInto(mc, bx, eyeY, bz, partialTicks, EYE_PROJ_SCRATCH);
+            boolean hasEnd = projectWorldToGuiInto(mc, bx + vx * 3.2, eyeY + vy * 3.2, bz + vz * 3.2, partialTicks, END_PROJ_SCRATCH);
 
-            Vec3 toLocalPlayer = mc.player.getEyePosition(partialTicks).subtract(targetEyePos);
-            double aimAtMeDot = toLocalPlayer.lengthSqr() > 1.0e-4 ? viewVec.dot(toLocalPlayer.normalize()) : -1.0;
+            double pEyeX = Mth.lerp(partialTicks, mc.player.xo, mc.player.getX());
+            double pEyeY = Mth.lerp(partialTicks, mc.player.yo, mc.player.getY()) + mc.player.getEyeHeight();
+            double pEyeZ = Mth.lerp(partialTicks, mc.player.zo, mc.player.getZ());
+            double toPx = pEyeX - bx;
+            double toPy = pEyeY - eyeY;
+            double toPz = pEyeZ - bz;
+            double toPlayerLenSq = toPx * toPx + toPy * toPy + toPz * toPz;
+            double aimAtMeDot = toPlayerLenSq > 1.0e-4
+                    ? (vx * toPx + vy * toPy + vz * toPz) / Math.sqrt(toPlayerLenSq)
+                    : -1.0;
             boolean aimedAtMe = (aimAtMeDot > 0.92) || (target instanceof Mob mob && mob.getTarget() == mc.player);
 
             boolean flashOn = ((System.currentTimeMillis() / 120L) % 2L) == 0L;
@@ -482,11 +510,11 @@ public class VisionHUDOverlay {
                     : (isHostile ? 0xCCFF8844 : 0xCC55EEFF);
             int markerCore = aimedAtMe ? 0xFFFF2222 : 0xEEFFEE55;
 
-            if (eyeProj != null && endProj != null && eyeProj[3] >= 0.5f && endProj[3] >= 0.5f) {
-                int ex = Math.round(eyeProj[0]);
-                int ey = Math.round(eyeProj[1]);
-                int ax = Math.round(endProj[0]);
-                int ay = Math.round(endProj[1]);
+            if (hasEye && hasEnd && EYE_PROJ_SCRATCH[3] >= 0.5f && END_PROJ_SCRATCH[3] >= 0.5f) {
+                int ex = Math.round(EYE_PROJ_SCRATCH[0]);
+                int ey = Math.round(EYE_PROJ_SCRATCH[1]);
+                int ax = Math.round(END_PROJ_SCRATCH[0]);
+                int ay = Math.round(END_PROJ_SCRATCH[1]);
                 float sepSq = (ax - ex) * (ax - ex) + (ay - ey) * (ay - ey);
                 if (sepSq >= 16.0f) {
                     drawDashedLine(gui, ex, ey, ax, ay, lineColor);
@@ -507,27 +535,28 @@ public class VisionHUDOverlay {
         }
 
         // 4. Held Item & Worn Armor Inspector (Tier 2 only: mini item icons below the bottom bracket + held item name)
-        List<ItemStack> gear = new ArrayList<>(6);
+        int gearCount = 0;
         for (EquipmentSlot slot : INSPECT_SLOTS) {
             ItemStack st = target.getItemBySlot(slot);
             if (!st.isEmpty()) {
-                gear.add(st);
+                GEAR_SCRATCH[gearCount++] = st;
             }
         }
         int bottomY = cy + halfH + 5;
-        if (!gear.isEmpty()) {
+        if (gearCount > 0) {
             float iconScale = 0.55f;
             int iconStep = 10;
-            int totalW = gear.size() * iconStep - 1;
+            int totalW = gearCount * iconStep - 1;
             int startX = Mth.clamp(cx - totalW / 2, 4, screenW - totalW - 4);
             gui.fill(startX - 2, bottomY - 1, startX + totalW + 2, bottomY + 10, 0x88080C12);
-            for (int g = 0; g < gear.size(); g++) {
+            for (int g = 0; g < gearCount; g++) {
                 int ix = startX + g * iconStep;
                 gui.pose().pushPose();
                 gui.pose().translate(ix, bottomY, 0.0f);
                 gui.pose().scale(iconScale, iconScale, 1.0f);
-                gui.renderItem(gear.get(g), 0, 0);
+                gui.renderItem(GEAR_SCRATCH[g], 0, 0);
                 gui.pose().popPose();
+                GEAR_SCRATCH[g] = null;
             }
             bottomY += 12;
         }
@@ -586,12 +615,27 @@ public class VisionHUDOverlay {
         gui.pose().popPose();
     }
 
+    private static String formatBiometricStats(boolean isMarked, boolean expanded, float dist, float hp, float maxHp) {
+        StringBuilder sb = STATS_SB;
+        sb.setLength(0);
+        if (expanded) {
+            if (isMarked) {
+                sb.append("[LOCK] ");
+            }
+            int tenths = Math.round(Math.max(0.0f, dist) * 10.0f);
+            sb.append(tenths / 10).append('.').append(tenths % 10).append("m | ");
+        }
+        sb.append(Math.round(hp)).append('/').append(Math.round(maxHp));
+        return sb.toString();
+    }
+
     private static void renderWaterShortCircuitOverlay(GuiGraphics gui, Minecraft mc, int width, int height) {
         float progress = VisionShaderManager.getUnderwaterShortProgress(mc);
         if (progress <= 0.0f) return;
 
         long seed = System.nanoTime() / 25_000_000L; // ~40 Hz erratic electronic jitter
-        java.util.Random rng = new java.util.Random(seed);
+        java.util.Random rng = SHORT_CIRCUIT_RNG;
+        rng.setSeed(seed);
 
         // Brief dark blackout flashes ramping in frequency & opacity
         if (rng.nextFloat() < (0.18f + progress * 0.52f)) {
