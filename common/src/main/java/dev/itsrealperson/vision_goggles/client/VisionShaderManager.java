@@ -871,10 +871,17 @@ public class VisionShaderManager {
         return false;
     }
 
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> LIGHT_SOURCES_TAG =
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                    new ResourceLocation(Vision_goggles.MOD_ID, "light_sources"));
+
     private static boolean isHoldingLight(net.minecraft.world.item.ItemStack stack) {
         if (stack.isEmpty()) return false;
         if (stack.getItem() instanceof dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem) {
             return dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.isActive(stack);
+        }
+        if (stack.is(LIGHT_SOURCES_TAG)) {
+            return true;
         }
         String id = stack.getDescriptionId().toLowerCase();
         boolean isLight = id.contains("flashlight") || id.contains("linterna") || id.contains("torch")

@@ -73,9 +73,9 @@ public class LuaModuleManager {
         }
         Path modulesDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
         Path scriptsDir = Platform.getConfigFolder().resolve("vision_goggles").resolve("scripts");
-        Path moduleTarget = resolveSafeFile(modulesDir, fileName);
-        Path scriptTarget = resolveSafeFile(scriptsDir, fileName);
         try {
+            Path moduleTarget = resolveSafeFile(modulesDir, fileName);
+            Path scriptTarget = resolveSafeFile(scriptsDir, fileName);
             Files.createDirectories(modulesDir);
             Files.createDirectories(scriptsDir);
 

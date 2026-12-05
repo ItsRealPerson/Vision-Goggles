@@ -457,6 +457,7 @@ public class VisionRenderer {
         }
     }
 
+    // Render-thread only (MixinLevelRenderer)
     private static final float[] SCRATCH_HIT_RANGES = new float[9];
     private static final org.joml.Quaternionf SCRATCH_HEAD_ROT = new org.joml.Quaternionf();
     private static final org.joml.Quaternionf SCRATCH_TORSO_ROT = new org.joml.Quaternionf();
