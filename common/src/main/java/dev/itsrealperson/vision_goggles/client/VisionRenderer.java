@@ -4,6 +4,8 @@ import dev.architectury.event.EventResult;
 import dev.architectury.event.events.client.ClientGuiEvent;
 import dev.architectury.event.events.common.PlayerEvent;
 import dev.architectury.event.events.client.ClientTickEvent;
+import dev.itsrealperson.vision_goggles.api.ClientSuppression;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
@@ -74,6 +76,9 @@ public class VisionRenderer {
     public static VisionMode getCurrentVisionMode() { return currentVisionMode; }
 
     public static boolean shouldApplyNightVisionLight() {
+        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.VISION_RENDER)) {
+            return true;
+        }
         VisionMode ext = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalVisionOverride();
         // Always supply clean NVG lightmap for external NVG/Thermal optics so True Darkness renders real geometry
         // inside the circular lens; nvg.fsh/thermal.fsh dim the outer periphery via ScopeOuterDim when goggles are off.
@@ -104,6 +109,7 @@ public class VisionRenderer {
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             Minecraft mc = Minecraft.getInstance();
             dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.setExternalVisionOverride(null);
+            ClientSuppression.clearAll();
             lastHadExternalOverride = false;
             GogglesEquipAnimator.reset();
             StationWorkAnimator.reset();
@@ -161,6 +167,9 @@ public class VisionRenderer {
     }
 
     public static void onClientTick(Minecraft mc) {
+        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.KEYBINDS)) {
+            return;
+        }
         if (mc.player == null || mc.level == null) {
             GogglesEquipAnimator.reset();
             return;
@@ -749,6 +758,9 @@ public class VisionRenderer {
     }
 
     public static void renderHUD(GuiGraphics g, float partialTicks) {
+        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.HUD)) {
+            return;
+        }
         if (!opticsSyncedThisFrame) {
             syncOpticsForRenderFrame(Minecraft.getInstance());
         }

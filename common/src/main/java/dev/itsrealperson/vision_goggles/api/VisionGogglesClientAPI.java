@@ -411,4 +411,41 @@ public final class VisionGogglesClientAPI {
             }
         });
     }
+
+    // --- Reference-counted client suppression API ---
+
+    public static void pushSuppression(ClientSuppression.Layer layer, String source) {
+        ClientSuppression.push(layer, source);
+    }
+
+    public static void popSuppression(ClientSuppression.Layer layer, String source) {
+        ClientSuppression.pop(layer, source);
+    }
+
+    public static boolean isSuppressed(ClientSuppression.Layer layer) {
+        return ClientSuppression.isActive(layer);
+    }
+
+    public static void clearSuppressionSource(String source) {
+        ClientSuppression.clearSource(source);
+    }
+
+    /** {@code true} if the thermal PostChain is currently active (for optics addons). */
+    public static boolean isThermalShaderActive() {
+        return VisionShaderManager.isThermalShaderActive();
+    }
+
+    /**
+     * Emits a custom spotlight in camera-relative space.
+     * Public API equivalent of {@code FlashlightUniforms.addCustomSpot(...)}.
+     */
+    public static void emitCustomSpot(Vector3f relPos,
+                                      Vector3f dir,
+                                      Vector3f color,
+                                      float coneInner,
+                                      float coneOuter,
+                                      float range,
+                                      float intensity) {
+        FlashlightUniforms.addCustomSpot(relPos, dir, color, coneInner, coneOuter, range, intensity);
+    }
 }

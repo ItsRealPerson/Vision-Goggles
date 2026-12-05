@@ -2,6 +2,8 @@ package dev.itsrealperson.vision_goggles.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
+import dev.itsrealperson.vision_goggles.api.ClientSuppression;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
 import dev.itsrealperson.vision_goggles.mixin.client.GameRendererAccessor;
 import dev.itsrealperson.vision_goggles.mixin.client.PostChainAccessor;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
@@ -256,6 +258,9 @@ public class VisionShaderManager {
      * ourselves at the very end of the frame, guaranteeing the effect is always applied.
      */
     public static void processShader(float partialTick) {
+        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.SHADER)) {
+            return;
+        }
         if (savedPostChain == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;

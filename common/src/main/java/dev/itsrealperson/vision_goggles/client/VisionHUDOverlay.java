@@ -1,6 +1,8 @@
 package dev.itsrealperson.vision_goggles.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.itsrealperson.vision_goggles.api.ClientSuppression;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
 import dev.itsrealperson.vision_goggles.client.hud.IHudModule;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
@@ -55,6 +57,9 @@ public class VisionHUDOverlay {
     }
 
     public static void render(GuiGraphics gui, float partialTicks) {
+        if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.HUD)) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
