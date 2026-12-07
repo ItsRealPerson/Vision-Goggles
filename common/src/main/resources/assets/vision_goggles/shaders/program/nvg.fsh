@@ -12,6 +12,8 @@ uniform float Glare;
 uniform float u_DSPActive;
 uniform float AspectRatio;
 uniform float ScopeRadius;
+uniform vec2 ScopeCenter;
+uniform vec2 ScopeRadiusUV;
 uniform float ScopeOuterDim;
 uniform float GogglesOuterMode;
 
@@ -31,9 +33,16 @@ void main() {
     // - If goggles are NOT active, dim the outer periphery by ScopeOuterDim (prevents free vanilla NVG under True Darkness).
     // - If goggles ARE active (GogglesOuterMode > 0.5), keep coherent NVG goggles view outside and sharper NVG inside the lens.
     bool isScopeMode = ScopeRadius > 0.001;
+    bool hasLiveScopeEllipse = isScopeMode && ScopeRadiusUV.x > 0.001 && ScopeRadiusUV.y > 0.001;
+    float scopeNorm = 0.0;
+    if (hasLiveScopeEllipse) {
+        scopeNorm = length((uv - ScopeCenter) / ScopeRadiusUV);
+    } else if (isScopeMode) {
+        scopeNorm = length(vec2((uv.x - ScopeCenter.x) * AspectRatio, uv.y - ScopeCenter.y)) / max(ScopeRadius, 0.0001);
+    }
     bool keepGogglesOuter = isScopeMode && (GogglesOuterMode > 0.5);
     vec4 rawScene = isScopeMode ? texture(DiffuseSampler, texCoord) : vec4(0.0);
-    if (isScopeMode && !keepGogglesOuter && dist > ScopeRadius + 0.012) {
+    if (isScopeMode && !keepGogglesOuter && scopeNorm > 1.05) {
         vec3 outerDark = (ScopeOuterDim <= 0.001) ? vec3(0.0)
                 : ((ScopeOuterDim >= 0.99) ? rawScene.rgb : (pow(max(rawScene.rgb, vec3(0.0)), vec3(mix(1.65, 1.0, ScopeOuterDim))) * ScopeOuterDim));
         fragColor = vec4(outerDark, 1.0);
@@ -133,11 +142,11 @@ void main() {
     // 4. Optical S-Curve Tone Compression (Prevents hard ugly digital clipping)
     visionColor = visionColor / (1.0 + visionColor * 0.25);
 
-    // 5. Dual-stage Military Ocular Vignette (or clean scope aperture clip)
+    // 5. Dual-stage Military Ocular Vignette (or clean circular/elliptical scope aperture clip)
     if (isScopeMode) {
-        float scopeEdgeVignette = 1.0 - smoothstep(ScopeRadius * 0.78, ScopeRadius, dist) * 0.42;
+        float scopeEdgeVignette = 1.0 - smoothstep(0.78, 1.03, scopeNorm) * 0.42;
         vec3 scopedColor = visionColor * (keepGogglesOuter ? 1.12 : 1.0) * scopeEdgeVignette * globalAlpha;
-        float scopeMask = 1.0 - smoothstep(ScopeRadius - 0.010, ScopeRadius + 0.010, dist);
+        float scopeMask = 1.0 - smoothstep(0.97, 1.04, scopeNorm);
         if (keepGogglesOuter) {
             float ocularVignette = 1.0 - smoothstep(0.42 - focus * 0.08, 0.69 - focus * 0.14, dist);
             vec3 outerNvg = visionColor * ocularVignette * globalAlpha;

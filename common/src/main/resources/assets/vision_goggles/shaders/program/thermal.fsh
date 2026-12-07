@@ -12,6 +12,8 @@ uniform float Interference;
 uniform float u_DSPActive;
 uniform float AspectRatio;
 uniform float ScopeRadius;
+uniform vec2 ScopeCenter;
+uniform vec2 ScopeRadiusUV;
 uniform float ScopeOuterDim;
 uniform float GogglesOuterMode;
 uniform float IrisActive;
@@ -72,10 +74,17 @@ void main() {
     // - NVG goggles active (GogglesOuterMode ~ 1.0): render coherent green NVG in periphery, FLIR Thermal inside lens.
     // - Thermal goggles active (GogglesOuterMode ~ 2.0): render coherent FLIR Thermal outside and inside lens.
     bool isScopeMode = ScopeRadius > 0.001;
+    bool hasLiveScopeEllipse = isScopeMode && ScopeRadiusUV.x > 0.001 && ScopeRadiusUV.y > 0.001;
+    float scopeNorm = 0.0;
+    if (hasLiveScopeEllipse) {
+        scopeNorm = length((uv - ScopeCenter) / ScopeRadiusUV);
+    } else if (isScopeMode) {
+        scopeNorm = length(vec2((uv.x - ScopeCenter.x) * AspectRatio, uv.y - ScopeCenter.y)) / max(ScopeRadius, 0.0001);
+    }
     bool keepThermalOuter = isScopeMode && (GogglesOuterMode > 1.5);
     bool keepNvgOuter = isScopeMode && (GogglesOuterMode > 0.5 && GogglesOuterMode <= 1.5);
     vec4 rawScene = isScopeMode ? texture(DiffuseSampler, texCoord) : vec4(0.0);
-    if (isScopeMode && !keepThermalOuter && dist > ScopeRadius + 0.012) {
+    if (isScopeMode && !keepThermalOuter && scopeNorm > 1.05) {
         if (keepNvgOuter) {
             float oLum = dot(rawScene.rgb, vec3(0.3, 0.59, 0.11));
             vec3 oNvg = vec3(oLum * 0.08, oLum * 1.0, oLum * 0.12) * 1.5;
@@ -244,11 +253,11 @@ void main() {
 
     visionColor -= sin(uv.y * 600.0) * 0.02;
 
-    // Military thermal ocular vignette (or clean circular scope aperture clip)
+    // Military thermal ocular vignette (or clean circular/elliptical scope aperture clip)
     if (isScopeMode) {
-        float scopeEdgeVignette = 1.0 - smoothstep(ScopeRadius * 0.78, ScopeRadius, dist) * 0.40;
+        float scopeEdgeVignette = 1.0 - smoothstep(0.78, 1.03, scopeNorm) * 0.40;
         vec3 scopedColor = visionColor * scopeEdgeVignette * globalAlpha;
-        float scopeMask = 1.0 - smoothstep(ScopeRadius - 0.010, ScopeRadius + 0.010, dist);
+        float scopeMask = 1.0 - smoothstep(0.97, 1.04, scopeNorm);
         if (keepThermalOuter) {
             float ocularVignette = 1.0 - smoothstep(0.44 - focus * 0.08, 0.70 - focus * 0.14, dist);
             fragColor = vec4(mix(visionColor * ocularVignette * globalAlpha, scopedColor, scopeMask), 1.0);

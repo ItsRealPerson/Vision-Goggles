@@ -63,6 +63,10 @@ public final class VisionGogglesClientAPI {
     private static volatile boolean insideFrameLightCallback = false;
     private static volatile VisionMode externalVisionOverride = null;
     private static volatile float externalVisionScopeRadius = 0.0f;
+    private static volatile float externalScopeCenterU = 0.5f;
+    private static volatile float externalScopeCenterV = 0.5f;
+    private static volatile float externalScopeRadiusU = 0.0f;
+    private static volatile float externalScopeRadiusV = 0.0f;
 
     private VisionGogglesClientAPI() {
     }
@@ -76,14 +80,39 @@ public final class VisionGogglesClientAPI {
 
     /**
      * Sets an external optical vision mode override (e.g. from weapon-mounted NVG or FLIR Thermal scopes).
-     * When {@code scopeRadius > 0.0f}, the shader clips strictly to a centered circular lens aperture
-     * ({@code length(vec2((uv.x - 0.5) * AspectRatio, uv.y - 0.5)) <= scopeRadius}) and leaves the
-     * surrounding view and world lightmap 100% untouched.
+     * When {@code scopeRadius > 0.0f}, the shader clips strictly to a circular/elliptical lens aperture
+     * and leaves the surrounding view and world lightmap 100% untouched.
      * Pass {@code null} to clear the override and immediately restore normal or goggles vision.
      */
     public static void setExternalVisionOverride(@org.jetbrains.annotations.Nullable VisionMode mode, float scopeRadius) {
         externalVisionOverride = mode;
         externalVisionScopeRadius = (mode != null && scopeRadius > 0.0f) ? scopeRadius : 0.0f;
+        if (mode == null || scopeRadius <= 0.0f) {
+            clearExternalVisionScopeBounds();
+        }
+    }
+
+    /**
+     * Updates the live screen-space UV center and semi-axes of the active external scope lens for the current frame
+     * (e.g. projected from a recoiling 3D weapon optic). All values are in OpenGL UV space {@code [0.0, 1.0]}.
+     */
+    public static void setExternalVisionScopeBounds(float centerU, float centerV, float radiusU, float radiusV) {
+        if (Float.isFinite(centerU) && Float.isFinite(centerV)
+                && Float.isFinite(radiusU) && Float.isFinite(radiusV)
+                && radiusU > 0.001f && radiusV > 0.001f) {
+            externalScopeCenterU = centerU;
+            externalScopeCenterV = centerV;
+            externalScopeRadiusU = radiusU;
+            externalScopeRadiusV = radiusV;
+        }
+    }
+
+    /** Clears per-frame live scope lens bounds, falling back to centered {@link #getExternalVisionScopeRadius()}. */
+    public static void clearExternalVisionScopeBounds() {
+        externalScopeCenterU = 0.5f;
+        externalScopeCenterV = 0.5f;
+        externalScopeRadiusU = 0.0f;
+        externalScopeRadiusV = 0.0f;
     }
 
     /** Returns the active external optical vision mode override, or {@code null} if none is set. */
@@ -95,6 +124,26 @@ public final class VisionGogglesClientAPI {
     /** Returns the circular scope mask radius in aspect-corrected Y-normalized units (0.0 = full screen). */
     public static float getExternalVisionScopeRadius() {
         return externalVisionOverride != null ? externalVisionScopeRadius : 0.0f;
+    }
+
+    /** Returns the live scope lens UV center X (defaults to {@code 0.5f}). */
+    public static float getExternalScopeCenterU() {
+        return externalVisionOverride != null ? externalScopeCenterU : 0.5f;
+    }
+
+    /** Returns the live scope lens UV center Y (defaults to {@code 0.5f}). */
+    public static float getExternalScopeCenterV() {
+        return externalVisionOverride != null ? externalScopeCenterV : 0.5f;
+    }
+
+    /** Returns the live scope lens UV horizontal semi-axis ({@code 0.0f} when using fallback scalar radius). */
+    public static float getExternalScopeRadiusU() {
+        return externalVisionOverride != null ? externalScopeRadiusU : 0.0f;
+    }
+
+    /** Returns the live scope lens UV vertical semi-axis ({@code 0.0f} when using fallback scalar radius). */
+    public static float getExternalScopeRadiusV() {
+        return externalVisionOverride != null ? externalScopeRadiusV : 0.0f;
     }
 
     /** Alias for {@link #getExternalVisionScopeRadius()}. */

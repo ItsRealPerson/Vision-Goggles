@@ -793,6 +793,10 @@ public class VisionShaderManager {
         }
 
         float scopeRadius = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalVisionScopeRadius();
+        float scopeCenterU = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalScopeCenterU();
+        float scopeCenterV = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalScopeCenterV();
+        float scopeRadiusU = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalScopeRadiusU();
+        float scopeRadiusV = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalScopeRadiusV();
         boolean dspActive = (scopeRadius <= 0.0f) && isDspAvailable();
         float gogglesOuterMode = 0.0f;
         float scopeOuterDim = 1.0f;
@@ -845,6 +849,8 @@ public class VisionShaderManager {
             if (shader.getUniform("focus") != null) shader.getUniform("focus").set(focus);
             if (shader.getUniform("AspectRatio") != null) shader.getUniform("AspectRatio").set(aspectRatio);
             if (shader.getUniform("ScopeRadius") != null) shader.getUniform("ScopeRadius").set(scopeRadius);
+            if (shader.getUniform("ScopeCenter") != null) shader.getUniform("ScopeCenter").set(scopeCenterU, scopeCenterV);
+            if (shader.getUniform("ScopeRadiusUV") != null) shader.getUniform("ScopeRadiusUV").set(scopeRadiusU, scopeRadiusV);
             if (shader.getUniform("ScopeOuterDim") != null) shader.getUniform("ScopeOuterDim").set(scopeOuterDim);
             if (shader.getUniform("GogglesOuterMode") != null) shader.getUniform("GogglesOuterMode").set(gogglesOuterMode);
             if (shader.getUniform("u_DSPActive") != null) shader.getUniform("u_DSPActive").set(dspActive ? 1.0f : 0.0f);
