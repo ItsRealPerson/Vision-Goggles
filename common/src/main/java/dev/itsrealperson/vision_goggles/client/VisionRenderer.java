@@ -110,6 +110,7 @@ public class VisionRenderer {
             Minecraft mc = Minecraft.getInstance();
             dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.setExternalVisionOverride(null);
             ClientSuppression.clearAll();
+            ClientLightsTestCommand.clear();
             lastHadExternalOverride = false;
             GogglesEquipAnimator.reset();
             StationWorkAnimator.reset();

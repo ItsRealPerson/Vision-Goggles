@@ -17,6 +17,7 @@ public class ModClient {
         MenuRegistry.registerScreenFactory(ModMenus.MODIFICATION_STATION_MENU.get(), ModificationStationScreen::new);
         ModKeyMappings.init();
         VisionRenderer.init();
+        ClientLightsTestCommand.init();
 
         dev.architectury.registry.ReloadListenerRegistry.register(
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
