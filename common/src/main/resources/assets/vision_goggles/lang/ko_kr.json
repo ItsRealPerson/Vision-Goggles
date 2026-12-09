@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "빠른 충전",
   "gui.vision_goggles.radial.no_gear": "장비 없음",
   "gui.vision_goggles.radial.no_gear.desc": "사용 가능한 모듈 없음",
-  "message.vision_goggles.target_full": "§e[i] %s이(가) 이미 100% 충전되었습니다!",
+  "message.vision_goggles.target_full": "§e[i] %s이(가) 이미 100%% 충전되었습니다!",
   "message.vision_goggles.no_rechargeable": "§c[!] 충전 가능한 장비를 착용하지 않았습니다",
   "message.vision_goggles.no_batteries": "§c[!] 인벤토리에 배터리가 없습니다",
   "message.vision_goggles.recharged_named": "§a[+] 배터리 충전됨: %s (%d%%)",

@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "Schnellaufladung",
   "gui.vision_goggles.radial.no_gear": "KEINE AUSRÜSTUNG",
   "gui.vision_goggles.radial.no_gear.desc": "Keine Module verfügbar",
-  "message.vision_goggles.target_full": "§e[i] %s ist bereits bei 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s ist bereits bei 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] Du hast keine wiederaufladbare Ausrüstung ausgerüstet",
   "message.vision_goggles.no_batteries": "§c[!] Du hast keine Batterien im Inventar",
   "message.vision_goggles.recharged_named": "§a[+] Batterie aufgeladen: %s (%d%%)",

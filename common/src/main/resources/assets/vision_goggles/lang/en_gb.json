@@ -125,7 +125,7 @@
   "gui.vision_goggles.radial.battery.desc": "Fast Recharge",
   "gui.vision_goggles.radial.no_gear": "NO GEAR",
   "gui.vision_goggles.radial.no_gear.desc": "No modules available",
-  "message.vision_goggles.target_full": "§e[i] %s is already at 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s is already at 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] You do not have rechargeable gear equipped",
   "message.vision_goggles.no_batteries": "§c[!] You do not have batteries in your inventory",
   "message.vision_goggles.recharged_named": "§a[+] Battery Recharged: %s (%d%%)",

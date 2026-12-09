@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "急速充電",
   "gui.vision_goggles.radial.no_gear": "NO GEAR",
   "gui.vision_goggles.radial.no_gear.desc": "利用可能なモジュールなし",
-  "message.vision_goggles.target_full": "§e[i] %s は既に100%です！",
+  "message.vision_goggles.target_full": "§e[i] %s は既に100%%です！",
   "message.vision_goggles.no_rechargeable": "§c[!] 充電可能な装備を着用していません",
   "message.vision_goggles.no_batteries": "§c[!] インベントリにバッテリーがありません",
   "message.vision_goggles.recharged_named": "§a[+] バッテリー充電完了: %s (%d%%)",

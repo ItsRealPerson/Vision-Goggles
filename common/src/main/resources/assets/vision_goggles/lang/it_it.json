@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "Ricarica rapida",
   "gui.vision_goggles.radial.no_gear": "NESSUN EQUIP.",
   "gui.vision_goggles.radial.no_gear.desc": "Nessun modulo disponibile",
-  "message.vision_goggles.target_full": "§e[i] %s è già al 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s è già al 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] Nessun equipaggiamento ricaricabile equipaggiato",
   "message.vision_goggles.no_batteries": "§c[!] Non hai batterie nell'inventario",
   "message.vision_goggles.recharged_named": "§a[+] Batteria ricaricata: %s (%d%%)",

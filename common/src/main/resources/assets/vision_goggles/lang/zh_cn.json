@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "快速充电",
   "gui.vision_goggles.radial.no_gear": "无装备",
   "gui.vision_goggles.radial.no_gear.desc": "无可用模块",
-  "message.vision_goggles.target_full": "§e[i] %s 电量已达 100%！",
+  "message.vision_goggles.target_full": "§e[i] %s 电量已达 100%%！",
   "message.vision_goggles.no_rechargeable": "§c[!] 未装备可充电设备",
   "message.vision_goggles.no_batteries": "§c[!] 背包中没有电池",
   "message.vision_goggles.recharged_named": "§a[+] 电池已充电: %s (%d%%)",

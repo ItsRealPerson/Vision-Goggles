@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "Szybkie ładowanie",
   "gui.vision_goggles.radial.no_gear": "BRAK EKWIPUNKU",
   "gui.vision_goggles.radial.no_gear.desc": "Brak dostępnych modułów",
-  "message.vision_goggles.target_full": "§e[i] %s jest już naładowane w 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s jest już naładowane w 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] Nie masz założonego ekwipunku nadającego się do ładowania",
   "message.vision_goggles.no_batteries": "§c[!] Nie masz baterii w ekwipunku",
   "message.vision_goggles.recharged_named": "§a[+] Naładowano baterię: %s (%d%%)",

@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "Быстрая зарядка",
   "gui.vision_goggles.radial.no_gear": "НЕТ СНАРЯЖЕНИЯ",
   "gui.vision_goggles.radial.no_gear.desc": "Нет доступных модулей",
-  "message.vision_goggles.target_full": "§e[i] %s уже на 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s уже на 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] У вас не экипировано перезаряжаемое снаряжение",
   "message.vision_goggles.no_batteries": "§c[!] В вашем инвентаре нет батарей",
   "message.vision_goggles.recharged_named": "§a[+] Батарея заряжена: %s (%d%%)",

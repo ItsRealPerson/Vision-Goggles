@@ -126,7 +126,7 @@
   "gui.vision_goggles.radial.battery.desc": "Recarga Rápida",
   "gui.vision_goggles.radial.no_gear": "SEM EQUIPAMENTO",
   "gui.vision_goggles.radial.no_gear.desc": "Nenhum módulo disponível",
-  "message.vision_goggles.target_full": "§e[i] %s já está em 100%!",
+  "message.vision_goggles.target_full": "§e[i] %s já está em 100%%!",
   "message.vision_goggles.no_rechargeable": "§c[!] Você não tem equipamento recarregável equipado",
   "message.vision_goggles.no_batteries": "§c[!] Você não tem baterias no inventário",
   "message.vision_goggles.recharged_named": "§a[+] Bateria Recarregada: %s (%d%%)",
