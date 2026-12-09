@@ -708,6 +708,7 @@ public class VisionRenderer {
                     } else {
                         LOCAL_BEAM_SWAY.getCurrentDir(dir);
                     }
+                    dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.orthonormalizeBasis(dir, up, right, up);
                 }
 
                 FlashlightMode fMode = FlashlightMode.byId(src.modeId);

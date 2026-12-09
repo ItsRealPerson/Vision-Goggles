@@ -171,4 +171,47 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedSodium.contains("texelFetch(u_VGLightData, ivec2(0, i), 0)"));
         assertFalse(patchedSodium.contains("MAX_VISION_FLASHLIGHTS"));
     }
+
+    @Test
+    void focusedBeamSwayPreservesOrthonormalCookieBasis() {
+        FlashlightUniforms.clearCache();
+        try {
+            FlashlightUniforms.beginUpdate(null);
+            // Simulate a local FOCUSED beam swayed 20 deg diagonally away from camera (camUp=(0,1,0), camRight=(-1,0,0))
+            org.joml.Vector3f swayedDir = new org.joml.Vector3f(0.32f, -0.18f, 0.93f).normalize();
+            org.joml.Vector3f staleCamUp = new org.joml.Vector3f(0f, 1f, 0f);
+            org.joml.Vector3f staleCamRight = new org.joml.Vector3f(-1f, 0f, 0f);
+
+            FlashlightUniforms.addFlashlight(
+                    new org.joml.Vector3f(0f, 0f, 0f),
+                    swayedDir,
+                    staleCamUp,
+                    staleCamRight,
+                    new org.joml.Vector3f(1f, 0.95f, 0.85f),
+                    dev.itsrealperson.vision_goggles.util.FlashlightMode.FOCUSED,
+                    new float[]{52.0f},
+                    true, false, 1.0f, false);
+
+            org.joml.Vector3f d = new org.joml.Vector3f(FlashlightUniforms.getDirX(0), FlashlightUniforms.getDirY(0), FlashlightUniforms.getDirZ(0));
+            org.joml.Vector3f r = new org.joml.Vector3f(FlashlightUniforms.getRightX(0), FlashlightUniforms.getRightY(0), FlashlightUniforms.getRightZ(0));
+            org.joml.Vector3f u = new org.joml.Vector3f(FlashlightUniforms.getUpX(0), FlashlightUniforms.getUpY(0), FlashlightUniforms.getUpZ(0));
+
+            assertEquals(1.0f, d.length(), 1e-5f);
+            assertEquals(1.0f, r.length(), 1e-5f);
+            assertEquals(1.0f, u.length(), 1e-5f);
+            assertEquals(0.0f, d.dot(r), 1e-5f, "right must be orthogonal to swayed dir to avoid cookie UV drift");
+            assertEquals(0.0f, d.dot(u), 1e-5f, "up must be orthogonal to swayed dir to avoid cookie UV drift");
+            assertEquals(0.0f, r.dot(u), 1e-5f, "right and up must be orthogonal");
+
+            // A point directly along the beam axis at 10 blocks must project to cookieUv = (0.5, 0.5)
+            org.joml.Vector3f toFrag = new org.joml.Vector3f(d).mul(10.0f);
+            float coneRadius = 10.0f * FlashlightUniforms.getTanOuter(0);
+            float uvX = toFrag.dot(r) / coneRadius * 0.5f + 0.5f;
+            float uvY = toFrag.dot(u) / coneRadius * 0.5f + 0.5f;
+            assertEquals(0.5f, uvX, 1e-5f);
+            assertEquals(0.5f, uvY, 1e-5f);
+        } finally {
+            FlashlightUniforms.clearCache();
+        }
+    }
 }

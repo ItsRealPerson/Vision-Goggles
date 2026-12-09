@@ -144,6 +144,62 @@ public class FlashlightUniforms {
         }
     }
 
+    /**
+     * Re-orthogonalizes {@code (outRight, outUp)} to {@code dir} while preserving the camera/roll
+     * orientation of {@code refUp} whenever it is not nearly collinear with {@code dir}.
+     * Prevents cookie UV drift/shearing when {@code dir} is swayed or converged away from {@code camDir}.
+     */
+    public static void orthonormalizeBasis(Vector3f dir, Vector3f refUp, Vector3f outRight, Vector3f outUp) {
+        float dx = dir.x();
+        float dy = dir.y();
+        float dz = dir.z();
+        float lenSq = dx * dx + dy * dy + dz * dz;
+        if (lenSq < 1.0e-6f) {
+            outRight.set(1.0f, 0.0f, 0.0f);
+            outUp.set(0.0f, 1.0f, 0.0f);
+            return;
+        }
+        float invLen = (float) (1.0 / Math.sqrt(lenSq));
+        dx *= invLen;
+        dy *= invLen;
+        dz *= invLen;
+
+        if (refUp != null) {
+            float refLenSq = refUp.x() * refUp.x() + refUp.y() * refUp.y() + refUp.z() * refUp.z();
+            if (refLenSq > 1.0e-6f) {
+                float invRefLen = (float) (1.0 / Math.sqrt(refLenSq));
+                float rux = refUp.x() * invRefLen;
+                float ruy = refUp.y() * invRefLen;
+                float ruz = refUp.z() * invRefLen;
+                float dot = dx * rux + dy * ruy + dz * ruz;
+                if (Math.abs(dot) < 0.99f) {
+                    // right = normalize(cross(dir, refUp))
+                    float rx = dy * ruz - dz * ruy;
+                    float ry = dz * rux - dx * ruz;
+                    float rz = dx * ruy - dy * rux;
+                    float rLen = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);
+                    if (rLen > 1.0e-6f) {
+                        rx /= rLen;
+                        ry /= rLen;
+                        rz /= rLen;
+                        outRight.set(rx, ry, rz);
+
+                        // up = normalize(cross(right, dir))
+                        float ux = ry * dz - rz * dy;
+                        float uy = rz * dx - rx * dz;
+                        float uz = rx * dy - ry * dx;
+                        float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+                        if (uLen > 1.0e-6f) {
+                            outUp.set(ux / uLen, uy / uLen, uz / uLen);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        computeOrthonormalBasis(dir, outRight, outUp);
+    }
+
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f color, FlashlightMode mode) {
         float[] dummy = new float[9];
         for (int i = 0; i < 9; i++) dummy[i] = mode.range;
@@ -204,11 +260,21 @@ public class FlashlightUniforms {
             intensity *= FlashlightMode.getStrobeFactor(System.nanoTime());
         }
 
+        Vector3f normDir = new Vector3f(dir);
+        if (normDir.lengthSquared() > 1.0e-6f) {
+            normDir.normalize();
+        } else {
+            normDir.set(0.0f, 0.0f, 1.0f);
+        }
+        Vector3f orthoRight = new Vector3f();
+        Vector3f orthoUp = new Vector3f();
+        orthonormalizeBasis(normDir, up, orthoRight, orthoUp);
+
         int flags = (isLocal ? FLAG_LOCAL : 0) | (isWall ? FLAG_WALL : 0);
         packLight(pos.x(), pos.y(), pos.z(), physRange,
-                  dir.x(), dir.y(), dir.z(), cosOuter,
-                  right.x(), right.y(), right.z(), cosInner,
-                  up.x(), up.y(), up.z(), centerRange,
+                  normDir.x(), normDir.y(), normDir.z(), cosOuter,
+                  orthoRight.x(), orthoRight.y(), orthoRight.z(), cosInner,
+                  orthoUp.x(), orthoUp.y(), orthoUp.z(), centerRange,
                   cr, cg, cb, intensity,
                   -1.0f, inWater ? 1.0f : 0.0f, computeTanOuter(cosOuter), (float) flags);
     }
