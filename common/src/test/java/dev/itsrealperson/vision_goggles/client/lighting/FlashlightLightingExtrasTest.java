@@ -106,4 +106,69 @@ class FlashlightLightingExtrasTest {
         nearTile.invalidate();
         farTile.invalidate();
     }
+
+    @Test
+    void rgba32fLightBufferGrowsBeyond16AndPrioritizesByDistance() {
+        FlashlightUniforms.clearCache();
+        try {
+            FlashlightUniforms.beginUpdate(null);
+            // Add 40 lights (well beyond legacy MAX_LIGHTS = 16)
+            for (int i = 0; i < 40; i++) {
+                float dist = (i == 39) ? 1.5f : (5.0f + i * 2.0f);
+                boolean isLocal = (i == 39);
+                boolean inWater = (i == 10);
+                FlashlightUniforms.addFlashlight(
+                        new org.joml.Vector3f(dist, 0f, 0f),
+                        new org.joml.Vector3f(0f, 0f, 1f),
+                        new org.joml.Vector3f(0f, 1f, 0f),
+                        new org.joml.Vector3f(1f, 0f, 0f),
+                        new org.joml.Vector3f(1f, 0.9f, 0.8f),
+                        dev.itsrealperson.vision_goggles.util.FlashlightMode.FOCUSED,
+                        new float[]{16.0f},
+                        isLocal,
+                        false,
+                        1.0f,
+                        inWater
+                );
+            }
+            assertEquals(40, FlashlightUniforms.getActiveCount());
+            assertEquals(64, FlashlightUniforms.getCapacity()); // 16 -> 32 -> 64
+            assertTrue(FlashlightUniforms.isLocal(39));
+            assertTrue(FlashlightUniforms.isInWater(10));
+            assertEquals(-1.0f, FlashlightUniforms.getShadowTile(39), 1e-6f);
+            assertTrue(FlashlightUniforms.getTanOuter(0) > 0.0f);
+
+            FlashlightUniforms.setShadowTile(39, 2);
+            assertEquals(2.0f, FlashlightUniforms.getShadowTile(39), 1e-6f);
+
+            // Prioritize and cap to 16 -> local light (was index 39) must be kept at index 0
+            FlashlightUniforms.prioritizeAndCap(16);
+            assertEquals(16, FlashlightUniforms.getActiveCount());
+            assertTrue(FlashlightUniforms.isLocal(0));
+            assertEquals(1.5f, FlashlightUniforms.getPosX(0), 1e-5f);
+            assertEquals(2.0f, FlashlightUniforms.getShadowTile(0), 1e-6f);
+
+            FlashlightUniforms.resetShadowTiles();
+            assertEquals(-1.0f, FlashlightUniforms.getShadowTile(0), 1e-6f);
+        } finally {
+            FlashlightUniforms.clearCache();
+        }
+    }
+
+    @Test
+    void shaderPatchersUseRgba32fLightDataTexture() {
+        String vanillaFsh = "#version 150\nin vec4 lightMapColor;\nvoid main() { vec4 c = lightMapColor; }\n";
+        String patchedVanilla = ShaderRewriter.patchFsh(vanillaFsh);
+        assertTrue(patchedVanilla.contains("uniform int       u_VGLightCount;"));
+        assertTrue(patchedVanilla.contains("uniform sampler2D u_VGLightData;"));
+        assertTrue(patchedVanilla.contains("texelFetch(u_VGLightData, ivec2(0, i), 0)"));
+        assertFalse(patchedVanilla.contains("MAX_VISION_FLASHLIGHTS"));
+
+        String sodiumFsh = "#version 330\nuniform sampler2D u_BlockTex;\nvoid main() {\n    vec4 diffuseColor = vec4(1.0);\n    diffuseColor.rgb *= v_Color.rgb;\n    fragColor = _linearFog(diffuseColor);\n}\n";
+        String patchedSodium = SodiumShaderPatcher.patch(sodiumFsh);
+        assertTrue(patchedSodium.contains("uniform int       u_VGLightCount;"));
+        assertTrue(patchedSodium.contains("uniform sampler2D u_VGLightData;"));
+        assertTrue(patchedSodium.contains("texelFetch(u_VGLightData, ivec2(0, i), 0)"));
+        assertFalse(patchedSodium.contains("MAX_VISION_FLASHLIGHTS"));
+    }
 }

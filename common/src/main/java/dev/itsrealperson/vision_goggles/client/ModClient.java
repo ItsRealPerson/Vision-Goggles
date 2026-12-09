@@ -22,6 +22,7 @@ public class ModClient {
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
                 (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> {
                     VisionShaderManager.clearCache();
+                    dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.clearCache();
                     dev.itsrealperson.vision_goggles.client.lighting.SodiumFlashlightUniforms.clearCache();
                     dev.itsrealperson.vision_goggles.client.lighting.VolumetricBeamRenderer.clearCache();
                     dev.itsrealperson.vision_goggles.client.lighting.VisionShadowMapRenderer.INSTANCE.clearCache();

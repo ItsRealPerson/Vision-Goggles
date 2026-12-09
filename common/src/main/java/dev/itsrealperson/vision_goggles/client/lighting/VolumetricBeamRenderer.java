@@ -35,7 +35,7 @@ import java.nio.ByteBuffer;
  */
 public final class VolumetricBeamRenderer {
 
-    private static final int MAX_VOL_LIGHTS = 4;
+    private static final int MAX_VOL_LIGHTS = 6;
     private static final ResourceLocation NOISE_TEXTURE =
             new ResourceLocation("vision_goggles", "textures/effect/noise.png");
 
@@ -57,7 +57,7 @@ public final class VolumetricBeamRenderer {
     // Half-res raymarch fragment shader
     private static final String RAYMARCH_FRAG =
             "#version 150\n" +
-            "#define MAX_VOL_LIGHTS 4\n" +
+            "#define MAX_VOL_LIGHTS 6\n" +
             "#define MARCH_STEPS 16\n" +
             "\n" +
             "in vec2 v_Uv;\n" +
@@ -478,72 +478,71 @@ public final class VolumetricBeamRenderer {
     }
 
     private static int selectClosestLights() {
-        int total = Math.min(FlashlightUniforms.getActiveCount(), FlashlightUniforms.GLSL_MAX);
+        int total = FlashlightUniforms.getActiveCount();
         if (total <= 0) return 0;
 
         int count = 0;
         for (int i = 0; i < total; i++) {
-            if (FlashlightUniforms.intensityArray[i] <= 0.005f) continue;
-            int o = i * 3;
-            float cr = FlashlightUniforms.colArray[o];
-            float cg = FlashlightUniforms.colArray[o + 1];
-            float cb = FlashlightUniforms.colArray[o + 2];
+            if (FlashlightUniforms.getIntensity(i) <= 0.005f) continue;
+            float cr = FlashlightUniforms.getColorR(i);
+            float cg = FlashlightUniforms.getColorG(i);
+            float cb = FlashlightUniforms.getColorB(i);
             if (cr <= 0.01f && cg <= 0.01f && cb <= 0.01f) continue;
 
-            float px = FlashlightUniforms.posArray[o];
-            float py = FlashlightUniforms.posArray[o + 1];
-            float pz = FlashlightUniforms.posArray[o + 2];
+            float px = FlashlightUniforms.getPosX(i);
+            float py = FlashlightUniforms.getPosY(i);
+            float pz = FlashlightUniforms.getPosZ(i);
             float distSq = px * px + py * py + pz * pz;
+            float priorityDistSq = FlashlightUniforms.isLocal(i) ? (distSq * 0.05f) : distSq;
 
             if (count < MAX_VOL_LIGHTS) {
                 selectedIdx[count] = i;
-                selectedDistSq[count] = distSq;
+                selectedDistSq[count] = priorityDistSq;
                 count++;
             } else {
                 int farthest = 0;
                 for (int k = 1; k < MAX_VOL_LIGHTS; k++) {
                     if (selectedDistSq[k] > selectedDistSq[farthest]) farthest = k;
                 }
-                if (distSq < selectedDistSq[farthest]) {
+                if (priorityDistSq < selectedDistSq[farthest]) {
                     selectedIdx[farthest] = i;
-                    selectedDistSq[farthest] = distSq;
+                    selectedDistSq[farthest] = priorityDistSq;
                 }
             }
         }
 
         for (int k = 0; k < count; k++) {
             int src = selectedIdx[k];
-            int so = src * 3;
             int ko = k * 3;
-            selPos[ko] = FlashlightUniforms.posArray[so];
-            selPos[ko + 1] = FlashlightUniforms.posArray[so + 1];
-            selPos[ko + 2] = FlashlightUniforms.posArray[so + 2];
+            selPos[ko] = FlashlightUniforms.getPosX(src);
+            selPos[ko + 1] = FlashlightUniforms.getPosY(src);
+            selPos[ko + 2] = FlashlightUniforms.getPosZ(src);
 
-            selDir[ko] = FlashlightUniforms.dirArray[so];
-            selDir[ko + 1] = FlashlightUniforms.dirArray[so + 1];
-            selDir[ko + 2] = FlashlightUniforms.dirArray[so + 2];
+            selDir[ko] = FlashlightUniforms.getDirX(src);
+            selDir[ko + 1] = FlashlightUniforms.getDirY(src);
+            selDir[ko + 2] = FlashlightUniforms.getDirZ(src);
 
-            selUp[ko] = FlashlightUniforms.upArray[so];
-            selUp[ko + 1] = FlashlightUniforms.upArray[so + 1];
-            selUp[ko + 2] = FlashlightUniforms.upArray[so + 2];
+            selUp[ko] = FlashlightUniforms.getUpX(src);
+            selUp[ko + 1] = FlashlightUniforms.getUpY(src);
+            selUp[ko + 2] = FlashlightUniforms.getUpZ(src);
 
-            selRight[ko] = FlashlightUniforms.rightArray[so];
-            selRight[ko + 1] = FlashlightUniforms.rightArray[so + 1];
-            selRight[ko + 2] = FlashlightUniforms.rightArray[so + 2];
+            selRight[ko] = FlashlightUniforms.getRightX(src);
+            selRight[ko + 1] = FlashlightUniforms.getRightY(src);
+            selRight[ko + 2] = FlashlightUniforms.getRightZ(src);
 
-            selCol[ko] = FlashlightUniforms.colArray[so];
-            selCol[ko + 1] = FlashlightUniforms.colArray[so + 1];
-            selCol[ko + 2] = FlashlightUniforms.colArray[so + 2];
+            selCol[ko] = FlashlightUniforms.getColorR(src);
+            selCol[ko + 1] = FlashlightUniforms.getColorG(src);
+            selCol[ko + 2] = FlashlightUniforms.getColorB(src);
 
-            float inner = FlashlightUniforms.coneInnerArray[src];
-            selInner[k] = inner;
-            selOuter[k] = FlashlightUniforms.coneOuterArray[src];
-            float physRange = (inner > 0.90f) ? 32.0f : ((inner > 0.50f) ? 16.0f : 8.0f);
-            float r0 = FlashlightUniforms.rangeArray[src];
+            float cosOuter = FlashlightUniforms.getCosOuter(src);
+            selInner[k] = cosOuter;
+            selOuter[k] = FlashlightUniforms.getCosInner(src);
+            float physRange = FlashlightUniforms.getPhysRange(src);
+            float r0 = FlashlightUniforms.getCenterRange(src);
             selRange[k] = (r0 > 0.5f && r0 < physRange) ? r0 : physRange;
-            selIntensity[k] = FlashlightUniforms.intensityArray[src];
-            selIsLocal[k] = FlashlightUniforms.isLocalArray[src];
-            selInWater[k] = FlashlightUniforms.inWaterArray[src];
+            selIntensity[k] = FlashlightUniforms.getIntensity(src);
+            selIsLocal[k] = FlashlightUniforms.isLocal(src) ? 1.0f : 0.0f;
+            selInWater[k] = FlashlightUniforms.getInWater(src);
         }
         return count;
     }

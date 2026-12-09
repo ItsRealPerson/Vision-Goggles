@@ -734,6 +734,8 @@ public class VisionRenderer {
                 dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false, flickerMul, inWater);
             }
         }
+        dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.prioritizeAndCap(
+                dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.maxActiveLights);
         dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.pruneUnseen();
     }
 

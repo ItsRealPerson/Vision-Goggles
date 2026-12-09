@@ -1,5 +1,7 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.util.FlashlightMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -7,71 +9,85 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
 
+import java.nio.FloatBuffer;
+import java.util.Arrays;
+
+/**
+ * Dynamic RGBA32F light-data texture manager ({@code 6 x N} pixels on {@code GL_TEXTURE14})
+ * for Vision Goggles dynamic spotlights (Vanilla + Sodium/Embeddium/Xenon/Rubidium).
+ *
+ * <p>Per-light texel layout (24 floats = 6 RGBA32F columns per row {@code i}):
+ * <ul>
+ *   <li>Col 0: {@code pos.xyz, physRange}</li>
+ *   <li>Col 1: {@code dir.xyz, cosOuter}</li>
+ *   <li>Col 2: {@code right.xyz, cosInner}</li>
+ *   <li>Col 3: {@code up.xyz, centerRange}</li>
+ *   <li>Col 4: {@code color.rgb, intensity}</li>
+ *   <li>Col 5: {@code shadowTile (-1..3), inWater (0/1), tanOuter, flags (bit0=local, bit1=wall, bit2=ir)}</li>
+ * </ul>
+ */
 public class FlashlightUniforms {
-    /** Hard GLSL limit — must match #define MAX_VISION_FLASHLIGHTS in the shaders. Never change without updating GLSL. */
-    public static final int GLSL_MAX = 16;
     public static final int COOKIE_TEX_UNIT = 12;
-    private static final ResourceLocation COOKIE_TEXTURE = new ResourceLocation("vision_goggles", "textures/effect/flashlight_cookie.png");
+    public static final int LIGHT_DATA_TEX_UNIT = 14;
+    public static final int LIGHT_DATA_COLS = 6;
+    public static final int FLOATS_PER_LIGHT = LIGHT_DATA_COLS * 4; // 24 floats
+    public static final int INITIAL_CAPACITY = 16;
+    public static final int DEFAULT_MAX_LIGHTS = 64;
+    /** Compatibility alias reflecting the default active GPU light budget. */
+    public static final int GLSL_MAX = DEFAULT_MAX_LIGHTS;
+
+    public static final int FLAG_LOCAL = 1;
+    public static final int FLAG_WALL  = 2;
+    public static final int FLAG_IR    = 4;
+
+    private static final ResourceLocation COOKIE_TEXTURE =
+            new ResourceLocation("vision_goggles", "textures/effect/flashlight_cookie.png");
     private static final float[] BLACK_BORDER = new float[]{0f, 0f, 0f, 0f};
+
     public static int currentCount = 0;
+
+    private static int capacity = 0;
+    private static FloatBuffer lightDataBuffer = null;
+    private static int lightDataTexId = 0;
+    private static int gpuTexCapacity = 0;
+    private static boolean gpuBufferDirty = false;
+
+    public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
 
     public static int getActiveCount() {
         return currentCount;
     }
-    public static final float[] posArray       = new float[GLSL_MAX * 3];
-    public static final float[] dirArray       = new float[GLSL_MAX * 3];
-    public static final float[] colArray       = new float[GLSL_MAX * 3];
-    public static final float[] coneInnerArray = new float[GLSL_MAX];
-    public static final float[] coneOuterArray = new float[GLSL_MAX];
-    public static final float[] rangeArray     = new float[GLSL_MAX];
-    public static final float[] intensityArray = new float[GLSL_MAX];
-    public static final float[] upArray        = new float[GLSL_MAX * 3];
-    public static final float[] rightArray     = new float[GLSL_MAX * 3];
-    public static final float[] range0Array    = new float[GLSL_MAX];
-    public static final float[] range1Array    = new float[GLSL_MAX];
-    public static final float[] range2Array    = new float[GLSL_MAX];
-    public static final float[] range3Array    = new float[GLSL_MAX];
-    public static final float[] range4Array    = new float[GLSL_MAX];
-    public static final float[] range5Array    = new float[GLSL_MAX];
-    public static final float[] range6Array    = new float[GLSL_MAX];
-    public static final float[] range7Array    = new float[GLSL_MAX];
-    public static final float[] range8Array    = new float[GLSL_MAX];
-    public static final float[] isLocalArray   = new float[GLSL_MAX];
-    public static final float[] isWallArray    = new float[GLSL_MAX];
-    public static final float[] inWaterArray   = new float[GLSL_MAX];
 
-    public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
+    public static int getCapacity() {
+        return capacity;
+    }
+
+    static void ensureCapacity(int requiredLights) {
+        if (requiredLights <= capacity && lightDataBuffer != null) {
+            return;
+        }
+        int newCap = (capacity == 0) ? INITIAL_CAPACITY : capacity;
+        while (newCap < requiredLights) {
+            newCap <<= 1;
+        }
+        int totalFloats = newCap * FLOATS_PER_LIGHT;
+        if (lightDataBuffer == null) {
+            lightDataBuffer = MemoryUtil.memAllocFloat(totalFloats);
+        } else {
+            lightDataBuffer = MemoryUtil.memRealloc(lightDataBuffer, totalFloats);
+        }
+        capacity = newCap;
+    }
 
     public static void beginUpdate(org.joml.Quaternionf camRot) {
         currentCount = 0;
-        for (int i = 0; i < GLSL_MAX * 3; i++) {
-            posArray[i] = 0;
-            dirArray[i] = 0;
-            colArray[i] = 0;
-            upArray[i] = 0;
-            rightArray[i] = 0;
-        }
-        for (int i = 0; i < GLSL_MAX; i++) {
-            coneInnerArray[i] = 0;
-            coneOuterArray[i] = 0;
-            rangeArray[i]     = 0;
-            intensityArray[i] = 0;
-            range0Array[i]    = 0;
-            range1Array[i]    = 0;
-            range2Array[i]    = 0;
-            range3Array[i]    = 0;
-            range4Array[i]    = 0;
-            range5Array[i]    = 0;
-            range6Array[i]    = 0;
-            range7Array[i]    = 0;
-            range8Array[i]    = 0;
-            isLocalArray[i]   = 0;
-            isWallArray[i]    = 0;
-            inWaterArray[i]   = 0;
-        }
+        gpuBufferDirty = true;
         if (camRot != null) {
             currentCamRot.set(camRot);
         }
@@ -163,26 +179,6 @@ public class FlashlightUniforms {
     }
 
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges, boolean isLocal, boolean isWall, float intensityMultiplier, boolean inWater) {
-        int serverLimit = GLSL_MAX;
-        if (currentCount >= serverLimit) return;
-
-        int offset = currentCount * 3;
-        posArray[offset]     = pos.x();
-        posArray[offset + 1] = pos.y();
-        posArray[offset + 2] = pos.z();
-
-        dirArray[offset]     = dir.x();
-        dirArray[offset + 1] = dir.y();
-        dirArray[offset + 2] = dir.z();
-
-        upArray[offset]      = up.x();
-        upArray[offset + 1]  = up.y();
-        upArray[offset + 2]  = up.z();
-
-        rightArray[offset]     = right.x();
-        rightArray[offset + 1] = right.y();
-        rightArray[offset + 2] = right.z();
-
         float cr = color.x();
         float cg = color.y();
         float cb = color.z();
@@ -192,88 +188,281 @@ public class FlashlightUniforms {
             cg = cg * 0.55f + 0.88f * 0.45f;
             cb = cb * 0.55f + 1.00f * 0.45f;
         }
-        colArray[offset]     = cr;
-        colArray[offset + 1] = cg;
-        colArray[offset + 2] = cb;
 
-        float coneInner = mode.coneInner;
-        float coneOuter = mode.coneOuter;
+        // Note: mode.coneInner stores cos(outerHalfAngle), mode.coneOuter stores cos(innerHalfAngle)
+        float cosOuter = mode.coneInner;
+        float cosInner = mode.coneOuter;
         if (inWater) {
-            // coneInner stores cos(outerHalfAngle); widen outer cone by 1.12x underwater
-            double outerRad = Math.acos(Math.max(-1.0, Math.min(1.0, coneInner)));
-            coneInner = (float) Math.cos(Math.min(Math.PI * 0.48, outerRad * 1.12));
+            double outerRad = Math.acos(Math.max(-1.0, Math.min(1.0, cosOuter)));
+            cosOuter = (float) Math.cos(Math.min(Math.PI * 0.48, outerRad * 1.12));
         }
-        coneInnerArray[currentCount] = coneInner;
-        coneOuterArray[currentCount] = coneOuter;
-        rangeArray[currentCount]     = ranges[0];
+
+        float physRange = computePhysRange(cosOuter);
+        float centerRange = (ranges != null && ranges.length > 0) ? ranges[0] : mode.range;
         float intensity = mode.intensity * intensityMultiplier;
         if (mode == FlashlightMode.STROBE) {
             intensity *= FlashlightMode.getStrobeFactor(System.nanoTime());
         }
-        intensityArray[currentCount] = intensity;
-        isLocalArray[currentCount]   = isLocal ? 1.0f : 0.0f;
-        isWallArray[currentCount]    = isWall ? 1.0f : 0.0f;
-        inWaterArray[currentCount]   = inWater ? 1.0f : 0.0f;
 
-        range0Array[currentCount] = (ranges.length > 0) ? ranges[0] : mode.range;
-        range1Array[currentCount] = (ranges.length > 1) ? ranges[1] : 0.0f;
-        range2Array[currentCount] = (ranges.length > 2) ? ranges[2] : 0.0f;
-        range3Array[currentCount] = (ranges.length > 3) ? ranges[3] : 0.0f;
-        range4Array[currentCount] = (ranges.length > 4) ? ranges[4] : 0.0f;
-        range5Array[currentCount] = (ranges.length > 5) ? ranges[5] : 0.0f;
-        range6Array[currentCount] = (ranges.length > 6) ? ranges[6] : 0.0f;
-        range7Array[currentCount] = (ranges.length > 7) ? ranges[7] : 0.0f;
-        range8Array[currentCount] = (ranges.length > 8) ? ranges[8] : 0.0f;
-
-        currentCount++;
+        int flags = (isLocal ? FLAG_LOCAL : 0) | (isWall ? FLAG_WALL : 0);
+        packLight(pos.x(), pos.y(), pos.z(), physRange,
+                  dir.x(), dir.y(), dir.z(), cosOuter,
+                  right.x(), right.y(), right.z(), cosInner,
+                  up.x(), up.y(), up.z(), centerRange,
+                  cr, cg, cb, intensity,
+                  -1.0f, inWater ? 1.0f : 0.0f, computeTanOuter(cosOuter), (float) flags);
     }
 
     public static void addCustomSpot(Vector3f pos, Vector3f dir, Vector3f color, float coneInner, float coneOuter, float range, float intensity) {
-        if (currentCount >= GLSL_MAX) return;
-
-        int offset = currentCount * 3;
-        posArray[offset]     = pos.x();
-        posArray[offset + 1] = pos.y();
-        posArray[offset + 2] = pos.z();
-
-        dirArray[offset]     = dir.x();
-        dirArray[offset + 1] = dir.y();
-        dirArray[offset + 2] = dir.z();
-
         Vector3f right = new Vector3f();
         Vector3f up = new Vector3f();
         computeOrthonormalBasis(dir, right, up);
 
-        upArray[offset]      = up.x();
-        upArray[offset + 1]  = up.y();
-        upArray[offset + 2]  = up.z();
+        float cosOuter = coneInner;
+        float cosInner = coneOuter;
+        float physRange = Math.max(computePhysRange(cosOuter), range);
 
-        rightArray[offset]     = right.x();
-        rightArray[offset + 1] = right.y();
-        rightArray[offset + 2] = right.z();
+        packLight(pos.x(), pos.y(), pos.z(), physRange,
+                  dir.x(), dir.y(), dir.z(), cosOuter,
+                  right.x(), right.y(), right.z(), cosInner,
+                  up.x(), up.y(), up.z(), range,
+                  color.x(), color.y(), color.z(), intensity,
+                  -1.0f, 0.0f, computeTanOuter(cosOuter), (float) FLAG_IR);
+    }
 
-        colArray[offset]     = color.x();
-        colArray[offset + 1] = color.y();
-        colArray[offset + 2] = color.z();
+    private static float computePhysRange(float cosOuter) {
+        return (cosOuter > 0.90f) ? 32.0f : ((cosOuter > 0.50f) ? 16.0f : 8.0f);
+    }
 
-        coneInnerArray[currentCount] = coneInner;
-        coneOuterArray[currentCount] = coneOuter;
-        rangeArray[currentCount]     = range;
-        intensityArray[currentCount] = intensity;
-        isLocalArray[currentCount]   = 0.0f;
-        isWallArray[currentCount]    = 0.0f;
+    private static float computeTanOuter(float cosOuter) {
+        float sinSq = Math.max(0.0001f, 1.0f - cosOuter * cosOuter);
+        return (float) Math.sqrt(sinSq) / Math.max(cosOuter, 0.05f);
+    }
 
-        range0Array[currentCount] = range;
-        range1Array[currentCount] = 0.0f;
-        range2Array[currentCount] = 0.0f;
-        range3Array[currentCount] = 0.0f;
-        range4Array[currentCount] = 0.0f;
-        range5Array[currentCount] = 0.0f;
-        range6Array[currentCount] = 0.0f;
-        range7Array[currentCount] = 0.0f;
-        range8Array[currentCount] = 0.0f;
+    private static void packLight(
+            float px, float py, float pz, float physRange,
+            float dx, float dy, float dz, float cosOuter,
+            float rx, float ry, float rz, float cosInner,
+            float ux, float uy, float uz, float centerRange,
+            float cr, float cg, float cb, float intensity,
+            float shadowTile, float inWater, float tanOuter, float flags) {
+        int idx = currentCount;
+        ensureCapacity(idx + 1);
+        int base = idx * FLOATS_PER_LIGHT;
 
-        currentCount++;
+        // Col 0: pos.xyz, physRange
+        lightDataBuffer.put(base,      px);
+        lightDataBuffer.put(base + 1,  py);
+        lightDataBuffer.put(base + 2,  pz);
+        lightDataBuffer.put(base + 3,  physRange);
+
+        // Col 1: dir.xyz, cosOuter
+        lightDataBuffer.put(base + 4,  dx);
+        lightDataBuffer.put(base + 5,  dy);
+        lightDataBuffer.put(base + 6,  dz);
+        lightDataBuffer.put(base + 7,  cosOuter);
+
+        // Col 2: right.xyz, cosInner
+        lightDataBuffer.put(base + 8,  rx);
+        lightDataBuffer.put(base + 9,  ry);
+        lightDataBuffer.put(base + 10, rz);
+        lightDataBuffer.put(base + 11, cosInner);
+
+        // Col 3: up.xyz, centerRange
+        lightDataBuffer.put(base + 12, ux);
+        lightDataBuffer.put(base + 13, uy);
+        lightDataBuffer.put(base + 14, uz);
+        lightDataBuffer.put(base + 15, centerRange);
+
+        // Col 4: color.rgb, intensity
+        lightDataBuffer.put(base + 16, cr);
+        lightDataBuffer.put(base + 17, cg);
+        lightDataBuffer.put(base + 18, cb);
+        lightDataBuffer.put(base + 19, intensity);
+
+        // Col 5: shadowTile, inWater, tanOuter, flags
+        lightDataBuffer.put(base + 20, shadowTile);
+        lightDataBuffer.put(base + 21, inWater);
+        lightDataBuffer.put(base + 22, tanOuter);
+        lightDataBuffer.put(base + 23, flags);
+
+        currentCount = idx + 1;
+        gpuBufferDirty = true;
+    }
+
+    /**
+     * Prioritizes collected lights by camera distance (with local player lights weighted closer)
+     * and compacts the buffer to at most {@code maxLights} entries.
+     */
+    public static void prioritizeAndCap(int maxLights) {
+        int cap = Math.max(1, maxLights);
+        if (currentCount <= cap || lightDataBuffer == null) {
+            return;
+        }
+        int n = currentCount;
+        Integer[] order = new Integer[n];
+        float[] scores = new float[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+            float px = getPosX(i);
+            float py = getPosY(i);
+            float pz = getPosZ(i);
+            float distSq = px * px + py * py + pz * pz;
+            scores[i] = isLocal(i) ? (distSq * 0.05f) : distSq;
+        }
+        Arrays.sort(order, (a, b) -> Float.compare(scores[a], scores[b]));
+
+        float[] compacted = new float[cap * FLOATS_PER_LIGHT];
+        for (int k = 0; k < cap; k++) {
+            int srcBase = order[k] * FLOATS_PER_LIGHT;
+            int dstBase = k * FLOATS_PER_LIGHT;
+            for (int f = 0; f < FLOATS_PER_LIGHT; f++) {
+                compacted[dstBase + f] = lightDataBuffer.get(srcBase + f);
+            }
+        }
+        for (int f = 0; f < compacted.length; f++) {
+            lightDataBuffer.put(f, compacted[f]);
+        }
+        currentCount = cap;
+        gpuBufferDirty = true;
+    }
+
+    // --- Accessors for Shadow/Volumetric/HUD/Tests ---
+
+    public static float getFloat(int lightIdx, int col, int comp) {
+        if (lightDataBuffer == null || lightIdx < 0 || lightIdx >= currentCount) return 0.0f;
+        return lightDataBuffer.get(lightIdx * FLOATS_PER_LIGHT + col * 4 + comp);
+    }
+
+    public static float getPosX(int i)        { return getFloat(i, 0, 0); }
+    public static float getPosY(int i)        { return getFloat(i, 0, 1); }
+    public static float getPosZ(int i)        { return getFloat(i, 0, 2); }
+    public static float getPhysRange(int i)   { return getFloat(i, 0, 3); }
+
+    public static float getDirX(int i)        { return getFloat(i, 1, 0); }
+    public static float getDirY(int i)        { return getFloat(i, 1, 1); }
+    public static float getDirZ(int i)        { return getFloat(i, 1, 2); }
+    public static float getCosOuter(int i)    { return getFloat(i, 1, 3); }
+
+    public static float getRightX(int i)      { return getFloat(i, 2, 0); }
+    public static float getRightY(int i)      { return getFloat(i, 2, 1); }
+    public static float getRightZ(int i)      { return getFloat(i, 2, 2); }
+    public static float getCosInner(int i)    { return getFloat(i, 2, 3); }
+
+    public static float getUpX(int i)         { return getFloat(i, 3, 0); }
+    public static float getUpY(int i)         { return getFloat(i, 3, 1); }
+    public static float getUpZ(int i)         { return getFloat(i, 3, 2); }
+    public static float getCenterRange(int i) { return getFloat(i, 3, 3); }
+
+    public static float getColorR(int i)      { return getFloat(i, 4, 0); }
+    public static float getColorG(int i)      { return getFloat(i, 4, 1); }
+    public static float getColorB(int i)      { return getFloat(i, 4, 2); }
+    public static float getIntensity(int i)   { return getFloat(i, 4, 3); }
+
+    public static float getShadowTile(int i)  { return getFloat(i, 5, 0); }
+    public static float getInWater(int i)     { return getFloat(i, 5, 1); }
+    public static float getTanOuter(int i)    { return getFloat(i, 5, 2); }
+    public static int   getFlags(int i)       { return Math.round(getFloat(i, 5, 3)); }
+    public static boolean isLocal(int i)      { return (getFlags(i) & FLAG_LOCAL) != 0; }
+    public static boolean isInWater(int i)    { return getInWater(i) > 0.5f; }
+
+    public static void resetShadowTiles() {
+        if (lightDataBuffer == null || currentCount <= 0) return;
+        for (int i = 0; i < currentCount; i++) {
+            lightDataBuffer.put(i * FLOATS_PER_LIGHT + 20, -1.0f);
+        }
+        gpuBufferDirty = true;
+    }
+
+    public static void setShadowTile(int lightIdx, int tile) {
+        if (lightDataBuffer == null || lightIdx < 0 || lightIdx >= currentCount) return;
+        lightDataBuffer.put(lightIdx * FLOATS_PER_LIGHT + 20, (float) tile);
+        gpuBufferDirty = true;
+    }
+
+    /**
+     * Uploads (if dirty) and binds the {@code 6 x capacity} {@code GL_RGBA32F} light data texture
+     * to {@code GL_TEXTURE14} using {@link GlStateManager} so Blaze3D state stays synchronized.
+     */
+    public static boolean bindLightDataTexture() {
+        if (currentCount <= 0 || lightDataBuffer == null || capacity <= 0) {
+            return false;
+        }
+        int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        try {
+            if (lightDataTexId == 0) {
+                lightDataTexId = GL11.glGenTextures();
+                gpuTexCapacity = 0;
+            }
+            if (lightDataTexId <= 0) {
+                return false;
+            }
+
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0 + LIGHT_DATA_TEX_UNIT);
+            GlStateManager._bindTexture(lightDataTexId);
+
+            if (gpuTexCapacity != capacity) {
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F,
+                        LIGHT_DATA_COLS, capacity, 0, GL11.GL_RGBA, GL11.GL_FLOAT, (FloatBuffer) null);
+                gpuTexCapacity = capacity;
+                gpuBufferDirty = true;
+            }
+
+            if (gpuBufferDirty) {
+                int prevRowLen = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+                int prevSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+                int prevSkipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+
+                lightDataBuffer.position(0);
+                lightDataBuffer.limit(currentCount * FLOATS_PER_LIGHT);
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0,
+                        LIGHT_DATA_COLS, currentCount, GL11.GL_RGBA, GL11.GL_FLOAT, lightDataBuffer);
+                lightDataBuffer.limit(capacity * FLOATS_PER_LIGHT);
+                lightDataBuffer.position(0);
+
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, prevRowLen);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, prevSkipRows);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
+                gpuBufferDirty = false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            GlStateManager._activeTexture(prevActive);
+        }
+    }
+
+    /**
+     * Releases GPU texture and off-heap FloatBuffer resources. Called on resource reload/cleanup.
+     */
+    public static void clearCache() {
+        if (lightDataTexId != 0) {
+            if (RenderSystem.isOnRenderThread()) {
+                GL11.glDeleteTextures(lightDataTexId);
+                lightDataTexId = 0;
+                gpuTexCapacity = 0;
+            } else {
+                int texToDelete = lightDataTexId;
+                lightDataTexId = 0;
+                gpuTexCapacity = 0;
+                RenderSystem.recordRenderCall(() -> GL11.glDeleteTextures(texToDelete));
+            }
+        }
+        if (lightDataBuffer != null) {
+            MemoryUtil.memFree(lightDataBuffer);
+            lightDataBuffer = null;
+        }
+        capacity = 0;
+        currentCount = 0;
+        gpuBufferDirty = false;
     }
 
     /** Binds the optical flashlight cookie texture to GL_TEXTURE12 and restores the previous active texture unit and unit 0 binding. */
@@ -291,12 +480,12 @@ public class FlashlightUniforms {
 
             // If getTexture() triggered a lazy upload on unit 0, restore unit 0 immediately
             if (GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != prevTex0) {
-                com.mojang.blaze3d.platform.GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-                com.mojang.blaze3d.platform.GlStateManager._bindTexture(prevTex0);
+                GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+                GlStateManager._bindTexture(prevTex0);
             }
 
-            GL13.glActiveTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
+            GlStateManager._bindTexture(texId);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
             GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, BLACK_BORDER);
@@ -306,7 +495,7 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            GL13.glActiveTexture(prevActive);
+            GlStateManager._activeTexture(prevActive);
         }
     }
 
@@ -316,71 +505,40 @@ public class FlashlightUniforms {
         int prog = shader.getId();
 
         if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
-            int locCount = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightCount");
-            if (locCount != -1) org.lwjgl.opengl.GL20.glUniform1i(locCount, 0);
+            int locCount = GL20.glGetUniformLocation(prog, "u_VGLightCount");
+            if (locCount != -1) GL20.glUniform1i(locCount, 0);
             int locShadowCount = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
             return;
         }
+
         int effectiveCount = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isFlashlightRenderingSuppressed()
                 ? 0 : currentCount;
-        int locCount     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightCount");
-        if (locCount != -1) {
-            org.lwjgl.opengl.GL20.glUniform1i(locCount, effectiveCount);
+        int locCount = GL20.glGetUniformLocation(prog, "u_VGLightCount");
+        if (locCount == -1) return;
+        if (effectiveCount == 0) {
+            GL20.glUniform1i(locCount, 0);
+            return;
         }
-        if (effectiveCount == 0) return; // Fast path: skip uploading arrays when no flashlights are active
 
-        int locRot = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "IViewRotMat");
+        boolean hasLightData = bindLightDataTexture();
+        if (!hasLightData) {
+            GL20.glUniform1i(locCount, 0);
+            return;
+        }
+
+        GL20.glUniform1i(locCount, effectiveCount);
+        int locLightData = GL20.glGetUniformLocation(prog, "u_VGLightData");
+        if (locLightData != -1) {
+            GL20.glUniform1i(locLightData, LIGHT_DATA_TEX_UNIT);
+        }
+
+        int locRot = GL20.glGetUniformLocation(prog, "IViewRotMat");
         if (locRot != -1) {
             float[] m = new float[9];
-            com.mojang.blaze3d.systems.RenderSystem.getInverseViewRotationMatrix().get(m);
-            org.lwjgl.opengl.GL20.glUniformMatrix3fv(locRot, false, m);
+            RenderSystem.getInverseViewRotationMatrix().get(m);
+            GL20.glUniformMatrix3fv(locRot, false, m);
         }
-
-        int locPos       = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsPos");
-        int locDir       = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsDir");
-        int locUp        = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsUp");
-        int locRight     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRight");
-        int locCol       = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsColor");
-        int locInner     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsConeInner");
-        int locOuter     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsConeOuter");
-        int locRange     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange");
-        int locIntensity = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsIntensity");
-        int locIsLocal   = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsIsLocal");
-        int locInWater   = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightInWater");
-
-        int locRange0    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange0");
-        int locRange1    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange1");
-        int locRange2    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange2");
-        int locRange3    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange3");
-        int locRange4    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange4");
-        int locRange5    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange5");
-        int locRange6    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange6");
-        int locRange7    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange7");
-        int locRange8    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange8");
-
-        if (locCount != -1)     org.lwjgl.opengl.GL20.glUniform1i(locCount, currentCount);
-        if (locPos != -1)       org.lwjgl.opengl.GL20.glUniform3fv(locPos, posArray);
-        if (locDir != -1)       org.lwjgl.opengl.GL20.glUniform3fv(locDir, dirArray);
-        if (locUp != -1)        org.lwjgl.opengl.GL20.glUniform3fv(locUp, upArray);
-        if (locRight != -1)     org.lwjgl.opengl.GL20.glUniform3fv(locRight, rightArray);
-        if (locCol != -1)       org.lwjgl.opengl.GL20.glUniform3fv(locCol, colArray);
-        if (locInner != -1)     org.lwjgl.opengl.GL20.glUniform1fv(locInner, coneInnerArray);
-        if (locOuter != -1)     org.lwjgl.opengl.GL20.glUniform1fv(locOuter, coneOuterArray);
-        if (locRange != -1)     org.lwjgl.opengl.GL20.glUniform1fv(locRange, rangeArray);
-        if (locIntensity != -1) org.lwjgl.opengl.GL20.glUniform1fv(locIntensity, intensityArray);
-        if (locIsLocal != -1)   org.lwjgl.opengl.GL20.glUniform1fv(locIsLocal, isLocalArray);
-        if (locInWater != -1)   org.lwjgl.opengl.GL20.glUniform1fv(locInWater, inWaterArray);
-
-        if (locRange0 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange0, range0Array);
-        if (locRange1 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange1, range1Array);
-        if (locRange2 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange2, range2Array);
-        if (locRange3 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange3, range3Array);
-        if (locRange4 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange4, range4Array);
-        if (locRange5 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange5, range5Array);
-        if (locRange6 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange6, range6Array);
-        if (locRange7 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange7, range7Array);
-        if (locRange8 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange8, range8Array);
 
         boolean hasCookie = bindCookieTexture();
         int locCookie    = GL20.glGetUniformLocation(prog, "u_VGFlashlightCookie");
@@ -389,15 +547,13 @@ public class FlashlightUniforms {
         if (locHasCookie != -1) GL20.glUniform1i(locHasCookie, hasCookie ? 1 : 0);
 
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
-        int locShadowAtlas    = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
-        int locShadowCount    = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
-        int locShadowLightIdx = GL20.glGetUniformLocation(prog, "u_VGShadowLightIdx");
-        int locShadowVP       = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
-        if (locShadowAtlas != -1)    GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
-        if (locShadowCount != -1)    GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
-        if (hasShadow) {
-            if (locShadowLightIdx != -1) GL20.glUniform1iv(locShadowLightIdx, VisionShadowMapRenderer.INSTANCE.shadowLightIndices);
-            if (locShadowVP != -1)       GL20.glUniformMatrix4fv(locShadowVP, false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
+        int locShadowAtlas = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
+        int locShadowCount = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
+        int locShadowVP    = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
+        if (locShadowAtlas != -1) GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
+        if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
+        if (hasShadow && locShadowVP != -1) {
+            GL20.glUniformMatrix4fv(locShadowVP, false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
         }
     }
 }

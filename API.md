@@ -782,5 +782,5 @@ public final class VehicleHeadlightsExample {
 }
 ```
 
-> **Nota sobre el límite del shader y prioridad de sombras:** El shader de focos de Vision Goggles admite un máximo de **16 focos simultáneos** por frame (`FlashlightUniforms.GLSL_MAX = 16`, compartidos entre la linterna del jugador, otros jugadores, focos IR y `emitCustomSpot`), y las sombras/ranuras se asignan por orden de emisión. Ordena siempre los vehículos por distancia a la cámara y limita el radio de búsqueda para que los vehículos más cercanos (2 focos por vehículo = hasta 8 vehículos si no hay otras linternas activas) conserven prioridad de iluminación y sombras.
+> **Nota sobre el pipeline dinámico `RGBA32F` y presupuestos de focos:** El pipeline de iluminación dinámica de Vision Goggles utiliza una textura de datos `GL_RGBA32F` (`6 × N` píxeles en `GL_TEXTURE14`) con capacidad dinámica en potencias de 2 y priorización automática por distancia (`FlashlightVisibility.maxActiveLights = 64` por defecto, compartidos entre la linterna del jugador, otros jugadores, focos IR y `emitCustomSpot`), con hasta **6 focos volumétricos** y **4 focos con sombras en tiempo real** (atlas 2×2). Ordenar los vehículos por distancia a la cámara y limitar el radio de búsqueda sigue siendo buena práctica para minimizar trabajo en CPU y asegurar prioridad de sombras/volumetría en escenas densas.
 

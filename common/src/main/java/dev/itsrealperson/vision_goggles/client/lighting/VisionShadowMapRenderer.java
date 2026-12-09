@@ -234,6 +234,7 @@ public final class VisionShadowMapRenderer {
             shadowCount = 0;
             return;
         }
+        FlashlightUniforms.resetShadowTiles();
         if (FlashlightUniforms.getActiveCount() <= 0) {
             active = false;
             shadowCount = 0;
@@ -385,14 +386,13 @@ public final class VisionShadowMapRenderer {
 
     private void renderOneTile(Minecraft mc, TerrainShadowBackend backend, int tile, int lightIdx,
                                double camX, double camY, double camZ, long currentTick) {
-        int o = lightIdx * 3;
-        float px = FlashlightUniforms.posArray[o];
-        float py = FlashlightUniforms.posArray[o + 1];
-        float pz = FlashlightUniforms.posArray[o + 2];
+        float px = FlashlightUniforms.getPosX(lightIdx);
+        float py = FlashlightUniforms.getPosY(lightIdx);
+        float pz = FlashlightUniforms.getPosZ(lightIdx);
 
-        float dx = FlashlightUniforms.dirArray[o];
-        float dy = FlashlightUniforms.dirArray[o + 1];
-        float dz = FlashlightUniforms.dirArray[o + 2];
+        float dx = FlashlightUniforms.getDirX(lightIdx);
+        float dy = FlashlightUniforms.getDirY(lightIdx);
+        float dz = FlashlightUniforms.getDirZ(lightIdx);
 
         scratchDir.set(dx, dy, dz);
         if (scratchDir.lengthSquared() < 1e-6f) {
@@ -401,8 +401,7 @@ public final class VisionShadowMapRenderer {
             scratchDir.normalize();
         }
 
-        // In FlashlightUniforms, coneInner is cos(outerHalfAngle)
-        float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.coneInnerArray[lightIdx]));
+        float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.getCosOuter(lightIdx)));
         float halfAngle = (float) Math.acos(cosOuter);
         float fovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), halfAngle * 2.15f));
 
@@ -426,6 +425,7 @@ public final class VisionShadowMapRenderer {
             lightVP[tile].set(scratchVP);
             scratchVP.get(lightVPFlat, tile * 16);
             shadowLightIndices[tile] = lightIdx;
+            FlashlightUniforms.setShadowTile(lightIdx, tile);
             return;
         }
 
@@ -436,6 +436,7 @@ public final class VisionShadowMapRenderer {
         lightVP[tile].set(scratchVP);
         scratchVP.get(lightVPFlat, tile * 16);
         shadowLightIndices[tile] = lightIdx;
+        FlashlightUniforms.setShadowTile(lightIdx, tile);
 
         int vx = (tile % 2) * TILE_SIZE;
         int vy = (tile / 2) * TILE_SIZE;
@@ -657,24 +658,23 @@ public final class VisionShadowMapRenderer {
 
     private int selectClosestLights(int budget) {
         int limit = Math.max(1, Math.min(budget, MAX_SHADOW_LIGHTS));
-        int total = Math.min(FlashlightUniforms.getActiveCount(), FlashlightUniforms.GLSL_MAX);
+        int total = FlashlightUniforms.getActiveCount();
         if (total <= 0) return 0;
 
         int count = 0;
         for (int i = 0; i < total; i++) {
-            if (FlashlightUniforms.intensityArray[i] <= 0.005f) continue;
-            int o = i * 3;
-            float cr = FlashlightUniforms.colArray[o];
-            float cg = FlashlightUniforms.colArray[o + 1];
-            float cb = FlashlightUniforms.colArray[o + 2];
+            if (FlashlightUniforms.getIntensity(i) <= 0.005f) continue;
+            float cr = FlashlightUniforms.getColorR(i);
+            float cg = FlashlightUniforms.getColorG(i);
+            float cb = FlashlightUniforms.getColorB(i);
             if (cr <= 0.01f && cg <= 0.01f && cb <= 0.01f) continue;
 
-            float px = FlashlightUniforms.posArray[o];
-            float py = FlashlightUniforms.posArray[o + 1];
-            float pz = FlashlightUniforms.posArray[o + 2];
+            float px = FlashlightUniforms.getPosX(i);
+            float py = FlashlightUniforms.getPosY(i);
+            float pz = FlashlightUniforms.getPosZ(i);
             float distSq = px * px + py * py + pz * pz;
             // Prioritize local player lights over distant remote lights
-            float priorityDistSq = (FlashlightUniforms.isLocalArray[i] > 0.5f) ? (distSq * 0.05f) : distSq;
+            float priorityDistSq = FlashlightUniforms.isLocal(i) ? (distSq * 0.05f) : distSq;
 
             if (count < limit) {
                 selectedIdx[count] = i;

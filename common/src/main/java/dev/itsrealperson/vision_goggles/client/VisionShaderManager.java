@@ -344,9 +344,9 @@ public class VisionShaderManager {
             float aspectRatio = (float) mc.getWindow().getScreenWidth() / (float) screenHeight;
             boolean irisActive = IrisCompat.isShaderPackInUse();
             float beamDist = 16.0f;
-            for (int i = 0; i < dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.currentCount; i++) {
-                if (dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.isLocalArray[i] > 0.5f) {
-                    beamDist = Math.max(0.5f, dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.range0Array[i]);
+            for (int i = 0; i < dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.getActiveCount(); i++) {
+                if (dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.isLocal(i)) {
+                    beamDist = Math.max(0.5f, dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.getCenterRange(i));
                     break;
                 }
             }

@@ -8,6 +8,10 @@ import net.minecraft.world.phys.Vec3;
  * Fast cone-sphere frustum culling and dynamic shadow-tile budgeting for flashlights.
  */
 public final class FlashlightVisibility {
+    public static final int DEFAULT_MAX_ACTIVE_LIGHTS = 64;
+    /** Configurable GPU cap for simultaneous active lights uploaded to the RGBA32F light texture. */
+    public static volatile int maxActiveLights = DEFAULT_MAX_ACTIVE_LIGHTS;
+
     private static final float QUARTER_PI = (float) (Math.PI * 0.25);
     private static final float MAX_HALF_ANGLE = (float) (Math.PI * 0.48);
 

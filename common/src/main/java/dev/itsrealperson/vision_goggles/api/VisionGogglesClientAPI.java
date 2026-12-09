@@ -312,7 +312,7 @@ public final class VisionGogglesClientAPI {
             return;
         }
         if (!insideFrameLightCallback) {
-            if (QUEUED_IR_SPOTS.size() < FlashlightUniforms.GLSL_MAX) {
+            if (QUEUED_IR_SPOTS.size() < 256) {
                 QUEUED_IR_SPOTS.add(new QueuedIrSpot(
                         new Vector3f(worldPos),
                         new Vector3f(direction),
@@ -675,7 +675,7 @@ public final class VisionGogglesClientAPI {
     }
 
     /**
-     * Temporarily suppresses flashlight shader uniform application (forces {@code VisionFlashlightCount = 0})
+     * Temporarily suppresses flashlight shader uniform application (forces {@code u_VGLightCount = 0})
      * for isolated offscreen render passes such as remote 1000-block CCTV scenes.
      * Must always be paired with {@link #popFlashlightSuppression()} in a {@code finally} block.
      */
