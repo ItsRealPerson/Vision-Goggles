@@ -1,3 +1,5 @@
+🌐 **Español** | [English](API-EN)
+
 # Vision Goggles — Documentación Oficial de la API (v2.0.0)
 
 Guía de referencia técnica y práctica para creadores de addons y mods satélites compatibles con **Vision Goggles** (Minecraft 1.20.1, Architectury Forge & Fabric, Java 17).
@@ -348,6 +350,336 @@ public final class MiAddonClientIntegration {
 
     public static void cerrarCamaraRemota() {
         VisionGogglesClientAPI.clearSuppressionSource(SOURCE_ID);
+    }
+}
+```
+
+### 6.3. Foco IR y Foco Táctico en Arma / Accesorio (`emitInfraredSpot` y `emitCustomSpot`)
+
+Registra un emisor por frame con `registerFrameLightEmitter` para proyectar tanto un **láser/iluminador IR** (solo visible con Visión Nocturna) como una **linterna táctica visible** acoplada a un arma o accesorio.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+public final class WeaponLightEmitterExample {
+
+    public static void register() {
+        VisionGogglesClientAPI.registerFrameLightEmitter(partialTick -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || mc.level == null) {
+                return;
+            }
+
+            Vec3 eye = mc.player.getEyePosition(partialTick);
+            Vec3 look = mc.player.getViewVector(partialTick).normalize();
+            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+
+            // 1. Iluminador IR en riel del arma (solo visible si el jugador local usa NVG)
+            if (VisionGogglesClientAPI.isNightVisionActive()) {
+                VisionGogglesClientAPI.emitInfraredSpot(
+                        new Vector3f((float) eye.x, (float) eye.y - 0.12f, (float) eye.z),
+                        new Vector3f((float) look.x, (float) look.y, (float) look.z),
+                        new Vector3f(0.80f, 1.00f, 0.85f), // tinte IR verdoso
+                        (float) Math.toRadians(14.0),      // apertura del haz en radianes
+                        55.0f,                             // alcance máximo en bloques
+                        1.40f                              // intensidad
+                );
+            }
+
+            // 2. Foco táctico visible (requiere coordenadas relativas a la cámara y cosenos de cono)
+            Vector3f relPos = new Vector3f(
+                    (float) (eye.x - camPos.x),
+                    (float) (eye.y - 0.15 - camPos.y),
+                    (float) (eye.z - camPos.z)
+            );
+            float outerCos = (float) Math.cos(Math.toRadians(22.0)); // penumbra exterior
+            float innerCos = (float) Math.cos(Math.toRadians(10.0)); // núcleo interior
+
+            VisionGogglesClientAPI.emitCustomSpot(
+                    relPos,
+                    new Vector3f((float) look.x, (float) look.y, (float) look.z),
+                    new Vector3f(1.00f, 0.96f, 0.88f), // blanco cálido
+                    outerCos,                          // coneInner (coseno borde exterior)
+                    innerCos,                          // coneOuter (coseno núcleo interior)
+                    36.0f,                             // alcance en bloques
+                    1.25f                              // intensidad
+            );
+        });
+    }
+}
+```
+
+### 6.4. Granada EMP (Interferencia con Decay) y Flashbang (Glare Externo)
+
+Aplica interferencia electrónica de cortocircuito sin apagar las gafas (`setExternalShortCircuitIntensity`) con decaimiento progresivo por tick, y dispara deslumbramiento óptico en NVG (`triggerOpticalGlare` / `triggerNvgGlare`) al detonar una flashbang o disparar un arma.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+
+public final class EmpAndFlashbangClientHandler {
+
+    private static float empIntensity = 0.0f;
+
+    /** Invocar desde el paquete S2C cuando detona una granada EMP cerca del jugador. */
+    public static void onEmpDetonation(float distanceBlocks, float maxRadius) {
+        if (distanceBlocks >= maxRadius) {
+            return;
+        }
+        float falloff = 1.0f - (distanceBlocks / maxRadius);
+        empIntensity = Math.min(1.0f, Math.max(empIntensity, falloff));
+        VisionGogglesClientAPI.setExternalShortCircuitIntensity(empIntensity);
+    }
+
+    /** Invocar desde el paquete S2C cuando detona una granada aturdidora (flashbang). */
+    public static void onFlashbangDetonation(float intensity) {
+        // Destello óptico intenso en NVG (bengalas, flashbangs, láseres IR)
+        VisionGogglesClientAPI.triggerOpticalGlare(intensity);
+    }
+
+    /** Invocar al disparar un arma con fogonazo cerca del visor NVG. */
+    public static void onWeaponMuzzleFlash() {
+        VisionGogglesClientAPI.triggerNvgGlare(0.65f);
+    }
+
+    /** Llamar una vez por tick cliente (ClientTickEvent) para decaer el EMP suavemente. */
+    public static void onClientTick() {
+        if (empIntensity > 0.0f) {
+            empIntensity = Math.max(0.0f, empIntensity - 0.025f); // ~2 segundos desde 1.0
+            VisionGogglesClientAPI.setExternalShortCircuitIntensity(empIntensity);
+        }
+    }
+}
+```
+
+### 6.5. Visión Térmica Personalizada (Resaltar Objetivos, Modificar Calor y Excluir Drones/Humo)
+
+Combina exclusiones térmicas (`registerThermalExcludedEntity`), modificadores de intensidad de calor (`registerThermalEntityModifier`) y sobrescritura de color RGB (`registerThermalEntityColorOverride`).
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+
+public final class ThermalCustomizationExample {
+
+    public static void register() {
+        // 1. Excluir drones fríos o entidades de pantalla de humo de la máscara térmica
+        //    (no se pintan en ThermalMask y reportan emits_heat = false en Lua)
+        VisionGogglesClientAPI.registerThermalExcludedEntity(entity -> {
+            String typeId = entity.getType().toShortString();
+            return typeId.contains("drone") || typeId.contains("smoke_cloud");
+        });
+
+        // 2. Atenuar firma térmica de entidades con traje de camuflaje térmico
+        VisionGogglesClientAPI.registerThermalEntityModifier((LivingEntity entity, Float baseHeat) -> {
+            if (entity.getTags().contains("thermal_cloak")) {
+                return baseHeat * 0.20f;
+            }
+            return baseHeat;
+        });
+
+        // 3. Resaltar objetivos marcados (rojo intenso) y aliados (cian) en visión térmica
+        VisionGogglesClientAPI.registerThermalEntityColorOverride(
+                entity -> entity.getTags().contains("hvt_target") && entity instanceof Enemy,
+                entity -> 0xFF2222
+        );
+        VisionGogglesClientAPI.registerThermalEntityColorOverride(entity -> {
+            if (entity.getTags().contains("squad_ally")) {
+                return 0x00FFFF;
+            }
+            return null; // null = mantener color térmico normal
+        });
+    }
+}
+```
+
+### 6.6. Gestión en Servidor (Verificar Gafas, Módulos, Instalación y Batería)
+
+Ejemplo seguro para servidor dedicado usando únicamente `VisionGogglesAPI` (sin importar ninguna clase cliente).
+
+```java
+package com.ejemplo.miaddon.server;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
+import dev.itsrealperson.vision_goggles.util.ModuleType;
+import dev.itsrealperson.vision_goggles.util.VisionMode;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+
+public final class ServerGogglesManagerExample {
+
+    private static final String RECON_MODULE_ID = "mi_addon:recon_scanner";
+
+    /** Instala un módulo en las gafas equipadas del jugador (ej. comando o estación). */
+    public static boolean tryInstallReconModule(ServerPlayer player) {
+        if (!VisionGogglesAPI.hasEquippedGoggles(player)) {
+            player.sendSystemMessage(Component.literal("No llevas gafas equipadas."));
+            return false;
+        }
+        ItemStack goggles = VisionGogglesAPI.getEquippedGoggles(player);
+        if (VisionGogglesAPI.hasModuleInstalled(goggles, RECON_MODULE_ID)) {
+            return true;
+        }
+        return VisionGogglesAPI.installModule(goggles, RECON_MODULE_ID);
+    }
+
+    /** Ejecuta un escaneo en servidor validando modo óptico, módulos y batería. */
+    public static boolean performServerScan(ServerPlayer player) {
+        if (!VisionGogglesAPI.isVisionActive(player)) {
+            return false;
+        }
+
+        VisionMode mode = VisionGogglesAPI.getActiveVisionMode(player);
+        ItemStack goggles = VisionGogglesAPI.getEquippedGoggles(player);
+
+        boolean hasRecon = VisionGogglesAPI.hasModule(player, RECON_MODULE_ID);
+        boolean hasZoom = VisionGogglesAPI.hasModule(goggles, ModuleType.ZOOM);
+        float batteryRatio = VisionGogglesAPI.getBatteryRatio(goggles);
+
+        if (mode == VisionMode.THERMAL && hasRecon && hasZoom && batteryRatio >= 0.15f) {
+            return VisionGogglesAPI.drainBattery(goggles, 25);
+        }
+        return false;
+    }
+}
+```
+
+### 6.7. Exponer Funciones Java a Scripts Lua (`registerLuaGlobalTable`) + Script `.lua` de Ejemplo
+
+Expone una tabla global con tipos estándar de Java (sin depender de `org.luaj`) y registra un script `.lua` que consume esa tabla directamente en el HUD de las gafas.
+
+**Lado Java (inicialización común):**
+
+```java
+package com.ejemplo.miaddon.lua;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
+
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+public final class LuaBridgeExample {
+
+    public static void init() {
+        VisionGogglesAPI.registerLuaGlobalTable("tactical_net", Map.of(
+                "version", "1.2.0",
+                "getSquadCount", (Supplier<Integer>) () -> 4,
+                "getThreatLevel", (Supplier<String>) () -> "ELEVATED",
+                "formatMeters", (Function<Object, String>) v -> String.format("%.1fm", ((Number) v).doubleValue())
+        ));
+
+        // Opcional: registrar también un script Lua propio que Vision Goggles escribirá y cargará
+        VisionGogglesAPI.registerExternalLuaScript("tactical_net_hud.lua", """
+                module = {
+                    id = "mi_addon:tactical_net_hud",
+                    name = "Tactical Net HUD",
+                    version = "1.0.0"
+                }
+
+                function on_hud_render(ctx)
+                    if not tactical_net then return end
+                    local count = tactical_net.getSquadCount()
+                    local threat = tactical_net.getThreatLevel()
+                    local rangeText = tactical_net.formatMeters(142.5)
+
+                    hud.draw_text("SQUAD: " .. tostring(count) .. " | THREAT: " .. threat, 12, 12, 0xFF00FFAA)
+                    hud.draw_text("NEXT WP: " .. rangeText, 12, 24, 0xFFFFFFFF)
+                end
+                """);
+    }
+}
+```
+
+### 6.8. Supresión Temporal de Capas (`ClientSuppression`) para Cámaras CCTV / Drones FPV
+
+Usa `ClientSuppression` (con conteo de referencias) cuando un jugador entra en una cámara remota o dron FPV, y `pushFlashlightSuppression` / `popFlashlightSuppression` dentro de `try / finally` para aislar pases de renderizado offscreen.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.ClientSuppression;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+
+public final class DroneFpvSuppressionExample {
+
+    private static final String SOURCE = "mi_addon:fpv_drone";
+
+    /** Llamar al entrar en la vista FPV del dron o cámara CCTV. */
+    public static void enterDroneView() {
+        ClientSuppression.push(ClientSuppression.Layer.HUD, SOURCE);
+        ClientSuppression.push(ClientSuppression.Layer.SHADER, SOURCE);
+        ClientSuppression.push(ClientSuppression.Layer.VISION_RENDER, SOURCE);
+        ClientSuppression.push(ClientSuppression.Layer.KEYBINDS, SOURCE);
+    }
+
+    /** Llamar al salir normalmente de la vista FPV. */
+    public static void exitDroneView() {
+        ClientSuppression.pop(ClientSuppression.Layer.HUD, SOURCE);
+        ClientSuppression.pop(ClientSuppression.Layer.SHADER, SOURCE);
+        ClientSuppression.pop(ClientSuppression.Layer.VISION_RENDER, SOURCE);
+        ClientSuppression.pop(ClientSuppression.Layer.KEYBINDS, SOURCE);
+    }
+
+    /** Red de seguridad al desconectar del mundo o si el dron se destruye. */
+    public static void onDisconnectOrAbort() {
+        ClientSuppression.clearSource(SOURCE);
+    }
+
+    /** Renderizado offscreen de una cámara CCTV aislada de la linterna del jugador. */
+    public static void renderOffscreenCctvFrame(Runnable renderScene) {
+        VisionGogglesClientAPI.pushFlashlightSuppression();
+        try {
+            renderScene.run();
+        } finally {
+            VisionGogglesClientAPI.popFlashlightSuppression();
+        }
+    }
+}
+```
+
+### 6.9. Capa HUD Personalizada (`HudOverlayLayer`) Dibujando Indicadores sobre el Visor
+
+Registra un `VisionGogglesClientAPI.HudOverlayLayer` para dibujar telemetría propia sobre el visor siempre que las gafas estén activas.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import dev.itsrealperson.vision_goggles.util.VisionMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+
+public final class CustomHudOverlayExample {
+
+    public static void register() {
+        VisionGogglesClientAPI.registerHudOverlayLayer((GuiGraphics gui, ItemStack goggles, float partialTicks, int width, int height) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.font == null) {
+                return;
+            }
+
+            VisionMode mode = VisionGogglesClientAPI.getActiveVisionMode();
+            float battery = VisionGogglesClientAPI.getBatteryPercent();
+            String modeLabel = mode != null ? mode.name() : "OFF";
+            String line = String.format("OPTIC: %s | BAT: %.0f%%", modeLabel, battery);
+
+            int x = width - mc.font.width(line) - 10;
+            int y = 10;
+            gui.fill(x - 4, y - 3, width - 6, y + 11, 0x88000000);
+            gui.drawString(mc.font, line, x, y, 0xFF55FF88, false);
+        });
     }
 }
 ```
