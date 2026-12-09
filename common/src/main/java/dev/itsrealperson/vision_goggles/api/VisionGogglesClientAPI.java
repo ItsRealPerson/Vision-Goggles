@@ -55,6 +55,7 @@ public final class VisionGogglesClientAPI {
     private record QueuedIrSpot(Vector3f worldPos, Vector3f direction, Vector3f rgbColor, float beamAngleRad, float range, float intensity) {}
 
     private static final List<BiFunction<LivingEntity, Float, Float>> THERMAL_ENTITY_MODIFIERS = new CopyOnWriteArrayList<>();
+    private static final List<Predicate<LivingEntity>> THERMAL_EXCLUDED_ENTITIES = new CopyOnWriteArrayList<>();
     private static final List<ThermalColorOverride> THERMAL_COLOR_OVERRIDES = new CopyOnWriteArrayList<>();
     private static final List<Function<LivingEntity, Integer>> THERMAL_COLOR_FUNCTIONS = new CopyOnWriteArrayList<>();
     private static final List<Consumer<Float>> FRAME_LIGHT_EMITTERS = new CopyOnWriteArrayList<>();
@@ -392,6 +393,43 @@ public final class VisionGogglesClientAPI {
         } finally {
             insideFrameLightCallback = false;
         }
+    }
+
+    /**
+     * Registers a predicate identifying {@link LivingEntity} instances that do not emit thermal
+     * heat (e.g. cold mechanical constructs, drones, or UGVs). Matching entities are excluded from
+     * {@link ThermalEntityPainter#emitsThermalHeat(LivingEntity)}, skipped in {@code ThermalMask},
+     * and reported with {@code emits_heat = false} in the Lua world scanner.
+     *
+     * @param matcher predicate returning {@code true} for entities that should not emit thermal heat
+     * @since 2.0.0
+     */
+    public static void registerThermalExcludedEntity(Predicate<LivingEntity> matcher) {
+        if (matcher != null) {
+            THERMAL_EXCLUDED_ENTITIES.add(matcher);
+        }
+    }
+
+    /**
+     * Returns {@code true} if any registered exclusion predicate marks {@code entity} as thermally cold.
+     *
+     * @param entity living entity being evaluated; may be {@code null}
+     * @return {@code true} if excluded from thermal emission
+     * @since 2.0.0
+     */
+    public static boolean isThermalExcludedEntity(LivingEntity entity) {
+        if (entity == null) {
+            return false;
+        }
+        for (Predicate<LivingEntity> predicate : THERMAL_EXCLUDED_ENTITIES) {
+            try {
+                if (predicate.test(entity)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     /**

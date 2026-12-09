@@ -211,6 +211,9 @@ public class ThermalEntityPainter {
 
     public static boolean emitsThermalHeat(LivingEntity living) {
         if (living == null) return false;
+        if (dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isThermalExcludedEntity(living)) {
+            return false;
+        }
         // Undead: no body heat
         if (living.getMobType() == MobType.UNDEAD
                 || living instanceof net.minecraft.world.entity.monster.Zombie
