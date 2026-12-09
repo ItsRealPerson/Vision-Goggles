@@ -1,0 +1,109 @@
+package dev.itsrealperson.vision_goggles.client.lighting;
+
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FlashlightLightingExtrasTest {
+
+    @Test
+    void remoteBeamSmootherInterpolatesAndPrunes() {
+        RemoteBeamSmoother smoother = new RemoteBeamSmoother();
+        UUID player = UUID.randomUUID();
+        long t0 = 1_000_000_000L;
+
+        RemoteBeamSmoother.SmoothedPose p0 = smoother.smooth(player, 0.0, 64.0, 0.0, 0f, 0f, 1f, t0);
+        assertEquals(0.0, p0.x, 1e-6);
+        assertEquals(1.0f, p0.dz, 1e-5f);
+
+        // 16 ms later, slight position & yaw shift -> should move partway, not jump all the way
+        long t1 = t0 + 16_000_000L;
+        RemoteBeamSmoother.SmoothedPose p1 = smoother.smooth(player, 0.5, 64.0, 0.0, 0.2f, 0f, 0.98f, t1);
+        assertTrue(p1.x > 0.05 && p1.x < 0.45, "Expected partial exponential smoothing, got x=" + p1.x);
+        assertTrue(p1.dx > 0.02f && p1.dx < 0.19f, "Expected partial dir smoothing, got dx=" + p1.dx);
+
+        // Large teleport (> 3 blocks) -> snaps immediately
+        long t2 = t1 + 16_000_000L;
+        RemoteBeamSmoother.SmoothedPose p2 = smoother.smooth(player, 20.0, 64.0, 0.0, 0f, 0f, 1f, t2);
+        assertEquals(20.0, p2.x, 1e-6);
+
+        // Pruning removes unseen entries
+        smoother.pruneUnseen(); // seen in this frame -> kept
+        assertEquals(1, smoother.trackedCount());
+        smoother.pruneUnseen(); // not seen in next frame -> removed
+        assertEquals(0, smoother.trackedCount());
+    }
+
+    @Test
+    void flashlightVisibilityCullsBehindCameraAndAcceptsInFront() {
+        // Camera at origin looking toward -Z
+        Matrix4f view = new Matrix4f().setLookAt(0f, 0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f);
+        Matrix4f proj = new Matrix4f().setPerspective((float) Math.toRadians(70.0), 16f / 9f, 0.05f, 128.0f);
+        Frustum frustum = new Frustum(view, proj);
+        frustum.prepare(0.0, 0.0, 0.0);
+
+        // Cone directly in front of camera
+        assertTrue(FlashlightVisibility.isConeVisible(
+                frustum, new Vec3(0.0, 0.0, -5.0), new Vec3(0.0, 0.0, -1.0), 16.0f, 0.45f));
+
+        // Cone far behind camera pointing away
+        assertFalse(FlashlightVisibility.isConeVisible(
+                frustum, new Vec3(0.0, 0.0, 30.0), new Vec3(0.0, 0.0, 1.0), 12.0f, 0.45f));
+
+        // Dynamic shadow tile budget scales down with FPS
+        assertEquals(4, FlashlightVisibility.computeDynamicShadowBudget(90, 4));
+        assertEquals(3, FlashlightVisibility.computeDynamicShadowBudget(48, 4));
+        assertEquals(2, FlashlightVisibility.computeDynamicShadowBudget(32, 4));
+        assertEquals(1, FlashlightVisibility.computeDynamicShadowBudget(18, 4));
+    }
+
+    @Test
+    void shadowTileCacheHitsWhenStationaryAndInvalidatesOnMoveRotateOrExpiry() {
+        VisionShadowMapRenderer.TileCacheState cache = new VisionShadowMapRenderer.TileCacheState();
+        assertTrue(cache.needsUpdate(0f, 0f, 0f, 0f, 0f, 1f, 18f, 0.85f, 100L, 10));
+
+        cache.record(0f, 0f, 0f, 0f, 0f, 1f, 18f, 0.85f, 100L);
+
+        // Truly stationary 5 ticks later (within 1mm) -> cache hit
+        assertFalse(cache.needsUpdate(0.0005f, 0f, 0f, 0f, 0f, 1f, 18f, 0.85f, 105L, 10));
+
+        // Moved >= 0.001 blocks (distSq >= 1e-6) -> invalidates
+        assertTrue(cache.needsUpdate(0.002f, 0f, 0f, 0f, 0f, 1f, 18f, 0.85f, 105L, 10));
+
+        // Rotated past dot <= 0.999998 -> invalidates
+        assertTrue(cache.needsUpdate(0f, 0f, 0f, 0.003f, 0f, 0.999995f, 18f, 0.85f, 105L, 10));
+
+        // Range or cone changed -> invalidates
+        assertTrue(cache.needsUpdate(0f, 0f, 0f, 0f, 0f, 1f, 22f, 0.85f, 105L, 10));
+        assertTrue(cache.needsUpdate(0f, 0f, 0f, 0f, 0f, 1f, 18f, 0.70f, 105L, 10));
+
+        // Periodic refresh after 10 ticks -> invalidates
+        assertTrue(cache.needsUpdate(0f, 0f, 0f, 0f, 0f, 1f, 18f, 0.85f, 110L, 10));
+    }
+
+    @Test
+    void invalidateCacheNearSectionInvalidatesNearbyAndPreservesDistantTiles() {
+        VisionShadowMapRenderer renderer = VisionShadowMapRenderer.INSTANCE;
+        VisionShadowMapRenderer.TileCacheState nearTile = renderer.getTileCacheForTest(0);
+        VisionShadowMapRenderer.TileCacheState farTile = renderer.getTileCacheForTest(1);
+
+        // Tile 0 at (8, 64, 8) with range 24 -> section (0, 4, 0) center is (8, 72, 8), dist = 8 <= 44
+        nearTile.record(8.0, 64.0, 8.0, 0f, 0f, 1f, 24.0f, 0.85f, 200L);
+        // Tile 1 at (200, 64, 200) with range 24 -> dist from (8, 72, 8) is ~271 > 44
+        farTile.record(200.0, 64.0, 200.0, 0f, 0f, 1f, 24.0f, 0.85f, 200L);
+
+        VisionShadowMapRenderer.invalidateCacheNearSection(0, 4, 0);
+
+        assertFalse(nearTile.valid, "Expected nearby tile to be invalidated on section dirty");
+        assertTrue(farTile.valid, "Expected distant tile to remain valid on section dirty");
+
+        // Clean up singleton state
+        nearTile.invalidate();
+        farTile.invalidate();
+    }
+}

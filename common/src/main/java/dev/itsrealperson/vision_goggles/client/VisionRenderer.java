@@ -494,6 +494,11 @@ public class VisionRenderer {
     private static final org.joml.Vector3f FLASHLIGHT_COLOR = new org.joml.Vector3f(1.0f, 0.95f, 0.85f);
 
     public static void updateFlashlightEveryFrame(net.minecraft.client.Camera camera, float partialTick) {
+        updateFlashlightEveryFrame(camera, partialTick, null);
+    }
+
+    public static void updateFlashlightEveryFrame(net.minecraft.client.Camera camera, float partialTick,
+                                                  net.minecraft.client.renderer.culling.Frustum frustum) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
 
@@ -677,13 +682,24 @@ public class VisionRenderer {
                     }
                 }
 
+                long nowNanos = System.nanoTime();
+                if (!isLocalPlayer) {
+                    java.util.UUID key = dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.slotKey(player.getUUID(), src.slot.ordinal());
+                    dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.SmoothedPose smoothed =
+                            dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.smooth(
+                                    key, originWorld.x, originWorld.y, originWorld.z,
+                                    dir.x, dir.y, dir.z, nowNanos);
+                    originWorld = new net.minecraft.world.phys.Vec3(smoothed.x, smoothed.y, smoothed.z);
+                    dir.set(smoothed.dx, smoothed.dy, smoothed.dz);
+                    dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.buildBasis(dir, up, right);
+                }
+
                 org.joml.Vector3f pos = SCRATCH_POS.set(
                     (float)(originWorld.x - camPos.x),
                     (float)(originWorld.y - camPos.y),
                     (float)(originWorld.z - camPos.z)
                 );
 
-                long nowNanos = System.nanoTime();
                 if (isLocalPlayer && cameraIsLocalPlayer) {
                     if (!swayUpdatedForPlayer) {
                         float walkSpeed = (float) player.getDeltaMovement().horizontalDistance() * 4.5f;
@@ -695,14 +711,38 @@ public class VisionRenderer {
                 }
 
                 FlashlightMode fMode = FlashlightMode.byId(src.modeId);
+                boolean inWater = isOriginInWater(mc.level, originWorld);
+                float effectiveRange = inWater ? (fMode.range * 0.65f) : fMode.range;
+
+                // Frustum culling for remote lights (saves shader & shadow-map GPU budget in multiplayer)
+                if (!isLocalPlayer && frustum != null) {
+                    double outerRad = Math.acos(Math.max(-1.0, Math.min(1.0, fMode.coneInner)));
+                    if (inWater) outerRad = Math.min(Math.PI * 0.48, outerRad * 1.12);
+                    if (!dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.isConeVisible(
+                            frustum, originWorld, new net.minecraft.world.phys.Vec3(dir.x, dir.y, dir.z),
+                            effectiveRange, (float) outerRad)) {
+                        continue;
+                    }
+                }
+
                 float flickerMul = dev.itsrealperson.vision_goggles.client.lighting.FlashlightFlicker
                         .getIntensityMultiplier(src.batteryFraction, player.hurtTime, nowNanos);
 
-                SCRATCH_HIT_RANGES[0] = performRaycast(player, originWorld, dir, fMode.range);
+                SCRATCH_HIT_RANGES[0] = performRaycast(player, originWorld, dir, effectiveRange);
 
                 boolean isLocal = isLocalPlayer && isFirstPerson;
-                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false, flickerMul);
+                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false, flickerMul, inWater);
             }
+        }
+        dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.pruneUnseen();
+    }
+
+    public static boolean isOriginInWater(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 origin) {
+        if (level == null || origin == null) return false;
+        try {
+            return level.getFluidState(net.minecraft.core.BlockPos.containing(origin)).is(net.minecraft.tags.FluidTags.WATER);
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -760,6 +800,7 @@ public class VisionRenderer {
         currentZoom = 1.0f;
         VisionShaderManager.disableShader(mc);
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(null);
+        dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.clear();
         try {
             dev.itsrealperson.vision_goggles.client.audio.GogglesHumSoundInstance.updateHum(mc.player);
         } catch (Throwable ignored) {}

@@ -85,14 +85,15 @@ public class SodiumShaderPatcher {
                  "    return false;\n" +
                  "}\n" +
                  "\n" +
-                 "float sampleVGShadow(int lightIdx, vec3 worldPosRelCam) {\n" +
+                 "float sampleVGShadow(int lightIdx, vec3 worldPosRelCam, vec3 fNormal, float ndotl) {\n" +
                  "    if (u_VGShadowCount <= 0) return 1.0;\n" +
                  "    int tile = -1;\n" +
                  "    for (int t = 0; t < 4; t++) {\n" +
                  "        if (t < u_VGShadowCount && u_VGShadowLightIdx[t] == lightIdx) { tile = t; break; }\n" +
                  "    }\n" +
                  "    if (tile < 0) return 1.0;\n" +
-                 "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam, 1.0);\n" +
+                 "    float normalOffset = mix(0.055, 0.015, clamp(ndotl, 0.0, 1.0));\n" +
+                 "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam + fNormal * normalOffset, 1.0);\n" +
                  "    if (clip.w <= 0.001) return 1.0;\n" +
                  "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
                  "    if (proj.x <= 0.01 || proj.x >= 0.99 || proj.y <= 0.01 || proj.y >= 0.99 || proj.z <= 0.0) return 1.0;\n" +
@@ -101,7 +102,8 @@ public class SodiumShaderPatcher {
                  "    int col = tile - row * 2;\n" +
                  "    vec2 baseUv = vec2(float(col) * 0.5, float(row) * 0.5) + clamp(proj.xy, 0.004, 0.996) * 0.5;\n" +
                  "    float texel = 1.0 / 1024.0;\n" +
-                 "    float bias = clamp((1.0 - sampleZ) * 0.025, 0.0003, 0.0022);\n" +
+                 "    float slopeBias = max(abs(dFdx(sampleZ)), abs(dFdy(sampleZ))) * 2.0;\n" +
+                 "    float bias = clamp(0.0005 + (1.0 - sampleZ) * 0.012 + slopeBias, 0.0005, 0.008);\n" +
                  "    float lit = 0.0;\n" +
                  "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
                  "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
@@ -114,6 +116,9 @@ public class SodiumShaderPatcher {
                  "\n" +
                  "vec3 applyVisionFlashlight(vec3 color) {\n" +
                  "    vec3 addedLight = vec3(0.0);\n" +
+                 "    vec3 rawCross = cross(dFdx(v_VisionWorldPosRelCam), dFdy(v_VisionWorldPosRelCam));\n" +
+                 "    float rawLen = length(rawCross);\n" +
+                 "    vec3 fNormal = (rawLen > 1e-6) ? (rawCross / rawLen) : vec3(0.0, 1.0, 0.0);\n" +
                  "    for (int i = 0; i < VisionFlashlightCount; i++) {\n" +
                  "        vec3 col = VisionFlashlightsColor[i];\n" +
                  "        if (col.r <= 0.01 && col.g <= 0.01 && col.b <= 0.01) continue;\n" +
@@ -127,8 +132,9 @@ public class SodiumShaderPatcher {
                  "        float outer = VisionFlashlightsConeOuter[i];\n" +
                  "        if (spotEffect > inner) {\n" +
                  "            float physRange = (inner > 0.90) ? 32.0 : ((inner > 0.50) ? 16.0 : 8.0);\n" +
-                 "            vec3 fNormal = normalize(cross(dFdx(v_VisionWorldPosRelCam), dFdy(v_VisionWorldPosRelCam)));\n" +
-                 "            if (dot(fNormal, -lightDir) <= 0.01) continue;\n" +
+                 "            float ndotl = dot(fNormal, -lightDir);\n" +
+                 "            float grazing = smoothstep(-0.06, 0.08, ndotl);\n" +
+                 "            if (grazing <= 0.001) continue;\n" +
                  "            if (VisionFlashlightsIsLocal[i] > 0.5) {\n" +
                  "                if (depthAlongAxis > physRange) continue;\n" +
                  "                float attenuation = 1.0 / (1.0 + 0.05 * dist + 0.02 * dist * dist);\n" +
@@ -140,8 +146,8 @@ public class SodiumShaderPatcher {
                  "                    vec2 cookieUv = vec2(dot(toFragment, VisionFlashlightsRight[i]), dot(toFragment, VisionFlashlightsUp[i])) / coneRadius * 0.5 + 0.5;\n" +
                  "                    falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
                  "                }\n" +
-                 "                float shadowFactor = sampleVGShadow(i, v_VisionWorldPosRelCam);\n" +
-                 "                addedLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * 2.0 * shadowFactor;\n" +
+                 "                float shadowFactor = sampleVGShadow(i, v_VisionWorldPosRelCam, fNormal, ndotl);\n" +
+                 "                addedLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * 2.0 * shadowFactor * grazing;\n" +
                  "                continue;\n" +
                  "            }\n" +
                  "            bool hasShadow = hasVGShadowTile(i);\n" +
@@ -160,8 +166,8 @@ public class SodiumShaderPatcher {
                  "                vec2 cookieUv = vec2(dot(toFragment, VisionFlashlightsRight[i]), dot(toFragment, VisionFlashlightsUp[i])) / coneRadius * 0.5 + 0.5;\n" +
                  "                falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
                  "            }\n" +
-                 "            float shadowFactor = sampleVGShadow(i, v_VisionWorldPosRelCam);\n" +
-                 "            addedLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * 2.0 * shadowFactor;\n" +
+                 "            float shadowFactor = sampleVGShadow(i, v_VisionWorldPosRelCam, fNormal, ndotl);\n" +
+                 "            addedLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * 2.0 * shadowFactor * grazing;\n" +
                  "        }\n" +
                  "    }\n" +
                  "    addedLight = addedLight / (1.0 + addedLight * 0.30);\n" +

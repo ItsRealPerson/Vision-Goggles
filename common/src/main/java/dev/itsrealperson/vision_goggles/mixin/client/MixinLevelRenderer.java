@@ -67,9 +67,20 @@ public class MixinLevelRenderer implements ShadowChunkProvider {
         }
     }
 
+    @Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"))
+    private void vision_goggles$onSectionDirty(int sectionX, int sectionY, int sectionZ, boolean reRenderOnMainThread, CallbackInfo ci) {
+        VisionShadowMapRenderer.invalidateCacheNearSection(sectionX, sectionY, sectionZ);
+    }
+
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void vision_goggles$updateFlashlight(PoseStack poseStack, float p_109601_, long p_109602_, boolean p_109603_, net.minecraft.client.Camera camera, net.minecraft.client.renderer.GameRenderer p_109605_, net.minecraft.client.renderer.LightTexture p_109606_, org.joml.Matrix4f p_109607_, CallbackInfo ci) {
-        dev.itsrealperson.vision_goggles.client.VisionRenderer.updateFlashlightEveryFrame(camera, p_109601_);
+        net.minecraft.client.renderer.culling.Frustum frustum = null;
+        if (camera != null && poseStack != null && p_109607_ != null) {
+            Vec3 camPos = camera.getPosition();
+            frustum = new net.minecraft.client.renderer.culling.Frustum(poseStack.last().pose(), p_109607_);
+            frustum.prepare(camPos.x, camPos.y, camPos.z);
+        }
+        dev.itsrealperson.vision_goggles.client.VisionRenderer.updateFlashlightEveryFrame(camera, p_109601_, frustum);
         if (camera != null) {
             Vec3 camPos = camera.getPosition();
             VisionShadowMapRenderer.renderShadowPass((LevelRenderer) (Object) this, camPos.x, camPos.y, camPos.z);

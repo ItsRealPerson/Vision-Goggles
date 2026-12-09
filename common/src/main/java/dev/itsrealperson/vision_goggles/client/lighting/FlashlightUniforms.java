@@ -40,7 +40,8 @@ public class FlashlightUniforms {
     public static final float[] range7Array    = new float[GLSL_MAX];
     public static final float[] range8Array    = new float[GLSL_MAX];
     public static final float[] isLocalArray   = new float[GLSL_MAX];
-    public static final float[] isWallArray   = new float[GLSL_MAX];
+    public static final float[] isWallArray    = new float[GLSL_MAX];
+    public static final float[] inWaterArray   = new float[GLSL_MAX];
 
     public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
 
@@ -68,23 +69,81 @@ public class FlashlightUniforms {
             range7Array[i]    = 0;
             range8Array[i]    = 0;
             isLocalArray[i]   = 0;
-            isWallArray[i]   = 0;
+            isWallArray[i]    = 0;
+            inWaterArray[i]   = 0;
         }
         if (camRot != null) {
             currentCamRot.set(camRot);
         }
     }
 
+    /**
+     * Computes an orthonormal (right, up) basis perpendicular to {@code dir} for cookie projection
+     * so spotlights work identically in every cardinal and vertical direction.
+     */
+    public static void computeOrthonormalBasis(Vector3f dir, Vector3f outRight, Vector3f outUp) {
+        float dx = dir.x();
+        float dy = dir.y();
+        float dz = dir.z();
+        float lenSq = dx * dx + dy * dy + dz * dz;
+        if (lenSq < 1.0e-6f) {
+            outRight.set(1.0f, 0.0f, 0.0f);
+            outUp.set(0.0f, 1.0f, 0.0f);
+            return;
+        }
+        float invLen = (float) (1.0 / Math.sqrt(lenSq));
+        dx *= invLen;
+        dy *= invLen;
+        dz *= invLen;
+
+        // Reference up switches to +Z when aiming nearly straight up/down to avoid degenerate cross product
+        float refX = 0.0f;
+        float refY = (Math.abs(dy) > 0.96f) ? 0.0f : 1.0f;
+        float refZ = (Math.abs(dy) > 0.96f) ? 1.0f : 0.0f;
+
+        // right = normalize(cross(dir, refUp))
+        float rx = dy * refZ - dz * refY;
+        float ry = dz * refX - dx * refZ;
+        float rz = dx * refY - dy * refX;
+        float rLen = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);
+        if (rLen < 1.0e-6f) {
+            outRight.set(1.0f, 0.0f, 0.0f);
+            outUp.set(0.0f, 1.0f, 0.0f);
+            return;
+        }
+        rx /= rLen;
+        ry /= rLen;
+        rz /= rLen;
+        outRight.set(rx, ry, rz);
+
+        // up = normalize(cross(right, dir))
+        float ux = ry * dz - rz * dy;
+        float uy = rz * dx - rx * dz;
+        float uz = rx * dy - ry * dx;
+        float uLen = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+        if (uLen > 1.0e-6f) {
+            outUp.set(ux / uLen, uy / uLen, uz / uLen);
+        } else {
+            outUp.set(0.0f, 1.0f, 0.0f);
+        }
+    }
+
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f color, FlashlightMode mode) {
         float[] dummy = new float[9];
         for (int i = 0; i < 9; i++) dummy[i] = mode.range;
-        addFlashlight(pos, dir, new Vector3f(0, 1, 0), new Vector3f(1, 0, 0), color, mode, dummy, false, false);
+        Vector3f right = new Vector3f();
+        Vector3f up = new Vector3f();
+        computeOrthonormalBasis(dir, right, up);
+        addFlashlight(pos, dir, up, right, color, mode, dummy, false, false);
     }
 
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f color, FlashlightMode mode, float range) {
         float[] dummy = new float[9];
         for (int i = 0; i < 9; i++) dummy[i] = range;
-        addFlashlight(pos, dir, new Vector3f(0, 1, 0), new Vector3f(1, 0, 0), color, mode, dummy, false, false);
+        Vector3f right = new Vector3f();
+        Vector3f up = new Vector3f();
+        computeOrthonormalBasis(dir, right, up);
+        addFlashlight(pos, dir, up, right, color, mode, dummy, false, false);
     }
 
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges) {
@@ -100,6 +159,10 @@ public class FlashlightUniforms {
     }
 
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges, boolean isLocal, boolean isWall, float intensityMultiplier) {
+        addFlashlight(pos, dir, up, right, color, mode, ranges, isLocal, isWall, intensityMultiplier, false);
+    }
+
+    public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges, boolean isLocal, boolean isWall, float intensityMultiplier, boolean inWater) {
         int serverLimit = GLSL_MAX;
         if (currentCount >= serverLimit) return;
 
@@ -120,12 +183,28 @@ public class FlashlightUniforms {
         rightArray[offset + 1] = right.y();
         rightArray[offset + 2] = right.z();
 
-        colArray[offset]     = color.x();
-        colArray[offset + 1] = color.y();
-        colArray[offset + 2] = color.z();
+        float cr = color.x();
+        float cg = color.y();
+        float cb = color.z();
+        if (inWater) {
+            // Subtle aqua refraction tint (~45% blend toward (0.55, 0.88, 1.0))
+            cr = cr * 0.55f + 0.55f * 0.45f;
+            cg = cg * 0.55f + 0.88f * 0.45f;
+            cb = cb * 0.55f + 1.00f * 0.45f;
+        }
+        colArray[offset]     = cr;
+        colArray[offset + 1] = cg;
+        colArray[offset + 2] = cb;
 
-        coneInnerArray[currentCount] = mode.coneInner;
-        coneOuterArray[currentCount] = mode.coneOuter;
+        float coneInner = mode.coneInner;
+        float coneOuter = mode.coneOuter;
+        if (inWater) {
+            // coneInner stores cos(outerHalfAngle); widen outer cone by 1.12x underwater
+            double outerRad = Math.acos(Math.max(-1.0, Math.min(1.0, coneInner)));
+            coneInner = (float) Math.cos(Math.min(Math.PI * 0.48, outerRad * 1.12));
+        }
+        coneInnerArray[currentCount] = coneInner;
+        coneOuterArray[currentCount] = coneOuter;
         rangeArray[currentCount]     = ranges[0];
         float intensity = mode.intensity * intensityMultiplier;
         if (mode == FlashlightMode.STROBE) {
@@ -133,7 +212,8 @@ public class FlashlightUniforms {
         }
         intensityArray[currentCount] = intensity;
         isLocalArray[currentCount]   = isLocal ? 1.0f : 0.0f;
-        isWallArray[currentCount]   = isWall ? 1.0f : 0.0f;
+        isWallArray[currentCount]    = isWall ? 1.0f : 0.0f;
+        inWaterArray[currentCount]   = inWater ? 1.0f : 0.0f;
 
         range0Array[currentCount] = (ranges.length > 0) ? ranges[0] : mode.range;
         range1Array[currentCount] = (ranges.length > 1) ? ranges[1] : 0.0f;
@@ -160,13 +240,17 @@ public class FlashlightUniforms {
         dirArray[offset + 1] = dir.y();
         dirArray[offset + 2] = dir.z();
 
-        upArray[offset]      = 0.0f;
-        upArray[offset + 1]  = 1.0f;
-        upArray[offset + 2]  = 0.0f;
+        Vector3f right = new Vector3f();
+        Vector3f up = new Vector3f();
+        computeOrthonormalBasis(dir, right, up);
 
-        rightArray[offset]     = 1.0f;
-        rightArray[offset + 1] = 0.0f;
-        rightArray[offset + 2] = 0.0f;
+        upArray[offset]      = up.x();
+        upArray[offset + 1]  = up.y();
+        upArray[offset + 2]  = up.z();
+
+        rightArray[offset]     = right.x();
+        rightArray[offset + 1] = right.y();
+        rightArray[offset + 2] = right.z();
 
         colArray[offset]     = color.x();
         colArray[offset + 1] = color.y();
@@ -263,6 +347,7 @@ public class FlashlightUniforms {
         int locRange     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange");
         int locIntensity = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsIntensity");
         int locIsLocal   = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsIsLocal");
+        int locInWater   = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightInWater");
 
         int locRange0    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange0");
         int locRange1    = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightsRange1");
@@ -285,6 +370,7 @@ public class FlashlightUniforms {
         if (locRange != -1)     org.lwjgl.opengl.GL20.glUniform1fv(locRange, rangeArray);
         if (locIntensity != -1) org.lwjgl.opengl.GL20.glUniform1fv(locIntensity, intensityArray);
         if (locIsLocal != -1)   org.lwjgl.opengl.GL20.glUniform1fv(locIsLocal, isLocalArray);
+        if (locInWater != -1)   org.lwjgl.opengl.GL20.glUniform1fv(locInWater, inWaterArray);
 
         if (locRange0 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange0, range0Array);
         if (locRange1 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange1, range1Array);

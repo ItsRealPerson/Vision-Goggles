@@ -90,6 +90,7 @@ public final class VolumetricBeamRenderer {
             "uniform float u_LightRange[MAX_VOL_LIGHTS];\n" +
             "uniform float u_LightIntensity[MAX_VOL_LIGHTS];\n" +
             "uniform float u_LightIsLocal[MAX_VOL_LIGHTS];\n" +
+            "uniform float u_LightInWater[MAX_VOL_LIGHTS];\n" +
             "\n" +
             "float hgPhase(float cosTheta, float g) {\n" +
             "    float g2 = g * g;\n" +
@@ -181,7 +182,9 @@ public final class VolumetricBeamRenderer {
             "            float shadow = sampleVolShadow(u_LightOrigIdx[i], samplePos);\n" +
             "            if (shadow <= 0.001) continue;\n" +
             "\n" +
-            "            accum += u_LightColor[i] * (u_LightIntensity[i] * localScale * falloff * nearFade * rangeFade * atten * phase * shadow) * stepSize;\n" +
+            "            float waterBoost = (u_LightInWater[i] > 0.5) ? 2.1 : 1.0;\n" +
+            "            vec3 waterTint = (u_LightInWater[i] > 0.5) ? vec3(0.62, 0.92, 1.08) : vec3(1.0);\n" +
+            "            accum += (u_LightColor[i] * waterTint) * (u_LightIntensity[i] * localScale * waterBoost * falloff * nearFade * rangeFade * atten * phase * shadow) * stepSize;\n" +
             "        }\n" +
             "    }\n" +
             "\n" +
@@ -241,6 +244,7 @@ public final class VolumetricBeamRenderer {
     private static int uLightRange = -1;
     private static int uLightIntensity = -1;
     private static int uLightIsLocal = -1;
+    private static int uLightInWater = -1;
     private static int uVolTex = -1;
 
     // Reusable scratch buffers (zero per-frame allocations)
@@ -258,6 +262,7 @@ public final class VolumetricBeamRenderer {
     private static final float[] selRange = new float[MAX_VOL_LIGHTS];
     private static final float[] selIntensity = new float[MAX_VOL_LIGHTS];
     private static final float[] selIsLocal = new float[MAX_VOL_LIGHTS];
+    private static final float[] selInWater = new float[MAX_VOL_LIGHTS];
     private static final int[] selectedIdx = new int[MAX_VOL_LIGHTS];
     private static final float[] selectedDistSq = new float[MAX_VOL_LIGHTS];
     private static final int[] viewportBuf = new int[4];
@@ -397,6 +402,7 @@ public final class VolumetricBeamRenderer {
             if (uLightRange != -1) GL20.glUniform1fv(uLightRange, selRange);
             if (uLightIntensity != -1) GL20.glUniform1fv(uLightIntensity, selIntensity);
             if (uLightIsLocal != -1) GL20.glUniform1fv(uLightIsLocal, selIsLocal);
+            if (uLightInWater != -1) GL20.glUniform1fv(uLightInWater, selInWater);
 
             GlStateManager._glBindVertexArray(emptyVao);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
@@ -537,6 +543,7 @@ public final class VolumetricBeamRenderer {
             selRange[k] = (r0 > 0.5f && r0 < physRange) ? r0 : physRange;
             selIntensity[k] = FlashlightUniforms.intensityArray[src];
             selIsLocal[k] = FlashlightUniforms.isLocalArray[src];
+            selInWater[k] = FlashlightUniforms.inWaterArray[src];
         }
         return count;
     }
@@ -591,6 +598,7 @@ public final class VolumetricBeamRenderer {
             uLightRange = GL20.glGetUniformLocation(raymarchProg, "u_LightRange");
             uLightIntensity = GL20.glGetUniformLocation(raymarchProg, "u_LightIntensity");
             uLightIsLocal = GL20.glGetUniformLocation(raymarchProg, "u_LightIsLocal");
+            uLightInWater = GL20.glGetUniformLocation(raymarchProg, "u_LightInWater");
 
             uVolTex = GL20.glGetUniformLocation(compositeProg, "u_VolTex");
             Vision_goggles.LOGGER.info("[Vision Goggles] VolumetricBeamRenderer initialized successfully.");

@@ -65,7 +65,8 @@ public final class ReflectiveSodiumShadowBackend implements TerrainShadowBackend
             "net.caffeinemc.mods.sodium.client.render.chunk.lists.SortedRenderLists"
     };
 
-    private static final int SHADOW_SECTION_RADIUS = 2;
+    private static final int SHADOW_SECTION_RADIUS_XZ = 3;
+    private static final int SHADOW_SECTION_RADIUS_Y = 2;
 
     private boolean probed = false;
     private boolean available = false;
@@ -301,9 +302,9 @@ public final class ReflectiveSodiumShadowBackend implements TerrainShadowBackend
             Map<Object, Object> byRegion = new IdentityHashMap<>();
             ObjectArrayList<Object> lists = new ObjectArrayList<>();
 
-            for (int dx = -SHADOW_SECTION_RADIUS; dx <= SHADOW_SECTION_RADIUS; dx++) {
-                for (int dy = -SHADOW_SECTION_RADIUS; dy <= SHADOW_SECTION_RADIUS; dy++) {
-                    for (int dz = -SHADOW_SECTION_RADIUS; dz <= SHADOW_SECTION_RADIUS; dz++) {
+            for (int dx = -SHADOW_SECTION_RADIUS_XZ; dx <= SHADOW_SECTION_RADIUS_XZ; dx++) {
+                for (int dy = -SHADOW_SECTION_RADIUS_Y; dy <= SHADOW_SECTION_RADIUS_Y; dy++) {
+                    for (int dz = -SHADOW_SECTION_RADIUS_XZ; dz <= SHADOW_SECTION_RADIUS_XZ; dz++) {
                         Object section = sectionMap.get(SectionPos.asLong(lsx + dx, lsy + dy, lsz + dz));
                         if (section == null) continue;
                         if ((boolean) mhSectionIsDisposed.invoke(section)) continue;

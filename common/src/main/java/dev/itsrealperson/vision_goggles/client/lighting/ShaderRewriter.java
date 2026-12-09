@@ -60,7 +60,10 @@ public class ShaderRewriter {
             "        if (t < u_VGShadowCount && u_VGShadowLightIdx[t] == lightIdx) { tile = t; break; }\n" +
             "    }\n" +
             "    if (tile < 0) return 1.0;\n" +
-            "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam, 1.0);\n" +
+            "    vec3 rawCross = cross(dFdx(worldPosRelCam), dFdy(worldPosRelCam));\n" +
+            "    float rawLen = length(rawCross);\n" +
+            "    vec3 normalBias = (rawLen > 1e-6) ? ((rawCross / rawLen) * 0.025) : vec3(0.0);\n" +
+            "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam + normalBias, 1.0);\n" +
             "    if (clip.w <= 0.001) return 1.0;\n" +
             "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
             "    if (proj.x <= 0.01 || proj.x >= 0.99 || proj.y <= 0.01 || proj.y >= 0.99 || proj.z <= 0.0) return 1.0;\n" +
@@ -69,7 +72,8 @@ public class ShaderRewriter {
             "    int col = tile - row * 2;\n" +
             "    vec2 baseUv = vec2(float(col) * 0.5, float(row) * 0.5) + clamp(proj.xy, 0.004, 0.996) * 0.5;\n" +
             "    float texel = 1.0 / 1024.0;\n" +
-            "    float bias = clamp((1.0 - sampleZ) * 0.025, 0.0003, 0.0022);\n" +
+            "    float slopeBias = max(abs(dFdx(sampleZ)), abs(dFdy(sampleZ))) * 1.5;\n" +
+            "    float bias = clamp(0.0005 + (1.0 - sampleZ) * 0.015 + slopeBias, 0.0005, 0.006);\n" +
             "    float lit = 0.0;\n" +
             "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
             "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +

@@ -62,6 +62,78 @@ public final class VisionShadowMapRenderer {
     private final ReflectiveSodiumShadowBackend sodiumBackend = new ReflectiveSodiumShadowBackend();
     private MultiBufferSource.BufferSource entityShadowBuffers;
 
+    public static final int TILE_CACHE_REFRESH_TICKS = 10;
+
+    /**
+     * Per-tile temporal cache state so stationary lights reuse their already-rendered
+     * 512x512 depth tile until they move/rotate or the periodic refresh interval expires.
+     */
+    static final class TileCacheState {
+        boolean valid = false;
+        double wx, wy, wz;
+        float dx, dy, dz;
+        float range;
+        float cosOuter;
+        long lastRenderTick;
+
+        boolean needsUpdate(double wx, double wy, double wz,
+                            float dx, float dy, float dz,
+                            float range, float cosOuter,
+                            long currentTick, int refreshIntervalTicks) {
+            if (!valid) return true;
+            if (currentTick - lastRenderTick >= refreshIntervalTicks || currentTick < lastRenderTick) {
+                return true;
+            }
+            double ox = wx - this.wx;
+            double oy = wy - this.wy;
+            double oz = wz - this.wz;
+            if (ox * ox + oy * oy + oz * oz >= 1.0e-6) return true;
+            float dot = dx * this.dx + dy * this.dy + dz * this.dz;
+            if (dot <= 0.999998f) return true;
+            if (Math.abs(range - this.range) > 0.01f) return true;
+            if (Math.abs(cosOuter - this.cosOuter) > 0.001f) return true;
+            return false;
+        }
+
+        void record(double wx, double wy, double wz,
+                    float dx, float dy, float dz,
+                    float range, float cosOuter,
+                    long currentTick) {
+            this.valid = true;
+            this.wx = wx;
+            this.wy = wy;
+            this.wz = wz;
+            this.dx = dx;
+            this.dy = dy;
+            this.dz = dz;
+            this.range = range;
+            this.cosOuter = cosOuter;
+            this.lastRenderTick = currentTick;
+        }
+
+        void invalidate() {
+            this.valid = false;
+        }
+
+        boolean invalidateIfNearSection(int secX, int secY, int secZ) {
+            if (!valid) return false;
+            double cx = (secX << 4) + 8.0;
+            double cy = (secY << 4) + 8.0;
+            double cz = (secZ << 4) + 8.0;
+            double ox = this.wx - cx;
+            double oy = this.wy - cy;
+            double oz = this.wz - cz;
+            double maxDist = this.range + 20.0;
+            if (ox * ox + oy * oy + oz * oz <= maxDist * maxDist) {
+                this.valid = false;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private final TileCacheState[] tileCache = new TileCacheState[MAX_SHADOW_LIGHTS];
+
     // Lightweight unit-cube VAO/VBO for entity AABB shadow silhouettes
     private int boxVao = 0;
     private int boxVbo = 0;
@@ -120,11 +192,30 @@ public final class VisionShadowMapRenderer {
         for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
             lightVP[i] = new Matrix4f();
             shadowLightIndices[i] = -1;
+            tileCache[i] = new TileCacheState();
         }
     }
 
     public static void renderShadowPass(LevelRenderer lr, double camX, double camY, double camZ) {
         INSTANCE.doRenderShadowPass(lr, camX, camY, camZ);
+    }
+
+    /**
+     * Invalidates any cached shadow tile whose light position is within {@code range + 20} blocks
+     * of the modified chunk section center. Runs in O(MAX_SHADOW_LIGHTS) = O(4) with zero steady-state cost.
+     */
+    public static void invalidateCacheNearSection(int secX, int secY, int secZ) {
+        INSTANCE.invalidateTilesNearSection(secX, secY, secZ);
+    }
+
+    void invalidateTilesNearSection(int secX, int secY, int secZ) {
+        for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
+            tileCache[i].invalidateIfNearSection(secX, secY, secZ);
+        }
+    }
+
+    TileCacheState getTileCacheForTest(int index) {
+        return tileCache[index];
     }
 
     public void doRenderShadowPass(LevelRenderer lr, double camX, double camY, double camZ) {
@@ -149,7 +240,9 @@ public final class VisionShadowMapRenderer {
             return;
         }
 
-        int count = selectClosestLights();
+        Minecraft mc = Minecraft.getInstance();
+        int dynamicBudget = FlashlightVisibility.computeDynamicShadowBudget(mc.getFps(), MAX_SHADOW_LIGHTS);
+        int count = selectClosestLights(dynamicBudget);
         if (count <= 0) {
             active = false;
             shadowCount = 0;
@@ -162,7 +255,6 @@ public final class VisionShadowMapRenderer {
             return;
         }
 
-        Minecraft mc = Minecraft.getInstance();
         RenderTarget mainTarget = mc.getMainRenderTarget();
         if (mainTarget == null) {
             active = false;
@@ -197,8 +289,10 @@ public final class VisionShadowMapRenderer {
         boolean prevPolyOffset = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
         boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         int prevCullMode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
+        boolean prevScissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
 
         TerrainShadowBackend backend = sodiumBackend.isAvailable() ? sodiumBackend : vanillaBackend;
+        long currentTick = (mc.level != null) ? mc.level.getGameTime() : 0L;
 
         this.active = false;
         this.shadowCount = 0;
@@ -213,13 +307,14 @@ public final class VisionShadowMapRenderer {
             GlStateManager._depthFunc(GL11.GL_LEQUAL);
             GlStateManager._disableCull();
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-            GL11.glPolygonOffset(1.5f, 2.0f);
-            GL11.glClearDepth(1.0);
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            GL11.glPolygonOffset(2.5f, 4.0f);
 
             for (int tile = 0; tile < count; tile++) {
                 int lightIdx = selectedIdx[tile];
-                renderOneTile(mc, backend, tile, lightIdx, camX, camY, camZ);
+                renderOneTile(mc, backend, tile, lightIdx, camX, camY, camZ, currentTick);
+            }
+            for (int tile = count; tile < MAX_SHADOW_LIGHTS; tile++) {
+                tileCache[tile].invalidate();
             }
 
             this.shadowCount = count;
@@ -231,6 +326,8 @@ public final class VisionShadowMapRenderer {
         } finally {
             this.renderingShadowPass = false;
             // Restore 100% of OpenGL + Blaze3D GlStateManager state
+            if (prevScissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            else GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
             if (prevPolyOffset) GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GlStateManager._colorMask(true, true, true, true);
@@ -287,7 +384,7 @@ public final class VisionShadowMapRenderer {
     }
 
     private void renderOneTile(Minecraft mc, TerrainShadowBackend backend, int tile, int lightIdx,
-                               double camX, double camY, double camZ) {
+                               double camX, double camY, double camZ, long currentTick) {
         int o = lightIdx * 3;
         float px = FlashlightUniforms.posArray[o];
         float py = FlashlightUniforms.posArray[o + 1];
@@ -315,6 +412,23 @@ public final class VisionShadowMapRenderer {
 
         scratchProj.setPerspective(fovRad, 1.0f, near, far);
 
+        // Temporal tile cache: compare WORLD-SPACE light position so walking/rotating always
+        // invalidates the tile instead of freezing stale shadows, and when reusing a truly
+        // stationary tile, build lightVP from the cached world pose so VP and depth map match 100%.
+        double wx = camX + px;
+        double wy = camY + py;
+        double wz = camZ + pz;
+        TileCacheState cache = tileCache[tile];
+        if (!cache.needsUpdate(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick, TILE_CACHE_REFRESH_TICKS)) {
+            buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
+                    cache.dx, cache.dy, cache.dz, scratchView);
+            scratchVP.set(scratchProj).mul(scratchView);
+            lightVP[tile].set(scratchVP);
+            scratchVP.get(lightVPFlat, tile * 16);
+            shadowLightIndices[tile] = lightIdx;
+            return;
+        }
+
         buildLightViewMatrix(px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, scratchView);
         buildLightViewMatrix(0.0f, 0.0f, 0.0f, scratchDir.x, scratchDir.y, scratchDir.z, scratchViewAtLight);
 
@@ -332,12 +446,21 @@ public final class VisionShadowMapRenderer {
         GlStateManager._depthMask(true);
         GlStateManager._depthFunc(GL11.GL_LEQUAL);
         GlStateManager._disableCull();
+        GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+        GL11.glPolygonOffset(2.5f, 4.0f);
+
+        // Scissor-clear ONLY this 512x512 tile so neighboring cached tiles remain untouched
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(vx, vy, TILE_SIZE, TILE_SIZE);
+        GL11.glClearDepth(1.0);
+        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
 
         if (backend.isAvailable()) {
             // Pass light's world position as CameraTransform so Sodium's per-section directional
             // face culling culls relative to the light (not the player camera), preventing floor/ceiling
             // faces from being skipped when the viewer is on another floor.
-            backend.renderTerrainDepth(scratchViewAtLight, scratchProj, camX + px, camY + py, camZ + pz);
+            backend.renderTerrainDepth(scratchViewAtLight, scratchProj, wx, wy, wz);
         }
 
         // Re-assert FBO, viewport, and depth-only state after terrain backend before rendering real entities
@@ -349,6 +472,8 @@ public final class VisionShadowMapRenderer {
         GlStateManager._depthFunc(GL11.GL_LEQUAL);
 
         renderEntityDepth(mc, px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, camX, camY, camZ);
+
+        cache.record(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick);
     }
 
     /**
@@ -530,7 +655,8 @@ public final class VisionShadowMapRenderer {
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 36);
     }
 
-    private int selectClosestLights() {
+    private int selectClosestLights(int budget) {
+        int limit = Math.max(1, Math.min(budget, MAX_SHADOW_LIGHTS));
         int total = Math.min(FlashlightUniforms.getActiveCount(), FlashlightUniforms.GLSL_MAX);
         if (total <= 0) return 0;
 
@@ -547,19 +673,21 @@ public final class VisionShadowMapRenderer {
             float py = FlashlightUniforms.posArray[o + 1];
             float pz = FlashlightUniforms.posArray[o + 2];
             float distSq = px * px + py * py + pz * pz;
+            // Prioritize local player lights over distant remote lights
+            float priorityDistSq = (FlashlightUniforms.isLocalArray[i] > 0.5f) ? (distSq * 0.05f) : distSq;
 
-            if (count < MAX_SHADOW_LIGHTS) {
+            if (count < limit) {
                 selectedIdx[count] = i;
-                selectedDistSq[count] = distSq;
+                selectedDistSq[count] = priorityDistSq;
                 count++;
             } else {
                 int farthest = 0;
-                for (int k = 1; k < MAX_SHADOW_LIGHTS; k++) {
+                for (int k = 1; k < limit; k++) {
                     if (selectedDistSq[k] > selectedDistSq[farthest]) farthest = k;
                 }
-                if (distSq < selectedDistSq[farthest]) {
+                if (priorityDistSq < selectedDistSq[farthest]) {
                     selectedIdx[farthest] = i;
-                    selectedDistSq[farthest] = distSq;
+                    selectedDistSq[farthest] = priorityDistSq;
                 }
             }
         }
@@ -615,6 +743,9 @@ public final class VisionShadowMapRenderer {
             boxProg = 0;
         }
         vanillaBackend.clearCache();
+        for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
+            tileCache[i].invalidate();
+        }
         fboFailed = false;
         boxInitFailed = false;
         active = false;
