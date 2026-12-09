@@ -683,3 +683,104 @@ public final class CustomHudOverlayExample {
     }
 }
 ```
+
+### 6.10. Faros de un Vehículo (2 Focos Simultáneos — Izquierdo y Derecho)
+
+Registra un emisor por frame con `VisionGogglesClientAPI.registerFrameLightEmitter(partialTick -> ...)` y llama a `VisionGogglesClientAPI.emitCustomSpot(...)` dos veces por vehículo (faro izquierdo y faro derecho). Las posiciones se interpolan con `entity.getPosition(partialTick)` y se convierten a espacio relativo a la cámara (`worldPos - camPos`), inclinando ligeramente ambos haces hacia abajo para iluminar la carretera con tinte cálido/xenón.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+import java.util.Comparator;
+import java.util.List;
+
+public final class VehicleHeadlightsExample {
+
+    // Tinte blanco cálido / xenón (RGB lineal)
+    private static final Vector3f HEADLIGHT_COLOR = new Vector3f(1.0f, 0.94f, 0.82f);
+    // coneInner = cos(penumbra exterior 34°), coneOuter = cos(núcleo interior 16°)
+    private static final float CONE_INNER = (float) Math.cos(Math.toRadians(34.0));
+    private static final float CONE_OUTER = (float) Math.cos(Math.toRadians(16.0));
+    private static final float RANGE = 42.0f;
+    private static final float INTENSITY = 1.35f;
+    private static final double MAX_SEARCH_RADIUS = 64.0;
+
+    public static void register() {
+        VisionGogglesClientAPI.registerFrameLightEmitter(VehicleHeadlightsExample::emitNearbyVehicleHeadlights);
+    }
+
+    private static void emitNearbyVehicleHeadlights(float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
+            return;
+        }
+
+        Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+        AABB searchBox = new AABB(camPos, camPos).inflate(MAX_SEARCH_RADIUS);
+
+        // Sustituye `MyVehicleEntity` por la clase base de tus vehículos y filtra solo los que tienen faros encendidos
+        List<Entity> vehicles = mc.level.getEntities((Entity) null, searchBox,
+                e -> isVehicleWithHeadlightsOn(e));
+
+        // Ordenar por cercanía a la cámara para priorizar los vehículos más próximos
+        vehicles.sort(Comparator.comparingDouble(e -> e.distanceToSqr(camPos)));
+
+        for (Entity vehicle : vehicles) {
+            Vec3 center = vehicle.getPosition(partialTick);
+            float yRot = vehicle.getViewYRot(partialTick);
+            float xRot = Mth.lerp(partialTick, vehicle.xRotO, vehicle.getXRot());
+
+            float yawRad = yRot * Mth.DEG_TO_RAD;
+            Vec3 forward = Vec3.directionFromRotation(xRot, yRot).normalize();
+            Vec3 right = new Vec3(-Mth.cos(yawRad), 0.0, -Mth.sin(yawRad));
+            Vec3 up = new Vec3(0.0, 1.0, 0.0);
+
+            // Faro izquierdo: center + forward * 1.8 - right * 0.65 + up * 0.9
+            Vec3 leftWorld = center
+                    .add(forward.scale(1.8))
+                    .subtract(right.scale(0.65))
+                    .add(up.scale(0.9));
+
+            // Faro derecho: center + forward * 1.8 + right * 0.65 + up * 0.9
+            Vec3 rightWorld = center
+                    .add(forward.scale(1.8))
+                    .add(right.scale(0.65))
+                    .add(up.scale(0.9));
+
+            // Haz ligeramente inclinado hacia abajo (+6° de pitch) para iluminar la carretera
+            Vec3 beamVec = Vec3.directionFromRotation(xRot + 6.0f, yRot).normalize();
+            Vector3f beamDir = new Vector3f((float) beamVec.x, (float) beamVec.y, (float) beamVec.z);
+
+            Vector3f leftRel = new Vector3f(
+                    (float) (leftWorld.x - camPos.x),
+                    (float) (leftWorld.y - camPos.y),
+                    (float) (leftWorld.z - camPos.z)
+            );
+            Vector3f rightRel = new Vector3f(
+                    (float) (rightWorld.x - camPos.x),
+                    (float) (rightWorld.y - camPos.y),
+                    (float) (rightWorld.z - camPos.z)
+            );
+
+            VisionGogglesClientAPI.emitCustomSpot(leftRel, beamDir, HEADLIGHT_COLOR, CONE_INNER, CONE_OUTER, RANGE, INTENSITY);
+            VisionGogglesClientAPI.emitCustomSpot(rightRel, beamDir, HEADLIGHT_COLOR, CONE_INNER, CONE_OUTER, RANGE, INTENSITY);
+        }
+    }
+
+    private static boolean isVehicleWithHeadlightsOn(Entity entity) {
+        // Ejemplo: return entity instanceof MyVehicleEntity v && v.areHeadlightsEnabled();
+        return false;
+    }
+}
+```
+
+> **Nota sobre el límite del shader y prioridad de sombras:** El shader de focos de Vision Goggles admite un máximo de **16 focos simultáneos** por frame (`FlashlightUniforms.GLSL_MAX = 16`, compartidos entre la linterna del jugador, otros jugadores, focos IR y `emitCustomSpot`), y las sombras/ranuras se asignan por orden de emisión. Ordena siempre los vehículos por distancia a la cámara y limita el radio de búsqueda para que los vehículos más cercanos (2 focos por vehículo = hasta 8 vehículos si no hay otras linternas activas) conserven prioridad de iluminación y sombras.
+
