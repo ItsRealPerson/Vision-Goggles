@@ -418,7 +418,8 @@ public final class VisionShadowMapRenderer {
         double wy = camY + py;
         double wz = camZ + pz;
         TileCacheState cache = tileCache[tile];
-        if (!cache.needsUpdate(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick, TILE_CACHE_REFRESH_TICKS)) {
+        if (!cache.needsUpdate(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick, TILE_CACHE_REFRESH_TICKS)
+                && !hasMovingEntityInCone(mc, cache.wx, cache.wy, cache.wz, cache.dx, cache.dy, cache.dz, cache.range, cache.cosOuter)) {
             buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
                     cache.dx, cache.dy, cache.dz, scratchView);
             scratchVP.set(scratchProj).mul(scratchView);
@@ -475,6 +476,51 @@ public final class VisionShadowMapRenderer {
         renderEntityDepth(mc, px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, camX, camY, camZ);
 
         cache.record(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick);
+    }
+
+    /**
+     * Checks if any visible {@link LivingEntity} is moving, rotating, or swinging inside the
+     * stationary light's shadow cone so the cached tile refreshes smoothly at full FPS.
+     */
+    private static boolean hasMovingEntityInCone(Minecraft mc, double wx, double wy, double wz,
+                                                 float dx, float dy, float dz,
+                                                 float range, float cosOuter) {
+        ClientLevel level = mc.level;
+        if (level == null) return false;
+
+        Entity camEntity = mc.getCameraEntity();
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        double maxRange = range + 4.0;
+        double maxRangeSq = maxRange * maxRange;
+        double minCos = cosOuter - 0.20;
+
+        for (Entity e : level.entitiesForRendering()) {
+            if (e.isInvisible()) continue;
+            if (!(e instanceof LivingEntity living)) continue;
+            if (firstPerson && (living == mc.player || living == camEntity)) continue;
+
+            boolean moving = Math.abs(living.getX() - living.xOld) > 1e-4
+                    || Math.abs(living.getY() - living.yOld) > 1e-4
+                    || Math.abs(living.getZ() - living.zOld) > 1e-4
+                    || Math.abs(living.getYRot() - living.yRotO) > 0.5f
+                    || living.swinging;
+            if (!moving) continue;
+
+            double rx = living.getX() - wx;
+            double ry = (living.getY() + living.getBbHeight() * 0.5) - wy;
+            double rz = living.getZ() - wz;
+            double distSq = rx * rx + ry * ry + rz * rz;
+            double minDistSq = (living == mc.player || living == camEntity) ? 0.45 : 0.25;
+            if (distSq > maxRangeSq || distSq < minDistSq) continue;
+
+            double dist = Math.sqrt(distSq);
+            if (dist > 0.001) {
+                double dot = (rx * dx + ry * dy + rz * dz) / dist;
+                if (dot < minCos) continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
