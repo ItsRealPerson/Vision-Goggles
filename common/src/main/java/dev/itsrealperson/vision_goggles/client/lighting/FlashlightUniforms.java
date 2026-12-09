@@ -1,13 +1,26 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
 import dev.itsrealperson.vision_goggles.util.FlashlightMode;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL20;
 
 public class FlashlightUniforms {
     /** Hard GLSL limit — must match #define MAX_VISION_FLASHLIGHTS in the shaders. Never change without updating GLSL. */
     public static final int GLSL_MAX = 16;
+    public static final int COOKIE_TEX_UNIT = 12;
+    private static final ResourceLocation COOKIE_TEXTURE = new ResourceLocation("vision_goggles", "textures/effect/flashlight_cookie.png");
+    private static final float[] BLACK_BORDER = new float[]{0f, 0f, 0f, 0f};
     public static int currentCount = 0;
+
+    public static int getActiveCount() {
+        return currentCount;
+    }
     public static final float[] posArray       = new float[GLSL_MAX * 3];
     public static final float[] dirArray       = new float[GLSL_MAX * 3];
     public static final float[] colArray       = new float[GLSL_MAX * 3];
@@ -83,6 +96,10 @@ public class FlashlightUniforms {
     }
 
     public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges, boolean isLocal, boolean isWall) {
+        addFlashlight(pos, dir, up, right, color, mode, ranges, isLocal, isWall, 1.0f);
+    }
+
+    public static void addFlashlight(Vector3f pos, Vector3f dir, Vector3f up, Vector3f right, Vector3f color, FlashlightMode mode, float[] ranges, boolean isLocal, boolean isWall, float intensityMultiplier) {
         int serverLimit = GLSL_MAX;
         if (currentCount >= serverLimit) return;
 
@@ -110,7 +127,7 @@ public class FlashlightUniforms {
         coneInnerArray[currentCount] = mode.coneInner;
         coneOuterArray[currentCount] = mode.coneOuter;
         rangeArray[currentCount]     = ranges[0];
-        float intensity = mode.intensity;
+        float intensity = mode.intensity * intensityMultiplier;
         if (mode == FlashlightMode.STROBE) {
             intensity *= FlashlightMode.getStrobeFactor(System.nanoTime());
         }
@@ -175,11 +192,52 @@ public class FlashlightUniforms {
         currentCount++;
     }
 
+    /** Binds the optical flashlight cookie texture to GL_TEXTURE12 and restores the previous active texture unit and unit 0 binding. */
+    public static boolean bindCookieTexture() {
+        int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        int prevTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.getTextureManager() == null) return false;
+            AbstractTexture tex = mc.getTextureManager().getTexture(COOKIE_TEXTURE);
+            if (tex == null) return false;
+            int texId = tex.getId();
+            if (texId <= 0) return false;
+
+            // If getTexture() triggered a lazy upload on unit 0, restore unit 0 immediately
+            if (GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != prevTex0) {
+                com.mojang.blaze3d.platform.GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+                com.mojang.blaze3d.platform.GlStateManager._bindTexture(prevTex0);
+            }
+
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, BLACK_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            GL13.glActiveTexture(prevActive);
+        }
+    }
+
     /** Aplica todos los uniforms a un shader Vanilla */
     public static void applyToVanilla(ShaderInstance shader) {
         if (shader == null) return;
         int prog = shader.getId();
 
+        if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
+            int locCount = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightCount");
+            if (locCount != -1) org.lwjgl.opengl.GL20.glUniform1i(locCount, 0);
+            int locShadowCount = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
+            if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
+            return;
+        }
         int effectiveCount = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isFlashlightRenderingSuppressed()
                 ? 0 : currentCount;
         int locCount     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightCount");
@@ -237,5 +295,23 @@ public class FlashlightUniforms {
         if (locRange6 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange6, range6Array);
         if (locRange7 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange7, range7Array);
         if (locRange8 != -1)    org.lwjgl.opengl.GL20.glUniform1fv(locRange8, range8Array);
+
+        boolean hasCookie = bindCookieTexture();
+        int locCookie    = GL20.glGetUniformLocation(prog, "u_VGFlashlightCookie");
+        int locHasCookie = GL20.glGetUniformLocation(prog, "u_VGHasCookie");
+        if (locCookie != -1)    GL20.glUniform1i(locCookie, COOKIE_TEX_UNIT);
+        if (locHasCookie != -1) GL20.glUniform1i(locHasCookie, hasCookie ? 1 : 0);
+
+        boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
+        int locShadowAtlas    = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
+        int locShadowCount    = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
+        int locShadowLightIdx = GL20.glGetUniformLocation(prog, "u_VGShadowLightIdx");
+        int locShadowVP       = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
+        if (locShadowAtlas != -1)    GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
+        if (locShadowCount != -1)    GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
+        if (hasShadow) {
+            if (locShadowLightIdx != -1) GL20.glUniform1iv(locShadowLightIdx, VisionShadowMapRenderer.INSTANCE.shadowLightIndices);
+            if (locShadowVP != -1)       GL20.glUniformMatrix4fv(locShadowVP, false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
+        }
     }
 }

@@ -20,7 +20,12 @@ public class ModClient {
 
         dev.architectury.registry.ReloadListenerRegistry.register(
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
-                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> VisionShaderManager.clearCache()
+                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> {
+                    VisionShaderManager.clearCache();
+                    dev.itsrealperson.vision_goggles.client.lighting.SodiumFlashlightUniforms.clearCache();
+                    dev.itsrealperson.vision_goggles.client.lighting.VolumetricBeamRenderer.clearCache();
+                    dev.itsrealperson.vision_goggles.client.lighting.VisionShadowMapRenderer.INSTANCE.clearCache();
+                }
         );
 
         // Registrar módulos del HUD (El orden importa: los primeros se dibujan debajo)

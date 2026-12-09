@@ -38,6 +38,47 @@ public class ShaderRewriter {
             "uniform float VisionFlashlightsRange6[MAX_VISION_FLASHLIGHTS];\n" +
             "uniform float VisionFlashlightsRange7[MAX_VISION_FLASHLIGHTS];\n" +
             "uniform float VisionFlashlightsRange8[MAX_VISION_FLASHLIGHTS];\n" +
+            "uniform sampler2D u_VGFlashlightCookie;\n" +
+            "uniform int   u_VGHasCookie;\n" +
+            "uniform sampler2D u_VGShadowAtlas;\n" +
+            "uniform int   u_VGShadowCount;\n" +
+            "uniform int   u_VGShadowLightIdx[4];\n" +
+            "uniform mat4  u_VGShadowVP[4];\n" +
+            "\n" +
+            "bool hasVGShadowTile(int lightIdx) {\n" +
+            "    if (u_VGShadowCount <= 0) return false;\n" +
+            "    for (int t = 0; t < 4; t++) {\n" +
+            "        if (t < u_VGShadowCount && u_VGShadowLightIdx[t] == lightIdx) return true;\n" +
+            "    }\n" +
+            "    return false;\n" +
+            "}\n" +
+            "\n" +
+            "float sampleVGShadow(int lightIdx, vec3 worldPosRelCam) {\n" +
+            "    if (u_VGShadowCount <= 0) return 1.0;\n" +
+            "    int tile = -1;\n" +
+            "    for (int t = 0; t < 4; t++) {\n" +
+            "        if (t < u_VGShadowCount && u_VGShadowLightIdx[t] == lightIdx) { tile = t; break; }\n" +
+            "    }\n" +
+            "    if (tile < 0) return 1.0;\n" +
+            "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam, 1.0);\n" +
+            "    if (clip.w <= 0.001) return 1.0;\n" +
+            "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
+            "    if (proj.x <= 0.01 || proj.x >= 0.99 || proj.y <= 0.01 || proj.y >= 0.99 || proj.z <= 0.0) return 1.0;\n" +
+            "    float sampleZ = min(proj.z, 0.9999);\n" +
+            "    int row = tile / 2;\n" +
+            "    int col = tile - row * 2;\n" +
+            "    vec2 baseUv = vec2(float(col) * 0.5, float(row) * 0.5) + clamp(proj.xy, 0.004, 0.996) * 0.5;\n" +
+            "    float texel = 1.0 / 1024.0;\n" +
+            "    float bias = clamp((1.0 - sampleZ) * 0.025, 0.0003, 0.0022);\n" +
+            "    float lit = 0.0;\n" +
+            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
+            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
+            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5,  0.5) * texel).r) ? 1.0 : 0.0;\n" +
+            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5,  0.5) * texel).r) ? 1.0 : 0.0;\n" +
+            "    float edgeDist = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));\n" +
+            "    float edgeFade = smoothstep(0.01, 0.05, edgeDist);\n" +
+            "    return mix(1.0, lit * 0.25, edgeFade);\n" +
+            "}\n" +
             "\n" +
             "vec3 getVisionFlashlight(vec3 vertexPos) {\n" +
             "    vec3 totalLight = vec3(0.0);\n" +
@@ -59,22 +100,37 @@ public class ShaderRewriter {
             "                float attenuation = 1.0 / (1.0 + 0.05 * dist + 0.02 * dist * dist);\n" +
             "                attenuation *= 1.0 - smoothstep(physRange * 0.8, physRange, dist);\n" +
             "                float falloff = smoothstep(inner, outer, spotEffect);\n" +
-            "                totalLight += col * attenuation * falloff * VisionFlashlightsIntensity[i];\n" +
+            "                if (u_VGHasCookie > 0) {\n" +
+            "                    float tanOuter = sqrt(max(0.0001, 1.0 - inner * inner)) / max(inner, 0.05);\n" +
+            "                    float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +
+            "                    vec2 cookieUv = vec2(dot(toFragment, VisionFlashlightsRight[i]), dot(toFragment, VisionFlashlightsUp[i])) / coneRadius * 0.5 + 0.5;\n" +
+            "                    falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
+            "                }\n" +
+            "                float shadowFactor = sampleVGShadow(i, vertexPos);\n" +
+            "                totalLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * shadowFactor;\n" +
             "                continue;\n" +
             "            }\n" +
+            "            bool hasShadow = hasVGShadowTile(i);\n" +
             "            float rCenter = VisionFlashlightsRange0[i];\n" +
-            "            float maxDepth = (rCenter > 0.5 && rCenter < physRange) ? (rCenter + 0.6) : physRange;\n" +
+            "            float maxDepth = (!hasShadow && rCenter > 0.5 && rCenter < physRange) ? (rCenter + 0.6) : physRange;\n" +
             "            if (depthAlongAxis > maxDepth) continue;\n" +
             "            float attenuation = 1.0 / (1.0 + 0.05 * dist + 0.02 * dist * dist);\n" +
             "            attenuation *= 1.0 - smoothstep(physRange * 0.8, physRange, dist);\n" +
-            "            if (rCenter > 0.5 && rCenter < physRange) {\n" +
+            "            if (!hasShadow && rCenter > 0.5 && rCenter < physRange) {\n" +
             "                attenuation *= 1.0 - smoothstep(rCenter - 0.2, maxDepth, depthAlongAxis);\n" +
             "            }\n" +
             "            float falloff = smoothstep(inner, outer, spotEffect);\n" +
-            "            totalLight += col * attenuation * falloff * VisionFlashlightsIntensity[i];\n" +
+            "            if (u_VGHasCookie > 0) {\n" +
+            "                float tanOuter = sqrt(max(0.0001, 1.0 - inner * inner)) / max(inner, 0.05);\n" +
+            "                float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +
+            "                vec2 cookieUv = vec2(dot(toFragment, VisionFlashlightsRight[i]), dot(toFragment, VisionFlashlightsUp[i])) / coneRadius * 0.5 + 0.5;\n" +
+            "                falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
+            "            }\n" +
+            "            float shadowFactor = sampleVGShadow(i, vertexPos);\n" +
+            "            totalLight += col * attenuation * falloff * VisionFlashlightsIntensity[i] * shadowFactor;\n" +
             "        }\n" +
             "    }\n" +
-            "    return totalLight;\n" +
+            "    return totalLight / (1.0 + totalLight * 0.35);\n" +
             "}";
 
     public static boolean isIrisCallerOnStack() {

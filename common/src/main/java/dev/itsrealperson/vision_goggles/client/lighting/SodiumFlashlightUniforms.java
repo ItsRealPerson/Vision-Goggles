@@ -31,8 +31,14 @@ public class SodiumFlashlightUniforms {
     private static final int LOC_RANGE6    = 16;
     private static final int LOC_RANGE7    = 17;
     private static final int LOC_RANGE8    = 18;
-    private static final int LOC_IS_LOCAL  = 19;
-    private static final int LOC_COUNT_TOTAL = 20;
+    private static final int LOC_IS_LOCAL   = 19;
+    private static final int LOC_COOKIE        = 20;
+    private static final int LOC_HAS_COOKIE    = 21;
+    private static final int LOC_SHADOW_ATLAS  = 22;
+    private static final int LOC_SHADOW_COUNT  = 23;
+    private static final int LOC_SHADOW_IDX    = 24;
+    private static final int LOC_SHADOW_VP     = 25;
+    private static final int LOC_COUNT_TOTAL   = 26;
 
     public static void upload(int program) {
         int[] locs = locCache.computeIfAbsent(program, p -> {
@@ -56,10 +62,21 @@ public class SodiumFlashlightUniforms {
             l[LOC_RANGE6]    = GL20.glGetUniformLocation(p, "VisionFlashlightsRange6");
             l[LOC_RANGE7]    = GL20.glGetUniformLocation(p, "VisionFlashlightsRange7");
             l[LOC_RANGE8]    = GL20.glGetUniformLocation(p, "VisionFlashlightsRange8");
-            l[LOC_IS_LOCAL]  = GL20.glGetUniformLocation(p, "VisionFlashlightsIsLocal");
+            l[LOC_IS_LOCAL]   = GL20.glGetUniformLocation(p, "VisionFlashlightsIsLocal");
+            l[LOC_COOKIE]       = GL20.glGetUniformLocation(p, "u_VGFlashlightCookie");
+            l[LOC_HAS_COOKIE]   = GL20.glGetUniformLocation(p, "u_VGHasCookie");
+            l[LOC_SHADOW_ATLAS] = GL20.glGetUniformLocation(p, "u_VGShadowAtlas");
+            l[LOC_SHADOW_COUNT] = GL20.glGetUniformLocation(p, "u_VGShadowCount");
+            l[LOC_SHADOW_IDX]   = GL20.glGetUniformLocation(p, "u_VGShadowLightIdx");
+            l[LOC_SHADOW_VP]    = GL20.glGetUniformLocation(p, "u_VGShadowVP");
             return l;
         });
 
+        if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
+            if (locs[LOC_COUNT] != -1) GL20.glUniform1i(locs[LOC_COUNT], 0);
+            if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
+            return;
+        }
         if (locs[LOC_COUNT]     != -1) GL20.glUniform1i(locs[LOC_COUNT], FlashlightUniforms.currentCount);
         if (FlashlightUniforms.currentCount == 0) return; // Fast path: skip uploading arrays when no flashlights are active
         if (locs[LOC_POS]       != -1) GL20.glUniform3fv(locs[LOC_POS], FlashlightUniforms.posArray);
@@ -81,5 +98,16 @@ public class SodiumFlashlightUniforms {
         if (locs[LOC_RANGE7]    != -1) GL20.glUniform1fv(locs[LOC_RANGE7],    FlashlightUniforms.range7Array);
         if (locs[LOC_RANGE8]    != -1) GL20.glUniform1fv(locs[LOC_RANGE8],    FlashlightUniforms.range8Array);
         if (locs[LOC_IS_LOCAL]  != -1) GL20.glUniform1fv(locs[LOC_IS_LOCAL],  FlashlightUniforms.isLocalArray);
+        boolean hasCookie = FlashlightUniforms.bindCookieTexture();
+        if (locs[LOC_COOKIE]     != -1) GL20.glUniform1i(locs[LOC_COOKIE],     FlashlightUniforms.COOKIE_TEX_UNIT);
+        if (locs[LOC_HAS_COOKIE] != -1) GL20.glUniform1i(locs[LOC_HAS_COOKIE], hasCookie ? 1 : 0);
+
+        boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
+        if (locs[LOC_SHADOW_ATLAS] != -1) GL20.glUniform1i(locs[LOC_SHADOW_ATLAS], VisionShadowMapRenderer.SHADOW_TEX_UNIT);
+        if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
+        if (hasShadow) {
+            if (locs[LOC_SHADOW_IDX] != -1) GL20.glUniform1iv(locs[LOC_SHADOW_IDX], VisionShadowMapRenderer.INSTANCE.shadowLightIndices);
+            if (locs[LOC_SHADOW_VP]  != -1) GL20.glUniformMatrix4fv(locs[LOC_SHADOW_VP], false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
+        }
     }
 }

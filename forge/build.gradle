@@ -5,6 +5,7 @@ plugins {
 loom {
     forge {
         mixinConfig "vision_goggles.mixins.json"
+        mixinConfig "vision_goggles.sodium.mixins.json"
         mixinConfig "vision_goggles.forge.mixins.json"
     }
 }

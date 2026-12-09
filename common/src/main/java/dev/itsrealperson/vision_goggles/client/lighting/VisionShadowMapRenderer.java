@@ -1,69 +1,125 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import dev.itsrealperson.vision_goggles.Vision_goggles;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import dev.itsrealperson.vision_goggles.client.IrisCompat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+
+/**
+ * Real-time 2x2 shadow map atlas renderer (1024x1024 = up to 4 closest active flashlights, 512x512 per tile).
+ * Uses ReflectiveSodiumShadowBackend when Sodium/Embeddium/Rubidium/Xenon is available, falling back
+ * to VanillaTerrainShadowBackend, plus lightweight entity AABB depth silhouettes.
+ */
 public final class VisionShadowMapRenderer {
     public static final VisionShadowMapRenderer INSTANCE = new VisionShadowMapRenderer();
+    public static final int MAX_SHADOW_LIGHTS = 4;
+    public static final int ATLAS_SIZE = 1024;
+    public static final int TILE_SIZE = 512;
+    public static final int SHADOW_TEX_UNIT = 13;
+
     public static boolean enabled = true;
     public boolean active = false;
-
-    private static final int MAX_LIGHTS = FlashlightUniforms.GLSL_MAX;
-    private int tileRes = 512;
-    private int atlasCols = 4;
-    private int atlasRows = 4;
-    private int atlasW = 2048;
-    private int atlasH = 2048;
-
-    private TextureTarget fbo;
-    public final Matrix4f[] lightVP = new Matrix4f[MAX_LIGHTS];
-    public final float[] lightVPFlat = new float[MAX_LIGHTS * 16];
-    public final float[] lightNear = new float[MAX_LIGHTS];
-    public final float[] lightFar = new float[MAX_LIGHTS];
-    public final float[] lightDirFlat = new float[MAX_LIGHTS * 3];
-    public final float[] texelWorldArr = new float[MAX_LIGHTS];
+    public volatile boolean renderingShadowPass = false;
     public int shadowCount = 0;
+
+    public final int[] shadowLightIndices = new int[MAX_SHADOW_LIGHTS];
+    public final Matrix4f[] lightVP = new Matrix4f[MAX_SHADOW_LIGHTS];
+    public final float[] lightVPFlat = new float[MAX_SHADOW_LIGHTS * 16];
+
+    private int fboId = 0;
+    private int depthTexId = 0;
+    private boolean fboFailed = false;
+
+    private final VanillaTerrainShadowBackend vanillaBackend = new VanillaTerrainShadowBackend();
+    private final ReflectiveSodiumShadowBackend sodiumBackend = new ReflectiveSodiumShadowBackend();
+    private MultiBufferSource.BufferSource entityShadowBuffers;
+
+    // Lightweight unit-cube VAO/VBO for entity AABB shadow silhouettes
+    private int boxVao = 0;
+    private int boxVbo = 0;
+    private int boxProg = 0;
+    private int uBoxLightVP = -1;
+    private int uBoxMin = -1;
+    private int uBoxMax = -1;
+    private boolean boxInitFailed = false;
+
+    private static final float[] WHITE_BORDER = new float[]{1.0f, 1.0f, 1.0f, 1.0f};
+
+    private static final String BOX_VERT =
+            "#version 150\n" +
+            "in vec3 Position;\n" +
+            "uniform mat4 u_LightVP;\n" +
+            "uniform vec3 u_BoxMin;\n" +
+            "uniform vec3 u_BoxMax;\n" +
+            "void main() {\n" +
+            "    vec3 p = mix(u_BoxMin, u_BoxMax, Position);\n" +
+            "    gl_Position = u_LightVP * vec4(p, 1.0);\n" +
+            "}\n";
+
+    private static final String BOX_FRAG =
+            "#version 150\n" +
+            "void main() {\n" +
+            "}\n";
+
+    // Unit cube [0,1]^3 (36 vertices, 12 triangles)
+    private static final float[] UNIT_CUBE_VERTS = {
+            // -Z
+            0,0,0, 1,1,0, 1,0,0,  0,0,0, 0,1,0, 1,1,0,
+            // +Z
+            0,0,1, 1,0,1, 1,1,1,  0,0,1, 1,1,1, 0,1,1,
+            // -X
+            0,0,0, 0,0,1, 0,1,1,  0,0,0, 0,1,1, 0,1,0,
+            // +X
+            1,0,0, 1,1,1, 1,0,1,  1,0,0, 1,1,0, 1,1,1,
+            // -Y
+            0,0,0, 1,0,0, 1,0,1,  0,0,0, 1,0,1, 0,0,1,
+            // +Y
+            0,1,0, 1,1,1, 1,1,0,  0,1,0, 0,1,1, 1,1,1
+    };
 
     private final Matrix4f scratchProj = new Matrix4f();
     private final Matrix4f scratchView = new Matrix4f();
+    private final Matrix4f scratchViewAtLight = new Matrix4f();
+    private final Matrix4f scratchVP = new Matrix4f();
+    private final float[] vpBuf = new float[16];
+    private final Vector3f scratchDir = new Vector3f();
+    private final Vector3f scratchUp = new Vector3f();
+    private final int[] selectedIdx = new int[MAX_SHADOW_LIGHTS];
+    private final float[] selectedDistSq = new float[MAX_SHADOW_LIGHTS];
+    private final int[] viewportBuf = new int[4];
 
     private VisionShadowMapRenderer() {
-        for (int i = 0; i < MAX_LIGHTS; i++) {
+        for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
             lightVP[i] = new Matrix4f();
-        }
-    }
-
-    private void ensureAtlas(int n) {
-        int tile = 512;
-        int cols = Math.max(1, (int) Math.ceil(Math.sqrt(n)));
-        int rows = Math.max(1, (int) Math.ceil((double) n / (double) cols));
-        int w = cols * tile;
-        int h = rows * tile;
-
-        if (fbo != null && (atlasW != w || atlasH != h)) {
-            fbo.destroyBuffers();
-            fbo = null;
-        }
-        if (fbo == null) {
-            fbo = new TextureTarget(w, h, true, Minecraft.ON_OSX);
-            fbo.setClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-        }
-        this.tileRes = tile;
-        this.atlasCols = cols;
-        this.atlasRows = rows;
-        this.atlasW = w;
-        this.atlasH = h;
-    }
-
-    public void bindTexture() {
-        if (fbo != null) {
-            RenderSystem.setShaderTexture(5, fbo.getDepthTextureId());
+            shadowLightIndices[i] = -1;
         }
     }
 
@@ -72,95 +128,593 @@ public final class VisionShadowMapRenderer {
     }
 
     public void doRenderShadowPass(LevelRenderer lr, double camX, double camY, double camZ) {
-        if (!enabled || lr == null) {
+        if (!enabled || lr == null || fboFailed) {
             active = false;
+            shadowCount = 0;
+            return;
+        }
+        if (!RenderSystem.isOnRenderThread()) {
+            active = false;
+            shadowCount = 0;
+            return;
+        }
+        if (IrisCompat.isShaderPackInUse() || VisionGogglesClientAPI.isFlashlightRenderingSuppressed()) {
+            active = false;
+            shadowCount = 0;
+            return;
+        }
+        if (FlashlightUniforms.getActiveCount() <= 0) {
+            active = false;
+            shadowCount = 0;
+            return;
+        }
+
+        int count = selectClosestLights();
+        if (count <= 0) {
+            active = false;
+            shadowCount = 0;
+            return;
+        }
+
+        if (!ensureDepthFbo()) {
+            active = false;
+            shadowCount = 0;
             return;
         }
 
         Minecraft mc = Minecraft.getInstance();
+        RenderTarget mainTarget = mc.getMainRenderTarget();
+        if (mainTarget == null) {
+            active = false;
+            shadowCount = 0;
+            return;
+        }
+
+        // Guard: if rendering into a secondary FBO (e.g. CCTV monitor sub-pass), skip shadow pass
+        // to avoid GPU waste and corrupting the secondary FBO/viewport/matrices.
+        int prevDrawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int prevReadFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        if (prevDrawFbo != mainTarget.frameBufferId) {
+            return;
+        }
+
+        // Save OpenGL & GlStateManager state (including texture units 0, 1, 2 to prevent Blaze3D/Oculus desync)
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewportBuf);
+        int prevProg = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        int prevVao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int prevActiveTex = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        int prevTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        int prevTex1 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL13.glActiveTexture(GL13.GL_TEXTURE2);
+        int prevTex2 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        GL13.glActiveTexture(prevActiveTex);
+
+        boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean prevDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int prevDepthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        boolean prevPolyOffset = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
+        boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        int prevCullMode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
+
+        TerrainShadowBackend backend = sodiumBackend.isAvailable() ? sodiumBackend : vanillaBackend;
+
+        this.active = false;
+        this.shadowCount = 0;
+        this.renderingShadowPass = true;
+
+        try {
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
+            GlStateManager._viewport(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+            GlStateManager._colorMask(false, false, false, false);
+            GlStateManager._enableDepthTest();
+            GlStateManager._depthMask(true);
+            GlStateManager._depthFunc(GL11.GL_LEQUAL);
+            GlStateManager._disableCull();
+            GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+            GL11.glPolygonOffset(1.5f, 2.0f);
+            GL11.glClearDepth(1.0);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+
+            for (int tile = 0; tile < count; tile++) {
+                int lightIdx = selectedIdx[tile];
+                renderOneTile(mc, backend, tile, lightIdx, camX, camY, camZ);
+            }
+
+            this.shadowCount = count;
+            this.active = true;
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.debug("[Vision Goggles] Shadow pass error: {}", t.getMessage());
+            this.active = false;
+            this.shadowCount = 0;
+        } finally {
+            this.renderingShadowPass = false;
+            // Restore 100% of OpenGL + Blaze3D GlStateManager state
+            GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+            if (prevPolyOffset) GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
+            GlStateManager._colorMask(true, true, true, true);
+            if (prevDepthTest) GlStateManager._enableDepthTest();
+            else GlStateManager._disableDepthTest();
+            GlStateManager._depthMask(prevDepthMask);
+            GlStateManager._depthFunc(prevDepthFunc);
+            if (prevCull) GlStateManager._enableCull();
+            else GlStateManager._disableCull();
+            GL11.glCullFace(prevCullMode);
+            GlStateManager._glBindVertexArray(prevVao);
+            GlStateManager._glUseProgram(prevProg);
+
+            // Restore texture units 2, 1, 0 via GlStateManager so Blaze3D & Oculus caches stay 100% in sync
+            GlStateManager._activeTexture(GL13.GL_TEXTURE2);
+            GlStateManager._bindTexture(prevTex2);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE1);
+            GlStateManager._bindTexture(prevTex1);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(prevTex0);
+            GlStateManager._activeTexture(prevActiveTex);
+
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            GlStateManager._viewport(viewportBuf[0], viewportBuf[1], viewportBuf[2], viewportBuf[3]);
+        }
+    }
+
+    /**
+     * Returns the shadow frustum far plane covering the full physical range of the flashlight cone.
+     * Never shrinks to the center raycast hit distance (r0), because a close occluder (e.g. a platform
+     * right under the player's feet) would otherwise leave distant geometry behind it with proj.z >= 1.0.
+     */
+    static float computeShadowFarPlane(float cosOuter) {
+        float physRange = (cosOuter > 0.90f) ? 32.0f : ((cosOuter > 0.50f) ? 16.0f : 8.0f);
+        return physRange + 2.0f;
+    }
+
+    /**
+     * Builds a finite lookAt view matrix for a flashlight, switching the up vector when aiming
+     * nearly straight up or down (|dy| > 0.96) so cross(dir, up) never degenerates to NaN.
+     */
+    static Matrix4f buildLightViewMatrix(float px, float py, float pz,
+                                         float dx, float dy, float dz,
+                                         Matrix4f out) {
+        float upX = 0.0f;
+        float upY = 1.0f;
+        float upZ = 0.0f;
+        if (Math.abs(dy) > 0.96f) {
+            upY = 0.0f;
+            upZ = 1.0f;
+        }
+        return out.setLookAt(px, py, pz, px + dx, py + dy, pz + dz, upX, upY, upZ);
+    }
+
+    private void renderOneTile(Minecraft mc, TerrainShadowBackend backend, int tile, int lightIdx,
+                               double camX, double camY, double camZ) {
+        int o = lightIdx * 3;
+        float px = FlashlightUniforms.posArray[o];
+        float py = FlashlightUniforms.posArray[o + 1];
+        float pz = FlashlightUniforms.posArray[o + 2];
+
+        float dx = FlashlightUniforms.dirArray[o];
+        float dy = FlashlightUniforms.dirArray[o + 1];
+        float dz = FlashlightUniforms.dirArray[o + 2];
+
+        scratchDir.set(dx, dy, dz);
+        if (scratchDir.lengthSquared() < 1e-6f) {
+            scratchDir.set(0, 0, 1);
+        } else {
+            scratchDir.normalize();
+        }
+
+        // In FlashlightUniforms, coneInner is cos(outerHalfAngle)
+        float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.coneInnerArray[lightIdx]));
+        float halfAngle = (float) Math.acos(cosOuter);
+        float fovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), halfAngle * 2.15f));
+
+        float physRange = computeShadowFarPlane(cosOuter);
+        float near = 0.10f;
+        float far = Math.max(4.0f, physRange);
+
+        scratchProj.setPerspective(fovRad, 1.0f, near, far);
+
+        buildLightViewMatrix(px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, scratchView);
+        buildLightViewMatrix(0.0f, 0.0f, 0.0f, scratchDir.x, scratchDir.y, scratchDir.z, scratchViewAtLight);
+
+        scratchVP.set(scratchProj).mul(scratchView);
+        lightVP[tile].set(scratchVP);
+        scratchVP.get(lightVPFlat, tile * 16);
+        shadowLightIndices[tile] = lightIdx;
+
+        int vx = (tile % 2) * TILE_SIZE;
+        int vy = (tile / 2) * TILE_SIZE;
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
+        GlStateManager._viewport(vx, vy, TILE_SIZE, TILE_SIZE);
+        GlStateManager._colorMask(false, false, false, false);
+        GlStateManager._enableDepthTest();
+        GlStateManager._depthMask(true);
+        GlStateManager._depthFunc(GL11.GL_LEQUAL);
+        GlStateManager._disableCull();
+
+        if (backend.isAvailable()) {
+            // Pass light's world position as CameraTransform so Sodium's per-section directional
+            // face culling culls relative to the light (not the player camera), preventing floor/ceiling
+            // faces from being skipped when the viewer is on another floor.
+            backend.renderTerrainDepth(scratchViewAtLight, scratchProj, camX + px, camY + py, camZ + pz);
+        }
+
+        // Re-assert FBO, viewport, and depth-only state after terrain backend before rendering real entities
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
+        GlStateManager._viewport(vx, vy, TILE_SIZE, TILE_SIZE);
+        GlStateManager._colorMask(false, false, false, false);
+        GlStateManager._enableDepthTest();
+        GlStateManager._depthMask(true);
+        GlStateManager._depthFunc(GL11.GL_LEQUAL);
+
+        renderEntityDepth(mc, px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, camX, camY, camZ);
+    }
+
+    /**
+     * Renders real entity geometry (players, mobs, armor, held items) into the depth-only shadow FBO
+     * using Minecraft's EntityRenderDispatcher, matching OmegaFlashlight's silhouette quality.
+     */
+    private void renderEntityDepth(Minecraft mc, float lx, float ly, float lz,
+                                   float dx, float dy, float dz, float range, float cosOuter,
+                                   double camX, double camY, double camZ) {
+        ClientLevel level = mc.level;
+        if (level == null) return;
+
+        EntityRenderDispatcher disp = mc.getEntityRenderDispatcher();
+        if (disp == null) return;
+
+        if (entityShadowBuffers == null) {
+            entityShadowBuffers = MultiBufferSource.immediate(new BufferBuilder(256));
+        }
+
+        float pt = mc.getFrameTime();
+        Entity camEntity = mc.getCameraEntity();
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        float maxRangeSq = (range + 4.0f) * (range + 4.0f);
+        float minCos = cosOuter - 0.20f;
+
+        disp.setRenderShadow(false);
+        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(scratchProj, VertexSorting.DISTANCE_TO_ORIGIN);
+        PoseStack mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushPose();
+        try {
+            mvStack.mulPoseMatrix(scratchView);
+            RenderSystem.applyModelViewMatrix();
+
+            PoseStack ps = new PoseStack();
+            for (Entity e : level.entitiesForRendering()) {
+                if (e.isInvisible()) continue;
+                if (!(e instanceof LivingEntity)) continue;
+                if (firstPerson && (e == mc.player || e == camEntity)) continue;
+
+                double ex = Mth.lerp(pt, e.xOld, e.getX());
+                double ey = Mth.lerp(pt, e.yOld, e.getY());
+                double ez = Mth.lerp(pt, e.zOld, e.getZ());
+
+                double rx = (ex - camX) - lx;
+                double ry = (ey + e.getBbHeight() * 0.5 - camY) - ly;
+                double rz = (ez - camZ) - lz;
+                double distSq = rx * rx + ry * ry + rz * rz;
+                double minDistSq = (e == mc.player || e == camEntity) ? 0.45 : 0.25;
+                if (distSq > maxRangeSq || distSq < minDistSq) continue;
+
+                double dist = Math.sqrt(distSq);
+                if (dist > 0.001) {
+                    double dot = (rx * dx + ry * dy + rz * dz) / dist;
+                    if (dot < minCos) continue;
+                }
+
+                float yaw = Mth.lerp(pt, e.yRotO, e.getYRot());
+                disp.render(e, ex - camX, ey - camY, ez - camZ, yaw, pt, ps, entityShadowBuffers, disp.getPackedLightCoords(e, pt));
+            }
+            entityShadowBuffers.endBatch();
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.debug("[Vision Goggles] Entity shadow pass error: {}", t.getMessage());
+        } finally {
+            mvStack.popPose();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.restoreProjectionMatrix();
+            disp.setRenderShadow(true);
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            GlStateManager._colorMask(false, false, false, false);
+            GlStateManager._enableDepthTest();
+            GlStateManager._depthMask(true);
+            GlStateManager._depthFunc(GL11.GL_LEQUAL);
+        }
+    }
+
+    private void renderEntitySilhouettes(Minecraft mc, float lx, float ly, float lz,
+                                         float dx, float dy, float dz, float range,
+                                         double camX, double camY, double camZ) {
+        ClientLevel level = mc.level;
+        if (level == null || !ensureBoxResources()) return;
+
+        // Render only back faces of entity shadow boxes into the depth map so the lit
+        // front side of players/mobs never self-shadows while still casting full shadows behind them.
+        boolean hadCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        int prevCullMode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
+        GL11.glEnable(GL11.GL_CULL_FACE);
+        GL11.glCullFace(GL11.GL_FRONT);
+
+        try {
+            scratchVP.get(vpBuf);
+            GL20.glUseProgram(boxProg);
+            if (uBoxLightVP != -1) {
+                GL20.glUniformMatrix4fv(uBoxLightVP, false, vpBuf);
+            }
+            GL30.glBindVertexArray(boxVao);
+
+            float partialTick = mc.getFrameTime();
+            Entity camEntity = mc.getCameraEntity();
+            boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+            float maxRangeSq = range * range;
+
+            for (Entity entity : level.entitiesForRendering()) {
+                if (!(entity instanceof LivingEntity)) continue;
+                if (firstPerson && (entity == mc.player || entity == camEntity)) continue;
+
+                AABB bb = entity.getBoundingBox();
+                Vec3 lerpPos = entity.getPosition(partialTick);
+                double offX = lerpPos.x - entity.getX();
+                double offY = lerpPos.y - entity.getY();
+                double offZ = lerpPos.z - entity.getZ();
+
+                double minX = bb.minX + offX - camX;
+                double minY = bb.minY + offY - camY;
+                double minZ = bb.minZ + offZ - camZ;
+                double maxX = bb.maxX + offX - camX;
+                double maxY = bb.maxY + offY - camY;
+                double maxZ = bb.maxZ + offZ - camZ;
+
+                float cx = (float) ((minX + maxX) * 0.5);
+                float cy = (float) ((minY + maxY) * 0.5);
+                float cz = (float) ((minZ + maxZ) * 0.5);
+
+                float rx = cx - lx;
+                float ry = cy - ly;
+                float rz = cz - lz;
+                float distSq = rx * rx + ry * ry + rz * rz;
+                // Skip light bearer / entities overlapping the light origin
+                float minDistSq = (entity == mc.player || entity == camEntity) ? 0.45f : 0.25f;
+                if (distSq > maxRangeSq || distSq < minDistSq) continue;
+
+                // Frustum / forward check
+                if (rx * dx + ry * dy + rz * dz <= 0.1f) continue;
+
+                float wX = (float) (maxX - minX);
+                float h = (float) (maxY - minY);
+                float wZ = (float) (maxZ - minZ);
+                float baseY = (float) minY;
+
+                boolean humanoid = (entity instanceof Player) || (h >= 1.55f && wX <= 0.75f && wZ <= 0.75f);
+                if (humanoid && h > 0.6f) {
+                    // Proportioned 3-part humanoid silhouette (legs + torso + head)
+                    float legHalfX = wX * 0.34f;
+                    float legHalfZ = wZ * 0.34f;
+                    drawShadowBox(cx - legHalfX, baseY, cz - legHalfZ,
+                            cx + legHalfX, baseY + h * 0.43f, cz + legHalfZ);
+
+                    float torsoHalfX = wX * 0.38f;
+                    float torsoHalfZ = wZ * 0.38f;
+                    drawShadowBox(cx - torsoHalfX, baseY + h * 0.41f, cz - torsoHalfZ,
+                            cx + torsoHalfX, baseY + h * 0.77f, cz + torsoHalfZ);
+
+                    float headHalfX = wX * 0.33f;
+                    float headHalfZ = wZ * 0.33f;
+                    drawShadowBox(cx - headHalfX, baseY + h * 0.75f, cz - headHalfZ,
+                            cx + headHalfX, baseY + h * 0.98f, cz + headHalfZ);
+                } else {
+                    float insetX = wX * 0.12f;
+                    float insetZ = wZ * 0.12f;
+                    float topInset = h * 0.04f;
+                    drawShadowBox((float) minX + insetX, baseY, (float) minZ + insetZ,
+                            (float) maxX - insetX, (float) maxY - topInset, (float) maxZ - insetZ);
+                }
+            }
+        } finally {
+            GL11.glCullFace(prevCullMode);
+            if (!hadCull) GL11.glDisable(GL11.GL_CULL_FACE);
+        }
+    }
+
+    private void drawShadowBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        if (uBoxMin != -1) {
+            GL20.glUniform3f(uBoxMin, minX, minY, minZ);
+        }
+        if (uBoxMax != -1) {
+            GL20.glUniform3f(uBoxMax, maxX, maxY, maxZ);
+        }
+        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 36);
+    }
+
+    private int selectClosestLights() {
+        int total = Math.min(FlashlightUniforms.getActiveCount(), FlashlightUniforms.GLSL_MAX);
+        if (total <= 0) return 0;
+
+        int count = 0;
+        for (int i = 0; i < total; i++) {
+            if (FlashlightUniforms.intensityArray[i] <= 0.005f) continue;
+            int o = i * 3;
+            float cr = FlashlightUniforms.colArray[o];
+            float cg = FlashlightUniforms.colArray[o + 1];
+            float cb = FlashlightUniforms.colArray[o + 2];
+            if (cr <= 0.01f && cg <= 0.01f && cb <= 0.01f) continue;
+
+            float px = FlashlightUniforms.posArray[o];
+            float py = FlashlightUniforms.posArray[o + 1];
+            float pz = FlashlightUniforms.posArray[o + 2];
+            float distSq = px * px + py * py + pz * pz;
+
+            if (count < MAX_SHADOW_LIGHTS) {
+                selectedIdx[count] = i;
+                selectedDistSq[count] = distSq;
+                count++;
+            } else {
+                int farthest = 0;
+                for (int k = 1; k < MAX_SHADOW_LIGHTS; k++) {
+                    if (selectedDistSq[k] > selectedDistSq[farthest]) farthest = k;
+                }
+                if (distSq < selectedDistSq[farthest]) {
+                    selectedIdx[farthest] = i;
+                    selectedDistSq[farthest] = distSq;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Binds the 2x2 shadow atlas depth texture to GL_TEXTURE13 and restores GL_TEXTURE0.
+     *
+     * @return true if a valid shadow atlas is active for this frame.
+     */
+    public boolean bindShadowAtlas() {
+        if (renderingShadowPass || !active || shadowCount <= 0 || depthTexId <= 0) return false;
+        int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        try {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            GL13.glActiveTexture(prevActive);
+        }
+    }
+
+    public int getDepthTextureId() {
+        return depthTexId;
+    }
+
+    public void clearCache() {
         if (!RenderSystem.isOnRenderThread()) {
-            active = false;
+            RenderSystem.recordRenderCall(this::clearCache);
             return;
         }
-
-        int n = FlashlightUniforms.currentCount;
-        if (n <= 0) {
-            active = false;
-            return;
+        if (fboId != 0) {
+            GL30.glDeleteFramebuffers(fboId);
+            fboId = 0;
         }
-
-        n = Math.min(n, MAX_LIGHTS);
-        ensureAtlas(n);
-        if (fbo == null) {
-            active = false;
-            return;
+        if (depthTexId != 0) {
+            GL11.glDeleteTextures(depthTexId);
+            depthTexId = 0;
         }
-
-        RenderTarget mainFbo = mc.getMainRenderTarget();
-        fbo.clear(Minecraft.ON_OSX);
-        fbo.bindWrite(true);
-
-        for (int i = 0; i < n; i++) {
-            renderOneSource(mc, lr, i, camX, camY, camZ);
+        if (boxVbo != 0) {
+            GL15.glDeleteBuffers(boxVbo);
+            boxVbo = 0;
         }
-
-        mainFbo.bindWrite(true);
-        this.shadowCount = n;
-        this.active = true;
+        if (boxVao != 0) {
+            GL30.glDeleteVertexArrays(boxVao);
+            boxVao = 0;
+        }
+        if (boxProg != 0) {
+            GL20.glDeleteProgram(boxProg);
+            boxProg = 0;
+        }
+        vanillaBackend.clearCache();
+        fboFailed = false;
+        boxInitFailed = false;
+        active = false;
+        shadowCount = 0;
     }
 
-    private void renderOneSource(Minecraft mc, LevelRenderer lr, int idx, double camX, double camY, double camZ) {
-        int offset = idx * 3;
-        float px = FlashlightUniforms.posArray[offset];
-        float py = FlashlightUniforms.posArray[offset + 1];
-        float pz = FlashlightUniforms.posArray[offset + 2];
+    private boolean ensureDepthFbo() {
+        if (fboId != 0 && depthTexId != 0) return true;
+        if (fboFailed) return false;
 
-        float dx = FlashlightUniforms.dirArray[offset];
-        float dy = FlashlightUniforms.dirArray[offset + 1];
-        float dz = FlashlightUniforms.dirArray[offset + 2];
+        int prevFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            fboId = GL30.glGenFramebuffers();
+            depthTexId = GL11.glGenTextures();
 
-        float range = FlashlightUniforms.rangeArray[idx];
-        if (range <= 0.1f) return;
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
+                    ATLAS_SIZE, ATLAS_SIZE, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, (ByteBuffer) null);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, WHITE_BORDER);
 
-        float fovDeg = 90.0f;
-        float near = 0.05f;
-        float far = Math.max(10.0f, range + 2.0f);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, depthTexId, 0);
+            GL11.glDrawBuffer(GL11.GL_NONE);
+            GL11.glReadBuffer(GL11.GL_NONE);
 
-        Matrix4f proj = scratchProj.setPerspective((float) Math.toRadians(fovDeg), 1.0f, near, far);
-
-        Vector3f dir = new Vector3f(dx, dy, dz).normalize();
-        Vector3f up = new Vector3f(0, 1, 0);
-        if (Math.abs(dir.y) > 0.95f) {
-            up.set(0, 0, 1);
+            int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                Vision_goggles.LOGGER.error("[Vision Goggles] Shadow depth FBO incomplete: 0x{}", Integer.toHexString(status));
+                fboFailed = true;
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to create shadow depth FBO", t);
+            fboFailed = true;
+            return false;
+        } finally {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
         }
-        Vector3f right = new Vector3f(dir).cross(up).normalize();
-        up.set(right).cross(dir).normalize();
-
-        Matrix4f view = scratchView.setLookAlong(dir, up);
-
-        Matrix4f vp = new Matrix4f(proj).mul(view);
-        lightVP[idx].set(vp);
-        vp.get(lightVPFlat, idx * 16);
-
-        lightNear[idx] = near;
-        lightFar[idx] = far;
-        lightDirFlat[offset] = dx;
-        lightDirFlat[offset + 1] = dy;
-        lightDirFlat[offset + 2] = dz;
-        texelWorldArr[idx] = (far - near) / (float) tileRes;
-
-        int tileCol = idx % atlasCols;
-        int tileRow = idx / atlasCols;
-        int vx = tileCol * tileRes;
-        int vy = tileRow * tileRes;
-
-        GL11.glViewport(vx, vy, tileRes, tileRes);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        RenderSystem.depthMask(true);
     }
 
-    public TextureTarget getFbo() {
-        return fbo;
+    private boolean ensureBoxResources() {
+        if (boxProg != 0 && boxVao != 0 && boxVbo != 0) return true;
+        if (boxInitFailed) return false;
+        try {
+            int vs = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
+            GL20.glShaderSource(vs, BOX_VERT);
+            GL20.glCompileShader(vs);
+            if (GL20.glGetShaderi(vs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
+                GL20.glDeleteShader(vs);
+                boxInitFailed = true;
+                return false;
+            }
+            int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+            GL20.glShaderSource(fs, BOX_FRAG);
+            GL20.glCompileShader(fs);
+            if (GL20.glGetShaderi(fs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
+                GL20.glDeleteShader(vs);
+                GL20.glDeleteShader(fs);
+                boxInitFailed = true;
+                return false;
+            }
+            boxProg = GL20.glCreateProgram();
+            GL20.glAttachShader(boxProg, vs);
+            GL20.glAttachShader(boxProg, fs);
+            GL20.glBindAttribLocation(boxProg, 0, "Position");
+            GL20.glLinkProgram(boxProg);
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+            if (GL20.glGetProgrami(boxProg, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
+                GL20.glDeleteProgram(boxProg);
+                boxProg = 0;
+                boxInitFailed = true;
+                return false;
+            }
+            uBoxLightVP = GL20.glGetUniformLocation(boxProg, "u_LightVP");
+            uBoxMin = GL20.glGetUniformLocation(boxProg, "u_BoxMin");
+            uBoxMax = GL20.glGetUniformLocation(boxProg, "u_BoxMax");
+
+            boxVao = GL30.glGenVertexArrays();
+            boxVbo = GL15.glGenBuffers();
+            GL30.glBindVertexArray(boxVao);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, boxVbo);
+            FloatBuffer fb = BufferUtils.createFloatBuffer(UNIT_CUBE_VERTS.length);
+            fb.put(UNIT_CUBE_VERTS).flip();
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, fb, GL15.GL_STATIC_DRAW);
+            GL20.glEnableVertexAttribArray(0);
+            GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0L);
+            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            GL30.glBindVertexArray(0);
+            return true;
+        } catch (Throwable t) {
+            boxInitFailed = true;
+            return false;
+        }
     }
 }

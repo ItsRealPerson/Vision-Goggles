@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.itsrealperson.vision_goggles.mixin.sodium",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "dev.itsrealperson.vision_goggles.mixin.sodium.UniversalSodiumMixinPlugin",
+  "client": [
+    "v05.SodiumShaderParserMixin05",
+    "v05.SodiumChunkUniformMixin05",
+    "v06.SodiumShaderParserMixin06",
+    "v06.SodiumChunkUniformMixin06"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

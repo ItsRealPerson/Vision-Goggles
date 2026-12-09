@@ -1,7 +1,8 @@
-package dev.itsrealperson.vision_goggles.mixin.sodium;
+package dev.itsrealperson.vision_goggles.mixin.sodium.v06;
 
 import dev.itsrealperson.vision_goggles.client.lighting.SodiumFlashlightUniforms;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,13 +13,9 @@ import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Mixin(targets = {
-    "me.jellysquid.mods.sodium.client.gl.shader.GlProgram",
-    "org.embeddedt.embeddium.client.gl.shader.GlProgram",
-    "embeddedt.embeddium.client.gl.shader.GlProgram",
-    "com.rubidium.client.gl.shader.GlProgram"
-}, remap = false)
-public abstract class SodiumChunkUniformMixin {
+@Pseudo
+@Mixin(targets = "net.caffeinemc.mods.sodium.client.gl.shader.GlProgram", remap = false)
+public abstract class SodiumChunkUniformMixin06 {
 
     @Unique
     private static final Map<Class<?>, Field> VISION$HANDLE_FIELDS = new ConcurrentHashMap<>();

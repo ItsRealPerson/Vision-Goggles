@@ -1,0 +1,177 @@
+package dev.itsrealperson.vision_goggles.client.lighting;
+
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import dev.itsrealperson.vision_goggles.Vision_goggles;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+import net.minecraft.core.BlockPos;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL20;
+
+/**
+ * Vanilla terrain depth backend for VisionShadowMapRenderer.
+ * Renders visible RenderChunk VBOs (solid + cutout) using a minimal GLSL 150 depth-only shader.
+ */
+public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
+
+    private static final String DEPTH_VERT =
+            "#version 150\n" +
+            "in vec3 Position;\n" +
+            "uniform mat4 u_LightVP;\n" +
+            "uniform vec3 u_ChunkOffset;\n" +
+            "void main() {\n" +
+            "    gl_Position = u_LightVP * vec4(Position + u_ChunkOffset, 1.0);\n" +
+            "}\n";
+
+    private static final String DEPTH_FRAG =
+            "#version 150\n" +
+            "void main() {\n" +
+            "}\n";
+
+    private int depthProgram = 0;
+    private int uLightVP = -1;
+    private int uChunkOffset = -1;
+    private boolean initFailed = false;
+
+    private final Matrix4f scratchVP = new Matrix4f();
+    private final float[] vpBuf = new float[16];
+
+    @Override
+    public boolean isAvailable() {
+        if (initFailed) return false;
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.levelRenderer instanceof ShadowChunkProvider;
+    }
+
+    @Override
+    public void renderTerrainDepth(Matrix4f lightView, Matrix4f lightProj, double camX, double camY, double camZ) {
+        if (initFailed) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || !(mc.levelRenderer instanceof ShadowChunkProvider provider)) return;
+        if (!ensureShader()) return;
+
+        scratchVP.set(lightProj).mul(lightView);
+        scratchVP.get(vpBuf);
+
+        GL20.glUseProgram(depthProgram);
+        if (uLightVP != -1) {
+            GL20.glUniformMatrix4fv(uLightVP, false, vpBuf);
+        }
+
+        RenderType solid = RenderType.solid();
+        RenderType cutout = RenderType.cutout();
+        RenderType cutoutMipped = RenderType.cutoutMipped();
+
+        provider.vision_goggles$forEachVisibleChunk(chunk -> {
+            if (chunk == null) return;
+            ChunkRenderDispatcher.CompiledChunk compiled = chunk.getCompiledChunk();
+            if (compiled == null) return;
+
+            boolean hasSolid = !compiled.isEmpty(solid);
+            boolean hasCutout = !compiled.isEmpty(cutout);
+            boolean hasCutoutMipped = !compiled.isEmpty(cutoutMipped);
+            if (!hasSolid && !hasCutout && !hasCutoutMipped) return;
+
+            BlockPos origin = chunk.getOrigin();
+            float ox = (float) (origin.getX() - camX);
+            float oy = (float) (origin.getY() - camY);
+            float oz = (float) (origin.getZ() - camZ);
+
+            // Distance cull chunks beyond 48 blocks from camera
+            if (ox * ox + oy * oy + oz * oz > 48.0f * 48.0f) return;
+
+            if (uChunkOffset != -1) {
+                GL20.glUniform3f(uChunkOffset, ox, oy, oz);
+            }
+
+            if (hasSolid) drawLayer(chunk, solid);
+            if (hasCutout) drawLayer(chunk, cutout);
+            if (hasCutoutMipped) drawLayer(chunk, cutoutMipped);
+        });
+
+        VertexBuffer.unbind();
+    }
+
+    private static void drawLayer(ChunkRenderDispatcher.RenderChunk chunk, RenderType rt) {
+        VertexBuffer vb = chunk.getBuffer(rt);
+        if (vb == null || vb.isInvalid()) return;
+        vb.bind();
+        vb.draw();
+    }
+
+    public boolean ensureShader() {
+        if (depthProgram != 0) return true;
+        if (initFailed) return false;
+        try {
+            int vs = compileShader(GL20.GL_VERTEX_SHADER, DEPTH_VERT, "vg_shadow_depth.vsh");
+            if (vs == 0) {
+                initFailed = true;
+                return false;
+            }
+            int fs = compileShader(GL20.GL_FRAGMENT_SHADER, DEPTH_FRAG, "vg_shadow_depth.fsh");
+            if (fs == 0) {
+                GL20.glDeleteShader(vs);
+                initFailed = true;
+                return false;
+            }
+            int prog = GL20.glCreateProgram();
+            GL20.glAttachShader(prog, vs);
+            GL20.glAttachShader(prog, fs);
+            // Position is always attribute 0 in Minecraft's DefaultVertexFormat.BLOCK / POSITION
+            GL20.glBindAttribLocation(prog, 0, "Position");
+            GL20.glLinkProgram(prog);
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+            if (GL20.glGetProgrami(prog, GL20.GL_LINK_STATUS) == GL20.GL_FALSE) {
+                Vision_goggles.LOGGER.error("[Vision Goggles] Shadow depth shader link failed: {}", GL20.glGetProgramInfoLog(prog));
+                GL20.glDeleteProgram(prog);
+                initFailed = true;
+                return false;
+            }
+            depthProgram = prog;
+            uLightVP = GL20.glGetUniformLocation(prog, "u_LightVP");
+            uChunkOffset = GL20.glGetUniformLocation(prog, "u_ChunkOffset");
+            return true;
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to compile shadow depth shader", t);
+            initFailed = true;
+            return false;
+        }
+    }
+
+    public int getDepthProgram() {
+        return depthProgram;
+    }
+
+    public int getLightVpLoc() {
+        return uLightVP;
+    }
+
+    public int getChunkOffsetLoc() {
+        return uChunkOffset;
+    }
+
+    public void clearCache() {
+        if (depthProgram != 0) {
+            GL20.glDeleteProgram(depthProgram);
+            depthProgram = 0;
+        }
+        uLightVP = -1;
+        uChunkOffset = -1;
+        initFailed = false;
+    }
+
+    private static int compileShader(int type, String src, String label) {
+        int shader = GL20.glCreateShader(type);
+        GL20.glShaderSource(shader, src);
+        GL20.glCompileShader(shader);
+        if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == GL20.GL_FALSE) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] Shadow shader compile failed ({}): {}", label, GL20.glGetShaderInfoLog(shader));
+            GL20.glDeleteShader(shader);
+            return 0;
+        }
+        return shader;
+    }
+}

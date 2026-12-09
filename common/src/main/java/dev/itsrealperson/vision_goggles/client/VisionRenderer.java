@@ -464,12 +464,17 @@ public class VisionRenderer {
     private static class ActiveFlashlightSource {
         final FlashlightSlot slot;
         final int modeId;
+        final float batteryFraction;
 
-        ActiveFlashlightSource(FlashlightSlot slot, int modeId) {
+        ActiveFlashlightSource(FlashlightSlot slot, int modeId, float batteryFraction) {
             this.slot = slot;
             this.modeId = modeId;
+            this.batteryFraction = batteryFraction;
         }
     }
+
+    private static final dev.itsrealperson.vision_goggles.client.lighting.BeamSway LOCAL_BEAM_SWAY =
+            new dev.itsrealperson.vision_goggles.client.lighting.BeamSway();
 
     // Render-thread only (MixinLevelRenderer)
     private static final float[] SCRATCH_HIT_RANGES = new float[9];
@@ -512,7 +517,8 @@ public class VisionRenderer {
                             : (float) modular.getBatteryCapacity(playerHelmet);
                     if (batteryLvl > 0) {
                         int modeId = helmetNbt.getInt(ModConstants.TAG_FLASHLIGHT_MODE);
-                        sources.add(new ActiveFlashlightSource(FlashlightSlot.HEAD_GOGGLES, modeId));
+                        float maxCap = Math.max(1.0f, (float) modular.getBatteryCapacity(playerHelmet));
+                        sources.add(new ActiveFlashlightSource(FlashlightSlot.HEAD_GOGGLES, modeId, batteryLvl / maxCap));
                     }
                 }
             }
@@ -521,21 +527,27 @@ public class VisionRenderer {
             ItemStack equippedChest = PlatformMethods.getEquippedFlashlight(player);
             if (dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.isActive(equippedChest)) {
                 int modeId = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getMode(equippedChest);
-                sources.add(new ActiveFlashlightSource(FlashlightSlot.TORSO_CHEST, modeId));
+                float batFrac = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getBattery(equippedChest)
+                        / dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY;
+                sources.add(new ActiveFlashlightSource(FlashlightSlot.TORSO_CHEST, modeId, batFrac));
             }
 
             // 3. Mano Principal (si no es la misma que la del pecho)
             ItemStack mainHand = player.getMainHandItem();
             if (mainHand != equippedChest && dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.isActive(mainHand)) {
                 int modeId = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getMode(mainHand);
-                sources.add(new ActiveFlashlightSource(FlashlightSlot.MAIN_HAND, modeId));
+                float batFrac = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getBattery(mainHand)
+                        / dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY;
+                sources.add(new ActiveFlashlightSource(FlashlightSlot.MAIN_HAND, modeId, batFrac));
             }
 
             // 4. Mano Secundaria
             ItemStack offHand = player.getOffhandItem();
             if (offHand != equippedChest && dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.isActive(offHand)) {
                 int modeId = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getMode(offHand);
-                sources.add(new ActiveFlashlightSource(FlashlightSlot.OFF_HAND, modeId));
+                float batFrac = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getBattery(offHand)
+                        / dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY;
+                sources.add(new ActiveFlashlightSource(FlashlightSlot.OFF_HAND, modeId, batFrac));
             }
 
             if (sources.isEmpty()) continue;
@@ -551,6 +563,7 @@ public class VisionRenderer {
                 .rotationY((float) Math.toRadians(-yaw))
                 .rotateX((float) Math.toRadians(pitch));
 
+            boolean swayUpdatedForPlayer = false;
             for (ActiveFlashlightSource src : sources) {
                 net.minecraft.world.phys.Vec3 originWorld;
                 org.joml.Vector3f dir = SCRATCH_DIR;
@@ -670,12 +683,25 @@ public class VisionRenderer {
                     (float)(originWorld.z - camPos.z)
                 );
 
+                long nowNanos = System.nanoTime();
+                if (isLocalPlayer && cameraIsLocalPlayer) {
+                    if (!swayUpdatedForPlayer) {
+                        float walkSpeed = (float) player.getDeltaMovement().horizontalDistance() * 4.5f;
+                        LOCAL_BEAM_SWAY.update(dir, up, right, walkSpeed, nowNanos, dir);
+                        swayUpdatedForPlayer = true;
+                    } else {
+                        LOCAL_BEAM_SWAY.getCurrentDir(dir);
+                    }
+                }
+
                 FlashlightMode fMode = FlashlightMode.byId(src.modeId);
+                float flickerMul = dev.itsrealperson.vision_goggles.client.lighting.FlashlightFlicker
+                        .getIntensityMultiplier(src.batteryFraction, player.hurtTime, nowNanos);
 
                 SCRATCH_HIT_RANGES[0] = performRaycast(player, originWorld, dir, fMode.range);
 
                 boolean isLocal = isLocalPlayer && isFirstPerson;
-                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false);
+                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false, flickerMul);
             }
         }
     }
