@@ -59,19 +59,26 @@ public class VisionShaderManager {
     private static VisionMode lastUnderwaterMode = null;
 
     public static float getUnderwaterShortProgress(Minecraft mc) {
-        if (mc == null || mc.player == null || !VisionRenderer.isVisorActive()
-                || (activeMode != VisionMode.NIGHT_VISION && activeMode != VisionMode.THERMAL)
-                || !mc.player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)) {
+        if (mc == null || mc.player == null || !dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isVisionActive()) {
             underwaterStartMs = 0L;
             lastUnderwaterMode = null;
             return 0.0f;
         }
-        long now = System.currentTimeMillis();
-        if (underwaterStartMs == 0L || lastUnderwaterMode != activeMode) {
-            underwaterStartMs = now;
-            lastUnderwaterMode = activeMode;
+        float underwaterProgress = 0.0f;
+        if (VisionRenderer.isVisorActive()
+                && (activeMode == VisionMode.NIGHT_VISION || activeMode == VisionMode.THERMAL)
+                && mc.player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)) {
+            long now = System.currentTimeMillis();
+            if (underwaterStartMs == 0L || lastUnderwaterMode != activeMode) {
+                underwaterStartMs = now;
+                lastUnderwaterMode = activeMode;
+            }
+            underwaterProgress = Math.min(1.0f, Math.max(0.0f, (now - underwaterStartMs) / 2000.0f));
+        } else {
+            underwaterStartMs = 0L;
+            lastUnderwaterMode = null;
         }
-        return Math.min(1.0f, Math.max(0.0f, (now - underwaterStartMs) / 2000.0f));
+        return Math.max(underwaterProgress, dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.getExternalShortCircuitIntensity());
     }
 
     public static void gunFlash(double x, double y, double z, boolean checkHeld) {

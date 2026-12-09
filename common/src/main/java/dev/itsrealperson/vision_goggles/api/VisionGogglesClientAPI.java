@@ -67,6 +67,7 @@ public final class VisionGogglesClientAPI {
     private static volatile float externalScopeCenterV = 0.5f;
     private static volatile float externalScopeRadiusU = 0.0f;
     private static volatile float externalScopeRadiusV = 0.0f;
+    private static volatile float externalShortCircuitIntensity = 0.0f;
     private static final java.util.concurrent.atomic.AtomicInteger FLASHLIGHT_SUPPRESSION_DEPTH = new java.util.concurrent.atomic.AtomicInteger(0);
 
     private VisionGogglesClientAPI() {
@@ -269,6 +270,25 @@ public final class VisionGogglesClientAPI {
         if (intensity > 0.0f) {
             VisionShaderManager.triggerMuzzleFlash(intensity);
         }
+    }
+
+    /**
+     * Sets an external water-like electronic short-circuit interference intensity in {@code [0.0f, 1.0f]}
+     * (e.g. from EMP grenades) without turning off the goggles.
+     */
+    public static void setExternalShortCircuitIntensity(float intensity) {
+        if (!Float.isFinite(intensity) || intensity <= 0.0f) {
+            externalShortCircuitIntensity = 0.0f;
+        } else {
+            externalShortCircuitIntensity = Math.min(1.0f, intensity);
+        }
+    }
+
+    /**
+     * Returns the current external short-circuit interference intensity in {@code [0.0f, 1.0f]}.
+     */
+    public static float getExternalShortCircuitIntensity() {
+        return externalShortCircuitIntensity;
     }
 
     /**
