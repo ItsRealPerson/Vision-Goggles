@@ -67,6 +67,7 @@ public final class VisionGogglesClientAPI {
     private static volatile float externalScopeCenterV = 0.5f;
     private static volatile float externalScopeRadiusU = 0.0f;
     private static volatile float externalScopeRadiusV = 0.0f;
+    private static final java.util.concurrent.atomic.AtomicInteger FLASHLIGHT_SUPPRESSION_DEPTH = new java.util.concurrent.atomic.AtomicInteger(0);
 
     private VisionGogglesClientAPI() {
     }
@@ -613,5 +614,28 @@ public final class VisionGogglesClientAPI {
                                       float range,
                                       float intensity) {
         FlashlightUniforms.addCustomSpot(relPos, dir, color, coneInner, coneOuter, range, intensity);
+    }
+
+    /**
+     * Temporarily suppresses flashlight shader uniform application (forces {@code VisionFlashlightCount = 0})
+     * for isolated offscreen render passes such as remote 1000-block CCTV scenes.
+     * Must always be paired with {@link #popFlashlightSuppression()} in a {@code finally} block.
+     */
+    public static void pushFlashlightSuppression() {
+        FLASHLIGHT_SUPPRESSION_DEPTH.incrementAndGet();
+    }
+
+    /**
+     * Releases one level of flashlight shader suppression pushed by {@link #pushFlashlightSuppression()}.
+     */
+    public static void popFlashlightSuppression() {
+        FLASHLIGHT_SUPPRESSION_DEPTH.updateAndGet(v -> v > 0 ? v - 1 : 0);
+    }
+
+    /**
+     * Returns {@code true} while an isolated offscreen render pass has suppressed flashlight uniforms.
+     */
+    public static boolean isFlashlightRenderingSuppressed() {
+        return FLASHLIGHT_SUPPRESSION_DEPTH.get() > 0;
     }
 }

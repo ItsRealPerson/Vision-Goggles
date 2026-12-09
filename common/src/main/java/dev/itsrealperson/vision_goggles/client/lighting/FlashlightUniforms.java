@@ -180,11 +180,13 @@ public class FlashlightUniforms {
         if (shader == null) return;
         int prog = shader.getId();
 
+        int effectiveCount = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isFlashlightRenderingSuppressed()
+                ? 0 : currentCount;
         int locCount     = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "VisionFlashlightCount");
         if (locCount != -1) {
-            org.lwjgl.opengl.GL20.glUniform1i(locCount, currentCount);
+            org.lwjgl.opengl.GL20.glUniform1i(locCount, effectiveCount);
         }
-        if (currentCount == 0) return; // Fast path: skip uploading arrays when no flashlights are active
+        if (effectiveCount == 0) return; // Fast path: skip uploading arrays when no flashlights are active
 
         int locRot = org.lwjgl.opengl.GL20.glGetUniformLocation(prog, "IViewRotMat");
         if (locRot != -1) {

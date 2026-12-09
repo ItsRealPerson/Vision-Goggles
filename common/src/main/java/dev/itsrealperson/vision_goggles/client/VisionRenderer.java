@@ -541,7 +541,9 @@ public class VisionRenderer {
             if (sources.isEmpty()) continue;
 
             boolean isLocalPlayer = (player == mc.player);
-            boolean isFirstPerson = isLocalPlayer && (mc.options.getCameraType() != null && mc.options.getCameraType().isFirstPerson());
+            boolean cameraIsLocalPlayer = (camera != null && camera.getEntity() == mc.player) && (mc.getCameraEntity() == mc.player);
+            boolean isFirstPerson = isLocalPlayer && cameraIsLocalPlayer
+                    && (mc.options.getCameraType() != null && mc.options.getCameraType().isFirstPerson());
 
             float yaw = player.getViewYRot(partialTick);
             float pitch = player.getViewXRot(partialTick);
