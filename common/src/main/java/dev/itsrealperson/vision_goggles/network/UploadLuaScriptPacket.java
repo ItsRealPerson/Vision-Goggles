@@ -44,9 +44,10 @@ public class UploadLuaScriptPacket {
                 return;
             }
 
-            // 1. Permission check (OP level 2+)
-            if (!serverPlayer.hasPermissions(2)) {
-                serverPlayer.sendSystemMessage(Component.literal("§c[Vision Goggles] Permiso denegado: necesitas OP nivel 2+ para subir scripts Lua al servidor."));
+            // 1. Permission check (configurable OP level, default 4)
+            int requiredLevel = dev.itsrealperson.vision_goggles.util.ModConfig.getLuaAdminLevel();
+            if (!serverPlayer.hasPermissions(requiredLevel)) {
+                serverPlayer.sendSystemMessage(Component.literal("§c[Vision Goggles] Permiso denegado: necesitas OP nivel " + requiredLevel + "+ para subir scripts Lua al servidor."));
                 Vision_goggles.LOGGER.warn("[Vision Goggles] Player '{}' attempted unauthorized Lua script upload: {}",
                         serverPlayer.getGameProfile().getName(), fileName);
                 return;

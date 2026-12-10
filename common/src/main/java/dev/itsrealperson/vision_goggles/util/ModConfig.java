@@ -64,6 +64,10 @@ public class ModConfig {
         public int modularMaxModules = 2;
         /** Max modules that can be installed in Pro Modular Goggles. Default: 4. */
         public int proModularMaxModules = 4;
+
+        // ── Security / Permissions ────────────────────────────────────────
+        /** Required OP permission level for Lua/config admin actions (2..4). Default: 4. */
+        public int luaAdminLevel = 4;
     }
 
     public static class ClientConfig {
@@ -147,6 +151,9 @@ public class ModConfig {
                 if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomProMax() > 0) {
                     dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(updated.proModularMaxModules);
                 }
+            }
+            if (json.has("luaAdminLevel") && !json.get("luaAdminLevel").isJsonNull()) {
+                updated.luaAdminLevel = Math.max(2, Math.min(4, json.get("luaAdminLevel").getAsInt()));
             }
 
             common = updated;
@@ -236,6 +243,9 @@ public class ModConfig {
 
     public static int getModularMaxModules()    { return clampSlots(common.modularMaxModules); }
     public static int getProModularMaxModules() { return clampSlots(common.proModularMaxModules); }
+
+    // ─── Security / permission getters ────────────────────────────────────────
+    public static int getLuaAdminLevel() { return Math.max(2, Math.min(4, common.luaAdminLevel)); }
 
     // ─── Client getters ───────────────────────────────────────────────────────
     public static int getNvgColorTheme()             { return client.nvgColorTheme; }

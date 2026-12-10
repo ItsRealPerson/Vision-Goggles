@@ -27,7 +27,7 @@ public class ConfigSavePacket {
         PacketContext context = contextSupplier.get();
         context.queue(() -> {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
-            if (player != null && player.hasPermissions(2)) { // Check if OP
+            if (player != null && player.hasPermissions(ModConfig.getLuaAdminLevel())) { // Check if OP
                 // Update server config
                 ModConfig.applyCommonJson(jsonPayload);
                 ModConfig.saveCommon(); // Save only common config on server

@@ -28,7 +28,7 @@ public class CommandVisionGoggles {
                 .executes(context -> openGui(context.getSource()))
             )
             .then(Commands.literal("reload")
-                .requires(source -> source.hasPermission(2))
+                .requires(source -> source.hasPermission(dev.itsrealperson.vision_goggles.util.ModConfig.getLuaAdminLevel()))
                 .executes(context -> {
                     LuaModuleManager.reload();
                     dev.itsrealperson.vision_goggles.network.SyncLuaScriptsPacket.broadcastToAll(context.getSource().getServer());
@@ -67,7 +67,7 @@ public class CommandVisionGoggles {
                 })
             )
             .then(Commands.literal("slots")
-                .requires(source -> source.hasPermission(2))
+                .requires(source -> source.hasPermission(dev.itsrealperson.vision_goggles.util.ModConfig.getLuaAdminLevel()))
                 .then(Commands.literal("modular")
                     .executes(ctx -> {
                         int current = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomModularMax();
@@ -122,7 +122,7 @@ public class CommandVisionGoggles {
                 )
             )
             .then(Commands.literal("run")
-                .requires(source -> source.hasPermission(2))
+                .requires(source -> source.hasPermission(dev.itsrealperson.vision_goggles.util.ModConfig.getLuaAdminLevel()))
                 .then(Commands.argument("code", StringArgumentType.greedyString())
                     .executes(context -> {
                         String code = StringArgumentType.getString(context, "code");
