@@ -101,6 +101,7 @@ public class LuaModuleManager {
         activeVisionModeModule = null;
         serverAuthoritativeMode = false;
         dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
+        LuaScriptEngine.reinit();
 
         try {
             Path dirPath = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
@@ -143,7 +144,7 @@ public class LuaModuleManager {
             if (content.startsWith("\uFEFF")) {
                 content = content.substring(1);
             }
-            SandboxedDebugLib.resetInstructionCount();
+            SandboxedDebugLib.resetInstructionCount(SandboxedDebugLib.LOAD_TIMEOUT_MS);
             LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
             LuaValue chunk = LuaScriptEngine.getGlobals().load(content, fileName);
             chunk.call();
@@ -207,6 +208,7 @@ public class LuaModuleManager {
         activeVisionModeModule = null;
         serverAuthoritativeMode = true;
         dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
+        LuaScriptEngine.reinit();
 
         if (serverScripts != null) {
             for (Map.Entry<String, String> entry : serverScripts.entrySet()) {

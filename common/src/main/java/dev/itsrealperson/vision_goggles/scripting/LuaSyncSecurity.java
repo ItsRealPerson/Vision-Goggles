@@ -207,12 +207,13 @@ public final class LuaSyncSecurity {
         }
         String content = luaSource.startsWith("\uFEFF") ? luaSource.substring(1) : luaSource;
         try {
+            org.luaj.vm2.Globals disposable = LuaScriptEngine.createSandboxedGlobals();
             SandboxedDebugLib.resetInstructionCount(SandboxedDebugLib.LOAD_TIMEOUT_MS);
-            LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
-            LuaValue chunk = LuaScriptEngine.getGlobals().load(content, fileName);
+            disposable.set("module", LuaValue.NIL);
+            LuaValue chunk = disposable.load(content, fileName);
             chunk.call();
 
-            LuaValue moduleObj = LuaScriptEngine.getGlobals().get("module");
+            LuaValue moduleObj = disposable.get("module");
             if (!moduleObj.istable()) {
                 return "El script debe definir una tabla global 'module = { ... }'.";
             }
@@ -222,11 +223,6 @@ public final class LuaSyncSecurity {
             return "Error Lua: " + error.getMessage();
         } catch (Throwable t) {
             return "Error validando script: " + t.getMessage();
-        } finally {
-            try {
-                LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
-            } catch (Throwable ignored) {
-            }
         }
     }
 }

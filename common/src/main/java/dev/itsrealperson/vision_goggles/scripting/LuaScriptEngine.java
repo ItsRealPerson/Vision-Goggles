@@ -34,80 +34,98 @@ public class LuaScriptEngine {
     }
 
     public static synchronized void init() {
+        reinit();
+    }
+
+    /**
+     * Re-initializes the shared session {@link Globals} from scratch so no globals,
+     * metatables, or closures leak across server/local sessions.
+     */
+    public static synchronized void reinit() {
         try {
-            globals = JsePlatform.standardGlobals();
-            patchStringFormat(globals);
-            LuaLimits.install(globals);
-
-            // Enforce instruction count hook (100,000 instructions limit per execution)
-            SandboxedDebugLib debugLib = new SandboxedDebugLib();
-            globals.load(debugLib);
-
-            // Sanitize globals: nullify dangerous tables and functions
-            globals.set("luajava", LuaValue.NIL);
-            globals.set("package", LuaValue.NIL);
-            globals.set("require", LuaValue.NIL);
-            globals.set("io", LuaValue.NIL);
-            globals.set("loadfile", LuaValue.NIL);
-            globals.set("dofile", LuaValue.NIL);
-            globals.set("load", LuaValue.NIL);
-            globals.set("loadstring", LuaValue.NIL);
-            globals.set("debug", LuaValue.NIL);
-            globals.set("collectgarbage", LuaValue.NIL);
-            globals.set("coroutine", LuaValue.NIL);
-
-            // Sanitize 'os' table: retain only safe clock/time functions
-            LuaValue os = globals.get("os");
-            if (os.istable()) {
-                LuaTable safeOs = new LuaTable();
-                safeOs.set("clock", os.get("clock"));
-                safeOs.set("time", os.get("time"));
-                safeOs.set("difftime", os.get("difftime"));
-                safeOs.set("date", os.get("date"));
-                globals.set("os", safeOs);
-            }
-
-            // Register global utility functions
-            globals.set("getTime", new ZeroArgFunction() {
-                @Override
-                public LuaValue call() {
-                    if (isClientEnv()) {
-                        try {
-                            Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
-                            return LuaValue.valueOf((Double) bridge.getMethod("getClientTime").invoke(null));
-                        } catch (Throwable ignored) {}
-                    }
-                    return LuaValue.valueOf(System.currentTimeMillis() / 1000.0);
-                }
-            });
-
-            globals.set("printLog", new OneArgFunction() {
-                @Override
-                public LuaValue call(LuaValue arg) {
-                    Vision_goggles.LOGGER.info("[Vision Goggles Lua] " + arg.tojstring());
-                    return LuaValue.NIL;
-                }
-            });
-
-            // Register client-specific sub-APIs only if running on a client environment
-            if (isClientEnv()) {
-                try {
-                    Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
-                    bridge.getMethod("registerClientApis", Globals.class).invoke(null, globals);
-                } catch (Throwable t) {
-                    Vision_goggles.LOGGER.error("[Vision Goggles] Failed to register client Lua APIs: " + t.getMessage());
-                }
-            }
-
-            // Re-apply any external global tables registered by addon mods
-            for (Map.Entry<String, Map<String, Object>> entry : EXTERNAL_GLOBAL_TABLES.entrySet()) {
-                applyGlobalTableToGlobals(globals, entry.getKey(), entry.getValue());
-            }
-
+            globals = createSandboxedGlobals();
             Vision_goggles.LOGGER.info("[Vision Goggles] LuaScriptEngine initialized successfully with sandbox protection.");
         } catch (Exception e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to initialize LuaScriptEngine: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Builds a fresh, fully sandboxed {@link Globals} instance. Used both for session
+     * initialization ({@link #reinit()}) and as a disposable environment for validation
+     * and {@code /vg run}.
+     */
+    public static Globals createSandboxedGlobals() {
+        Globals g = JsePlatform.standardGlobals();
+        patchStringFormat(g);
+        LuaLimits.install(g);
+
+        // Enforce instruction count, memory, and wall-clock hooks
+        SandboxedDebugLib debugLib = new SandboxedDebugLib();
+        g.load(debugLib);
+
+        // Sanitize globals: nullify dangerous tables and functions
+        g.set("luajava", LuaValue.NIL);
+        g.set("package", LuaValue.NIL);
+        g.set("require", LuaValue.NIL);
+        g.set("io", LuaValue.NIL);
+        g.set("loadfile", LuaValue.NIL);
+        g.set("dofile", LuaValue.NIL);
+        g.set("load", LuaValue.NIL);
+        g.set("loadstring", LuaValue.NIL);
+        g.set("debug", LuaValue.NIL);
+        g.set("collectgarbage", LuaValue.NIL);
+        g.set("coroutine", LuaValue.NIL);
+
+        // Sanitize 'os' table: retain only safe clock/time functions
+        LuaValue os = g.get("os");
+        if (os.istable()) {
+            LuaTable safeOs = new LuaTable();
+            safeOs.set("clock", os.get("clock"));
+            safeOs.set("time", os.get("time"));
+            safeOs.set("difftime", os.get("difftime"));
+            safeOs.set("date", os.get("date"));
+            g.set("os", safeOs);
+        }
+
+        // Register global utility functions
+        g.set("getTime", new ZeroArgFunction() {
+            @Override
+            public LuaValue call() {
+                if (isClientEnv()) {
+                    try {
+                        Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
+                        return LuaValue.valueOf((Double) bridge.getMethod("getClientTime").invoke(null));
+                    } catch (Throwable ignored) {}
+                }
+                return LuaValue.valueOf(System.currentTimeMillis() / 1000.0);
+            }
+        });
+
+        g.set("printLog", new OneArgFunction() {
+            @Override
+            public LuaValue call(LuaValue arg) {
+                Vision_goggles.LOGGER.info("[Vision Goggles Lua] " + arg.tojstring());
+                return LuaValue.NIL;
+            }
+        });
+
+        // Register client-specific sub-APIs only if running on a client environment
+        if (isClientEnv()) {
+            try {
+                Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
+                bridge.getMethod("registerClientApis", Globals.class).invoke(null, g);
+            } catch (Throwable t) {
+                Vision_goggles.LOGGER.error("[Vision Goggles] Failed to register client Lua APIs: " + t.getMessage());
+            }
+        }
+
+        // Re-apply any external global tables registered by addon mods
+        for (Map.Entry<String, Map<String, Object>> entry : EXTERNAL_GLOBAL_TABLES.entrySet()) {
+            applyGlobalTableToGlobals(g, entry.getKey(), entry.getValue());
+        }
+
+        return g;
     }
 
     public static Globals getGlobals() {
@@ -209,8 +227,9 @@ public class LuaScriptEngine {
 
     public static LuaValue executeString(String code) {
         try {
+            Globals disposable = createSandboxedGlobals();
             SandboxedDebugLib.resetInstructionCount();
-            LuaValue chunk = getGlobals().load(code);
+            LuaValue chunk = disposable.load(code);
             return chunk.call();
         } catch (LuaError error) {
             Vision_goggles.LOGGER.error("[Vision Goggles Lua Error] " + error.getMessage());
