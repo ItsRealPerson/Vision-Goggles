@@ -55,18 +55,7 @@ public class LuaModuleManager {
     }
 
     public static Path resolveSafeFile(Path baseDir, String fileName) {
-        if (fileName == null || fileName.isBlank()
-                || fileName.contains("..")
-                || fileName.contains("/")
-                || fileName.contains("\\")) {
-            throw new IllegalArgumentException("Invalid Lua script fileName: " + fileName);
-        }
-        Path normalizedBase = baseDir.toAbsolutePath().normalize();
-        Path target = normalizedBase.resolve(fileName).normalize();
-        if (!target.startsWith(normalizedBase) || target.equals(normalizedBase)) {
-            throw new IllegalArgumentException("Lua script path escapes target directory: " + fileName);
-        }
-        return target;
+        return LuaSyncSecurity.resolveSafeUploadPath(baseDir, fileName);
     }
 
     public static synchronized void syncExternalScriptIfInitialized(String fileName, String luaSource) {
@@ -131,14 +120,15 @@ public class LuaModuleManager {
     private static void loadModuleFile(File file) {
         try {
             String content = Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8);
-            loadModuleSource(file.getName(), content);
-            LOADED_SOURCES.put(file.getName(), content);
+            if (loadModuleSource(file.getName(), content)) {
+                LOADED_SOURCES.put(file.getName(), content);
+            }
         } catch (Throwable e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to read " + file.getName() + ": " + e.getMessage(), e);
         }
     }
 
-    private static void loadModuleSource(String fileName, String rawContent) {
+    private static boolean loadModuleSource(String fileName, String rawContent) {
         LuaScriptEngine.LOCK.lock();
         try {
             String content = rawContent;
@@ -153,6 +143,10 @@ public class LuaModuleManager {
             LuaValue moduleObj = LuaScriptEngine.getGlobals().get("module");
             if (moduleObj.istable()) {
                 LuaCustomModule customMod = LuaCustomModule.fromLuaTable((LuaTable) moduleObj, fileName);
+                if (LOADED_MODULES.containsKey(customMod.getId())) {
+                    Vision_goggles.LOGGER.warn("[Vision Goggles] Duplicate Lua module ID '{}' from '{}' overwrites previously loaded module.",
+                            customMod.getId(), fileName);
+                }
                 LOADED_MODULES.put(customMod.getId(), customMod);
                 Vision_goggles.LOGGER.info("[Vision Goggles] Registered Lua module: " + customMod.getId() + " (" + customMod.getName() + ") [" + customMod.getType() + "]");
                 
@@ -160,13 +154,17 @@ public class LuaModuleManager {
                 if ("VISION_MODE".equalsIgnoreCase(customMod.getType()) && activeVisionModeModule == null) {
                     activeVisionModeModule = customMod;
                 }
+                return true;
             } else {
                 Vision_goggles.LOGGER.warn("[Vision Goggles] File " + fileName + " executed but did not define global 'module = { ... }'.");
+                return false;
             }
         } catch (LuaError error) {
             Vision_goggles.LOGGER.error("[Vision Goggles Lua Compile Error in " + fileName + "] " + error.getMessage());
+            return false;
         } catch (Throwable e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to execute " + fileName + ": " + e.getMessage(), e);
+            return false;
         } finally {
             try {
                 LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
@@ -178,19 +176,33 @@ public class LuaModuleManager {
 
     /**
      * Returns an immutable snapshot of {@code filename -> luaSource} currently loaded on the server
-     * (filtered to valid filenames and at most 64 KB per script) for S2C synchronization.
+     * (filtered to valid filenames, at most 64 KB per script, at most 256 scripts, and at most 2 MB total)
+     * for S2C synchronization.
      */
     public static synchronized Map<String, String> getServerScriptsSnapshot() {
         Map<String, String> snapshot = new LinkedHashMap<>();
+        int totalBytes = 4;
         for (Map.Entry<String, String> entry : LOADED_SOURCES.entrySet()) {
+            if (snapshot.size() >= LuaSyncSecurity.MAX_SYNC_SCRIPT_COUNT) {
+                Vision_goggles.LOGGER.warn("[Vision Goggles] Reached MAX_SYNC_SCRIPT_COUNT (" + LuaSyncSecurity.MAX_SYNC_SCRIPT_COUNT + "); skipping remaining scripts.");
+                break;
+            }
             try {
-                LuaSyncSecurity.validateFileName(entry.getKey());
+                String name = LuaSyncSecurity.validateFileName(entry.getKey());
                 String src = entry.getValue() != null ? entry.getValue() : "";
-                if (src.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= LuaSyncSecurity.MAX_SCRIPT_BYTES) {
-                    snapshot.put(entry.getKey(), src);
-                } else {
-                    Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping oversized script from S2C sync (>64KB): " + entry.getKey());
+                byte[] nameBytes = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] srcBytes = src.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if (srcBytes.length > LuaSyncSecurity.MAX_SCRIPT_BYTES) {
+                    Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping oversized script from S2C sync (>64KB): " + name);
+                    continue;
                 }
+                int entryBytes = 4 + nameBytes.length + 4 + srcBytes.length;
+                if (totalBytes + entryBytes > LuaSyncSecurity.MAX_TOTAL_SYNC_UNCOMPRESSED_BYTES) {
+                    Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping script from S2C sync (exceeds 2 MB total payload): " + name);
+                    continue;
+                }
+                totalBytes += entryBytes;
+                snapshot.put(name, src);
             } catch (IllegalArgumentException e) {
                 Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping invalid script name from S2C sync: " + entry.getKey());
             }

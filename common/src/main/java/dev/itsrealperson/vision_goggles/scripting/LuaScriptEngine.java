@@ -31,6 +31,21 @@ public class LuaScriptEngine {
 
     private static volatile Globals globals;
     private static final Map<String, Map<String, Object>> EXTERNAL_GLOBAL_TABLES = new ConcurrentHashMap<>();
+    private static volatile java.lang.reflect.Method cachedGetClientTimeMethod;
+    private static volatile boolean getClientTimeResolved = false;
+
+    private static java.lang.reflect.Method getClientTimeMethod() {
+        if (!getClientTimeResolved) {
+            try {
+                Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
+                cachedGetClientTimeMethod = bridge.getMethod("getClientTime");
+            } catch (Throwable ignored) {
+                cachedGetClientTimeMethod = null;
+            }
+            getClientTimeResolved = true;
+        }
+        return cachedGetClientTimeMethod;
+    }
 
     private static boolean isClientEnv() {
         try {
@@ -104,8 +119,10 @@ public class LuaScriptEngine {
             public LuaValue call() {
                 if (isClientEnv()) {
                     try {
-                        Class<?> bridge = Class.forName("dev.itsrealperson.vision_goggles.client.scripting.LuaClientBridge");
-                        return LuaValue.valueOf((Double) bridge.getMethod("getClientTime").invoke(null));
+                        java.lang.reflect.Method m = getClientTimeMethod();
+                        if (m != null) {
+                            return LuaValue.valueOf((Double) m.invoke(null));
+                        }
                     } catch (Throwable ignored) {}
                 }
                 return LuaValue.valueOf(System.currentTimeMillis() / 1000.0);

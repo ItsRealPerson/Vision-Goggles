@@ -38,6 +38,11 @@ public final class LuaSyncSecurity {
     /** Strict allowlist regex for uploaded/synced Lua script filenames. */
     public static final Pattern SAFE_FILENAME_PATTERN = Pattern.compile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,60}\\.lua$");
 
+    /** Windows reserved device names (case-insensitive, disallowed as base filename). */
+    private static final Pattern WINDOWS_RESERVED_NAME_PATTERN = Pattern.compile(
+            "^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", Pattern.CASE_INSENSITIVE
+    );
+
     private LuaSyncSecurity() {
     }
 
@@ -56,6 +61,12 @@ public final class LuaSyncSecurity {
         }
         if (!SAFE_FILENAME_PATTERN.matcher(fileName).matches()) {
             throw new IllegalArgumentException("Nombre de archivo inválido. Debe cumplir ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,60}\\.lua$: " + fileName);
+        }
+        String stem = fileName.substring(0, fileName.length() - 4);
+        int firstDot = stem.indexOf('.');
+        String baseStem = firstDot >= 0 ? stem.substring(0, firstDot) : stem;
+        if (WINDOWS_RESERVED_NAME_PATTERN.matcher(stem).matches() || WINDOWS_RESERVED_NAME_PATTERN.matcher(baseStem).matches()) {
+            throw new IllegalArgumentException("Nombre de archivo reservado por el sistema operativo: " + fileName);
         }
         return fileName;
     }
@@ -169,7 +180,7 @@ public final class LuaSyncSecurity {
             }
             for (int i = 0; i < count; i++) {
                 int nameLen = dis.readInt();
-                if (nameLen <= 0 || nameLen > 256) {
+                if (nameLen <= 0 || nameLen > 64) {
                     throw new IllegalArgumentException("Longitud de nombre de archivo inválida: " + nameLen);
                 }
                 byte[] nameBytes = dis.readNBytes(nameLen);

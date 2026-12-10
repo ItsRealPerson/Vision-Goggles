@@ -22,17 +22,27 @@ import java.util.function.Supplier;
 public class SyncLuaScriptsPacket {
     private final byte[] compressedPayload;
 
+    private SyncLuaScriptsPacket(byte[] compressedPayload) {
+        this.compressedPayload = compressedPayload;
+    }
+
+    public static SyncLuaScriptsPacket tryCreate(Map<String, String> scripts) {
+        try {
+            byte[] encoded = LuaSyncSecurity.encodeScriptsMap(scripts != null ? scripts : Collections.emptyMap());
+            return new SyncLuaScriptsPacket(encoded);
+        } catch (Exception e) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to encode Lua scripts for S2C sync; aborting send: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
     public SyncLuaScriptsPacket(Map<String, String> scripts) {
         byte[] encoded;
         try {
             encoded = LuaSyncSecurity.encodeScriptsMap(scripts != null ? scripts : Collections.emptyMap());
         } catch (Exception e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to encode Lua scripts for S2C sync: " + e.getMessage(), e);
-            try {
-                encoded = LuaSyncSecurity.encodeScriptsMap(Collections.emptyMap());
-            } catch (IOException ignored) {
-                encoded = new byte[0];
-            }
+            encoded = new byte[0];
         }
         this.compressedPayload = encoded;
     }
@@ -69,19 +79,24 @@ public class SyncLuaScriptsPacket {
         if (player == null) {
             return;
         }
-        dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayer(
-                player,
-                new SyncLuaScriptsPacket(LuaModuleManager.getServerScriptsSnapshot())
-        );
+        SyncLuaScriptsPacket packet = tryCreate(LuaModuleManager.getServerScriptsSnapshot());
+        if (packet == null) {
+            return;
+        }
+        dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayer(player, packet);
     }
 
     public static void broadcastToAll(MinecraftServer server) {
         if (server == null || server.getPlayerList() == null) {
             return;
         }
+        SyncLuaScriptsPacket packet = tryCreate(LuaModuleManager.getServerScriptsSnapshot());
+        if (packet == null) {
+            return;
+        }
         dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayers(
                 server.getPlayerList().getPlayers(),
-                new SyncLuaScriptsPacket(LuaModuleManager.getServerScriptsSnapshot())
+                packet
         );
     }
 }
