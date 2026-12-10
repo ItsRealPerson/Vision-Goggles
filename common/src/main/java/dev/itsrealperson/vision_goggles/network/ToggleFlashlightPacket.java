@@ -25,7 +25,7 @@ public class ToggleFlashlightPacket {
     public void handle(java.util.function.Supplier<NetworkManager.PacketContext> contextSupplier) {
         contextSupplier.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) contextSupplier.get().getPlayer();
-            if (player == null) return;
+            if (player == null || !PacketRateLimiter.allow(player)) return;
 
             boolean toggled = false;
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
@@ -46,9 +46,12 @@ public class ToggleFlashlightPacket {
 
                     player.level().playSound(null, player.blockPosition(), dev.itsrealperson.vision_goggles.registry.ModSounds.FLASHLIGHT_SWITCH.get(), net.minecraft.sounds.SoundSource.PLAYERS, 0.7f, newActive ? 1.0f : 0.85f);
 
-                    // Sync the new state to all tracking clients (includes mode)
+                    // Sync the new state to nearby tracking clients within 64m (includes mode)
+                    List<ServerPlayer> nearby = player.serverLevel().players().stream()
+                        .filter(other -> other.distanceToSqr(player) <= 64.0 * 64.0)
+                        .toList();
                     dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayers(
-                        player.serverLevel().players(),
+                        nearby,
                         new SyncFlashlightPacket(player.getId(), newActive, modeId)
                     );
                     toggled = true;

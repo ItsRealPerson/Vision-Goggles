@@ -28,7 +28,7 @@ public class CycleFlashlightModePacket {
     public void handle(java.util.function.Supplier<NetworkManager.PacketContext> ctx) {
         ctx.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) ctx.get().getPlayer();
-            if (player == null) return;
+            if (player == null || !PacketRateLimiter.allow(player)) return;
 
             boolean cycled = false;
             ItemStack goggles = PlatformMethods.getEquippedHelmet(player);
@@ -44,8 +44,11 @@ public class CycleFlashlightModePacket {
                         player.level().playSound(null, player.blockPosition(), dev.itsrealperson.vision_goggles.registry.ModSounds.FLASHLIGHT_MODE.get(), net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.0f + next.id * 0.1f);
                         player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.vision_goggles.flashlight_mode." + next.name), true);
 
+                        List<ServerPlayer> nearby = player.serverLevel().players().stream()
+                            .filter(other -> other.distanceToSqr(player) <= 64.0 * 64.0)
+                            .toList();
                         dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayers(
-                            player.serverLevel().players(),
+                            nearby,
                             new SyncFlashlightPacket(player.getId(), isOn, next.id)
                         );
                         cycled = true;

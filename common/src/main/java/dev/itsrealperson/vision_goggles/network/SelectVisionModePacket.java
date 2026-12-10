@@ -33,7 +33,7 @@ public class SelectVisionModePacket {
         NetworkManager.PacketContext context = contextSupplier.get();
         context.queue(() -> {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
-            if (player == null) return;
+            if (player == null || !PacketRateLimiter.allow(player)) return;
 
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
             if (helmet.isEmpty() || !(helmet.getItem() instanceof VisionGogglesItem goggles)) return;

@@ -97,6 +97,7 @@ public class ModEvents {
         PlayerEvent.PLAYER_QUIT.register(player -> {
             if (player instanceof ServerPlayer) {
                 VisionGogglesItem.clearActivationState(player);
+                dev.itsrealperson.vision_goggles.network.PacketRateLimiter.clearPlayer(player.getUUID());
             }
         });
     }
