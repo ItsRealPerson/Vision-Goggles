@@ -17,7 +17,9 @@ import java.util.*;
 public class LuaModuleManager {
 
     private static final Map<ResourceLocation, LuaCustomModule> LOADED_MODULES = new LinkedHashMap<>();
+    private static final Map<String, String> LOADED_SOURCES = new LinkedHashMap<>();
     private static LuaCustomModule activeVisionModeModule = null;
+    private static volatile boolean serverAuthoritativeMode = false;
 
     private static final List<String> DEFAULT_RESOURCE_FILES = List.of(
             "00_GUIA_PASO_A_PASO.txt",
@@ -82,7 +84,9 @@ public class LuaModuleManager {
             Files.writeString(moduleTarget, luaSource, java.nio.charset.StandardCharsets.UTF_8);
             Files.writeString(scriptTarget, luaSource, java.nio.charset.StandardCharsets.UTF_8);
 
-            loadModuleFile(moduleTarget.toFile());
+            if (!serverAuthoritativeMode) {
+                loadModuleFile(moduleTarget.toFile());
+            }
         } catch (Exception e) {
             Vision_goggles.LOGGER.warn("[Vision Goggles] Failed to sync external Lua script " + fileName + ": " + e.getMessage());
         }
@@ -93,7 +97,9 @@ public class LuaModuleManager {
             mod.updateActiveState(false);
         }
         LOADED_MODULES.clear();
+        LOADED_SOURCES.clear();
         activeVisionModeModule = null;
+        serverAuthoritativeMode = false;
 
         try {
             Path dirPath = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
@@ -123,17 +129,27 @@ public class LuaModuleManager {
     private static void loadModuleFile(File file) {
         try {
             String content = Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            loadModuleSource(file.getName(), content);
+            LOADED_SOURCES.put(file.getName(), content);
+        } catch (Throwable e) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to read " + file.getName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    private static void loadModuleSource(String fileName, String rawContent) {
+        try {
+            String content = rawContent;
             if (content.startsWith("\uFEFF")) {
                 content = content.substring(1);
             }
             SandboxedDebugLib.resetInstructionCount();
             LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
-            LuaValue chunk = LuaScriptEngine.getGlobals().load(content, file.getName());
+            LuaValue chunk = LuaScriptEngine.getGlobals().load(content, fileName);
             chunk.call();
 
             LuaValue moduleObj = LuaScriptEngine.getGlobals().get("module");
             if (moduleObj.istable()) {
-                LuaCustomModule customMod = LuaCustomModule.fromLuaTable((LuaTable) moduleObj, file.getName());
+                LuaCustomModule customMod = LuaCustomModule.fromLuaTable((LuaTable) moduleObj, fileName);
                 LOADED_MODULES.put(customMod.getId(), customMod);
                 Vision_goggles.LOGGER.info("[Vision Goggles] Registered Lua module: " + customMod.getId() + " (" + customMod.getName() + ") [" + customMod.getType() + "]");
                 
@@ -142,13 +158,76 @@ public class LuaModuleManager {
                     activeVisionModeModule = customMod;
                 }
             } else {
-                Vision_goggles.LOGGER.warn("[Vision Goggles] File " + file.getName() + " executed but did not define global 'module = { ... }'.");
+                Vision_goggles.LOGGER.warn("[Vision Goggles] File " + fileName + " executed but did not define global 'module = { ... }'.");
             }
         } catch (LuaError error) {
-            Vision_goggles.LOGGER.error("[Vision Goggles Lua Compile Error in " + file.getName() + "] " + error.getMessage());
+            Vision_goggles.LOGGER.error("[Vision Goggles Lua Compile Error in " + fileName + "] " + error.getMessage());
         } catch (Throwable e) {
-            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to read or execute " + file.getName() + ": " + e.getMessage(), e);
+            Vision_goggles.LOGGER.error("[Vision Goggles] Failed to execute " + fileName + ": " + e.getMessage(), e);
+        } finally {
+            try {
+                LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
+            } catch (Throwable ignored) {
+            }
         }
+    }
+
+    /**
+     * Returns an immutable snapshot of {@code filename -> luaSource} currently loaded on the server
+     * (filtered to valid filenames and at most 64 KB per script) for S2C synchronization.
+     */
+    public static synchronized Map<String, String> getServerScriptsSnapshot() {
+        Map<String, String> snapshot = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : LOADED_SOURCES.entrySet()) {
+            try {
+                LuaSyncSecurity.validateFileName(entry.getKey());
+                String src = entry.getValue() != null ? entry.getValue() : "";
+                if (src.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= LuaSyncSecurity.MAX_SCRIPT_BYTES) {
+                    snapshot.put(entry.getKey(), src);
+                } else {
+                    Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping oversized script from S2C sync (>64KB): " + entry.getKey());
+                }
+            } catch (IllegalArgumentException e) {
+                Vision_goggles.LOGGER.warn("[Vision Goggles] Skipping invalid script name from S2C sync: " + entry.getKey());
+            }
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    /**
+     * Authoritative multiplayer mode (client-side): replaces active in-memory Lua modules
+     * exclusively with those received from the server, without touching or overwriting local files.
+     */
+    public static synchronized void applyServerScripts(Map<String, String> serverScripts) {
+        for (LuaCustomModule mod : LOADED_MODULES.values()) {
+            mod.updateActiveState(false);
+        }
+        LOADED_MODULES.clear();
+        activeVisionModeModule = null;
+        serverAuthoritativeMode = true;
+
+        if (serverScripts != null) {
+            for (Map.Entry<String, String> entry : serverScripts.entrySet()) {
+                loadModuleSource(entry.getKey(), entry.getValue());
+            }
+        }
+        Vision_goggles.LOGGER.info("[Vision Goggles] Applied " + LOADED_MODULES.size() + " authoritative server Lua module(s) in memory.");
+    }
+
+    /**
+     * Restores local client Lua scripts when disconnecting from a multiplayer server.
+     */
+    public static synchronized void restoreLocalScripts() {
+        if (!serverAuthoritativeMode) {
+            return;
+        }
+        serverAuthoritativeMode = false;
+        Vision_goggles.LOGGER.info("[Vision Goggles] Restoring local Lua scripts after server disconnect...");
+        loadAllModules();
+    }
+
+    public static boolean isServerAuthoritativeMode() {
+        return serverAuthoritativeMode;
     }
 
     public static Collection<LuaCustomModule> getLoadedModules() {

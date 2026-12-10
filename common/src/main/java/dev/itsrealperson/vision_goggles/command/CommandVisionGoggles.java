@@ -31,7 +31,8 @@ public class CommandVisionGoggles {
                 .requires(source -> source.hasPermission(2))
                 .executes(context -> {
                     LuaModuleManager.reload();
-                    context.getSource().sendSuccess(() -> Component.literal("§a[Vision Goggles] Módulos Lua recargados con éxito."), false);
+                    dev.itsrealperson.vision_goggles.network.SyncLuaScriptsPacket.broadcastToAll(context.getSource().getServer());
+                    context.getSource().sendSuccess(() -> Component.literal("§a[Vision Goggles] Módulos Lua recargados y sincronizados con los jugadores."), false);
                     return 1;
                 })
             )

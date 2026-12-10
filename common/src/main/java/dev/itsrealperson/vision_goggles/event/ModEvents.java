@@ -90,6 +90,7 @@ public class ModEvents {
             if (player instanceof ServerPlayer) {
                 ServerPlayer serverPlayer = (ServerPlayer) player;
                 NetworkManager.INSTANCE.sendToPlayer(serverPlayer, new ConfigSyncPacket(ModConfig.toCommonJson()));
+                dev.itsrealperson.vision_goggles.network.SyncLuaScriptsPacket.sendToPlayer(serverPlayer);
             }
         });
 
