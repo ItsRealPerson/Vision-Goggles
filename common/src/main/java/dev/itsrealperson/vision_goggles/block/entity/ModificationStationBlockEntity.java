@@ -131,12 +131,18 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
 
     private UUID stagedOwnerUuid = null;
 
+    private boolean isStagingOwnerOrFree(ServerPlayer player) {
+        if (player == null) return false;
+        if (this.stagedItems.isEmpty() || this.stagedOwnerUuid == null) return true;
+        return this.stagedOwnerUuid.equals(player.getUUID());
+    }
+
     public void selectBlueprint(ServerPlayer player, String blueprintId) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(blueprintId);
         if (bp == null) return;
         if (!bp.id().equals(this.activeBlueprintId)) {
-            if (!this.stagedItems.isEmpty() && this.stagedOwnerUuid != null && !this.stagedOwnerUuid.equals(player.getUUID())) {
+            if (!isStagingOwnerOrFree(player)) {
                 return;
             }
             refundStagedItems(player);
@@ -148,6 +154,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
 
     public void addIngredient(ServerPlayer player, int reqIndex) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
+        if (!isStagingOwnerOrFree(player)) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
         if (bp == null || reqIndex < 0 || reqIndex >= bp.ingredients().size()) return;
 
@@ -194,6 +201,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
 
     public void removeIngredient(ServerPlayer player, int reqIndex) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
+        if (!isStagingOwnerOrFree(player)) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
         if (bp == null || reqIndex < 0 || reqIndex >= bp.ingredients().size()) return;
 
@@ -219,6 +227,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
 
     public void finalizeAssembly(ServerPlayer player) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
+        if (!isStagingOwnerOrFree(player)) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
         if (bp == null || !StationBlueprints.areAllStaged(this.stagedItems, bp)) return;
 
