@@ -100,7 +100,7 @@ public class LuaModuleManager {
         LOADED_SOURCES.clear();
         activeVisionModeModule = null;
         serverAuthoritativeMode = false;
-        dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
+        resetCustomSlotMaxesSafe();
         LuaScriptEngine.reinit();
 
         try {
@@ -207,7 +207,7 @@ public class LuaModuleManager {
         LOADED_MODULES.clear();
         activeVisionModeModule = null;
         serverAuthoritativeMode = true;
-        dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
+        resetCustomSlotMaxesSafe();
         LuaScriptEngine.reinit();
 
         if (serverScripts != null) {
@@ -232,6 +232,14 @@ public class LuaModuleManager {
 
     public static boolean isServerAuthoritativeMode() {
         return serverAuthoritativeMode;
+    }
+
+    private static void resetCustomSlotMaxesSafe() {
+        try {
+            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
+        } catch (LinkageError ignored) {
+            // Headless unit tests without GeckoLib on classpath
+        }
     }
 
     public static Collection<LuaCustomModule> getLoadedModules() {

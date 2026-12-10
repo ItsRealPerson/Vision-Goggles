@@ -227,8 +227,15 @@ public class ModConfig {
     public static int getMaxFlashlights() { return Math.max(1, Math.min(16, common.maxSimultaneousFlashlights)); }
 
     // ─── Slot capacity getters ────────────────────────────────────────────────
-    public static int getModularMaxModules()    { return Math.max(1, common.modularMaxModules); }
-    public static int getProModularMaxModules() { return Math.max(1, common.proModularMaxModules); }
+    public static final int MIN_SLOTS = 1;
+    public static final int MAX_SLOTS = 16;
+
+    public static int clampSlots(int count) {
+        return Math.max(MIN_SLOTS, Math.min(MAX_SLOTS, count));
+    }
+
+    public static int getModularMaxModules()    { return clampSlots(common.modularMaxModules); }
+    public static int getProModularMaxModules() { return clampSlots(common.proModularMaxModules); }
 
     // ─── Client getters ───────────────────────────────────────────────────────
     public static int getNvgColorTheme()             { return client.nvgColorTheme; }

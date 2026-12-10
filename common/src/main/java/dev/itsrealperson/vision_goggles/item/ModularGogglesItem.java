@@ -181,14 +181,14 @@ public class ModularGogglesItem extends VisionGogglesItem {
         return base;
     }
 
-    public static final int MIN_SLOTS = 1;
-    public static final int MAX_SLOTS = 16;
+    public static final int MIN_SLOTS = ModConfig.MIN_SLOTS;
+    public static final int MAX_SLOTS = ModConfig.MAX_SLOTS;
 
     public static int customModularMax = -1;
     public static int customProMax = -1;
 
     public static int clampSlots(int max) {
-        return Math.max(MIN_SLOTS, Math.min(MAX_SLOTS, max));
+        return ModConfig.clampSlots(max);
     }
 
     public static void setCustomModularMax(int max) { customModularMax = clampSlots(max); }
