@@ -777,16 +777,19 @@ public class LuaWorldScanner {
         LuaTable gogglesTable = new LuaTable();
         gogglesTable.set("setMaxModules", new TwoArgFunction() {
             @Override public LuaValue call(LuaValue type, LuaValue count) {
+                if (LuaModuleManager.isServerAuthoritativeMode()) {
+                    dev.itsrealperson.vision_goggles.Vision_goggles.LOGGER.warn(
+                            "[Vision Goggles Lua] goggles.setMaxModules ignorado en modo autoritativo de servidor."
+                    );
+                    return LuaValue.FALSE;
+                }
                 String t = type.tojstring().toLowerCase();
-                int c = count.toint();
+                int c = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.clampSlots(count.toint());
                 if ("pro".equals(t)) {
                     dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(c);
-                    dev.itsrealperson.vision_goggles.util.ModConfig.common.proModularMaxModules = c;
                 } else {
                     dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(c);
-                    dev.itsrealperson.vision_goggles.util.ModConfig.common.modularMaxModules = c;
                 }
-                dev.itsrealperson.vision_goggles.util.ModConfig.save();
                 return LuaValue.TRUE;
             }
         });
@@ -795,10 +798,10 @@ public class LuaWorldScanner {
                 String t = type.tojstring().toLowerCase();
                 if ("pro".equals(t)) {
                     int custom = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomProMax();
-                    return LuaValue.valueOf(custom > 0 ? custom : 4);
+                    return LuaValue.valueOf(custom > 0 ? custom : dev.itsrealperson.vision_goggles.util.ModConfig.getProModularMaxModules());
                 } else {
                     int custom = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomModularMax();
-                    return LuaValue.valueOf(custom > 0 ? custom : 2);
+                    return LuaValue.valueOf(custom > 0 ? custom : dev.itsrealperson.vision_goggles.util.ModConfig.getModularMaxModules());
                 }
             }
         });

@@ -100,6 +100,7 @@ public class LuaModuleManager {
         LOADED_SOURCES.clear();
         activeVisionModeModule = null;
         serverAuthoritativeMode = false;
+        dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
 
         try {
             Path dirPath = Platform.getConfigFolder().resolve("vision_goggles").resolve("modules");
@@ -205,6 +206,7 @@ public class LuaModuleManager {
         LOADED_MODULES.clear();
         activeVisionModeModule = null;
         serverAuthoritativeMode = true;
+        dev.itsrealperson.vision_goggles.item.ModularGogglesItem.resetCustomMaxes();
 
         if (serverScripts != null) {
             for (Map.Entry<String, String> entry : serverScripts.entrySet()) {

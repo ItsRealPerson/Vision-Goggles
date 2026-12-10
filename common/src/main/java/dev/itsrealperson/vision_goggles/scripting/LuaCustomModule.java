@@ -40,6 +40,10 @@ public class LuaCustomModule {
     }
 
     public static LuaCustomModule fromLuaTable(LuaTable table, String filename) {
+        return fromLuaTable(table, filename, true);
+    }
+
+    public static LuaCustomModule fromLuaTable(LuaTable table, String filename, boolean applySideEffects) {
         String rawId = table.get("id").isstring() ? table.get("id").tojstring() : "vision_goggles:custom_" + filename.replace(".lua", "");
         ResourceLocation id = rawId.contains(":") ? new ResourceLocation(rawId) : new ResourceLocation("vision_goggles", rawId);
         
@@ -70,11 +74,15 @@ public class LuaCustomModule {
         LuaValue thermalColor = table.get("onThermalColor").isfunction() ? table.get("onThermalColor") : null;
         LuaValue renderHud = table.get("onRenderHud").isfunction() ? table.get("onRenderHud") : null;
 
-        if (table.get("modular_slots").isnumber()) {
-            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(table.get("modular_slots").toint());
-        }
-        if (table.get("pro_slots").isnumber()) {
-            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(table.get("pro_slots").toint());
+        if (applySideEffects) {
+            if (table.get("modular_slots").isnumber()) {
+                int clamped = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.clampSlots(table.get("modular_slots").toint());
+                dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(clamped);
+            }
+            if (table.get("pro_slots").isnumber()) {
+                int clamped = dev.itsrealperson.vision_goggles.item.ModularGogglesItem.clampSlots(table.get("pro_slots").toint());
+                dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(clamped);
+            }
         }
 
         return new LuaCustomModule(id, name, type, shader, drain, reqMod, updateUniforms, enable, disable, tick, thermalColor, renderHud);

@@ -216,7 +216,7 @@ public final class LuaSyncSecurity {
             if (!moduleObj.istable()) {
                 return "El script debe definir una tabla global 'module = { ... }'.";
             }
-            LuaCustomModule.fromLuaTable((LuaTable) moduleObj, fileName);
+            LuaCustomModule.fromLuaTable((LuaTable) moduleObj, fileName, false);
             return null;
         } catch (LuaError error) {
             return "Error Lua: " + error.getMessage();

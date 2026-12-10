@@ -76,7 +76,9 @@ public class CommandVisionGoggles {
                         ctx.getSource().sendSuccess(() -> Component.literal("§a[Vision Goggles] Capacidad de Gafas Modulares: §e" + c + " ranuras."), false);
                         return 1;
                     })
-                    .then(Commands.argument("cantidad", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 16))
+                    .then(Commands.argument("cantidad", com.mojang.brigadier.arguments.IntegerArgumentType.integer(
+                            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.MIN_SLOTS,
+                            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.MAX_SLOTS))
                         .executes(ctx -> {
                             int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "cantidad");
                             dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(count);
@@ -100,7 +102,9 @@ public class CommandVisionGoggles {
                         ctx.getSource().sendSuccess(() -> Component.literal("§a[Vision Goggles] Capacidad de Gafas Pro: §e" + c + " ranuras."), false);
                         return 1;
                     })
-                    .then(Commands.argument("cantidad", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 16))
+                    .then(Commands.argument("cantidad", com.mojang.brigadier.arguments.IntegerArgumentType.integer(
+                            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.MIN_SLOTS,
+                            dev.itsrealperson.vision_goggles.item.ModularGogglesItem.MAX_SLOTS))
                         .executes(ctx -> {
                             int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "cantidad");
                             dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(count);
