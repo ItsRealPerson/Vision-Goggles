@@ -36,7 +36,7 @@ public class ToggleNVGPacket {
         NetworkManager.PacketContext context = contextSupplier.get();
         context.queue(() -> {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
-            if (player == null || !PacketRateLimiter.allow(player)) return;
+            if (player == null || !PacketRateLimiter.allow(player, "toggle_nvg")) return;
 
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
             if (helmet.isEmpty() || !(helmet.getItem() instanceof VisionGogglesItem goggles)) return;

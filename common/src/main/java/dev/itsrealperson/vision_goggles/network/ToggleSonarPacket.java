@@ -23,7 +23,7 @@ public class ToggleSonarPacket {
         NetworkManager.PacketContext context = contextSupplier.get();
         context.queue(() -> {
             if (context.getPlayer() instanceof ServerPlayer player) {
-                if (!PacketRateLimiter.allow(player)) return;
+                if (!PacketRateLimiter.allow(player, "toggle_sonar")) return;
                 ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
                 if (!helmet.isEmpty() && helmet.getItem() instanceof VisionGogglesItem vgItem && vgItem.hasModule(helmet, ModConstants.ID_SONAR)) {
                     CompoundTag nbt = helmet.getOrCreateTag();

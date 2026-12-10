@@ -35,7 +35,7 @@ public class EquipPacket {
         context.queue(() -> {
             Player player = context.getPlayer();
             if (player != null) {
-                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && !PacketRateLimiter.allow(serverPlayer)) {
+                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && !PacketRateLimiter.allow(serverPlayer, "equip")) {
                     return;
                 }
                 InteractionHand oppositeHand = (this.hand == InteractionHand.MAIN_HAND)

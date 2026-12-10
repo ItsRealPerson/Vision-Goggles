@@ -28,7 +28,7 @@ public class CycleFlashlightModePacket {
     public void handle(java.util.function.Supplier<NetworkManager.PacketContext> ctx) {
         ctx.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) ctx.get().getPlayer();
-            if (player == null || !PacketRateLimiter.allow(player)) return;
+            if (player == null || !PacketRateLimiter.allow(player, "cycle_flashlight")) return;
 
             boolean cycled = false;
             ItemStack goggles = PlatformMethods.getEquippedHelmet(player);

@@ -25,7 +25,7 @@ public class ToggleFlashlightPacket {
     public void handle(java.util.function.Supplier<NetworkManager.PacketContext> contextSupplier) {
         contextSupplier.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) contextSupplier.get().getPlayer();
-            if (player == null || !PacketRateLimiter.allow(player)) return;
+            if (player == null || !PacketRateLimiter.allow(player, "toggle_flashlight")) return;
 
             boolean toggled = false;
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
