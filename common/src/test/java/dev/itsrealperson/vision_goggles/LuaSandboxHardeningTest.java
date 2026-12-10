@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles;
 
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
+import dev.itsrealperson.vision_goggles.network.PacketRateLimiter;
 import dev.itsrealperson.vision_goggles.scripting.LuaBudget;
 import dev.itsrealperson.vision_goggles.scripting.LuaLimits;
 import dev.itsrealperson.vision_goggles.scripting.LuaScriptEngine;
@@ -14,6 +15,9 @@ import org.luaj.vm2.LuaError;
 import org.luaj.vm2.LuaValue;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,5 +204,94 @@ public class LuaSandboxHardeningTest {
             ModConfig.client.acceptServerLuaScripts = false;
             assertFalse(ModConfig.shouldAcceptServerLuaScripts(), "acceptServerLuaScripts=false must be respected");
         });
+    }
+
+    @Test
+    void test13_reDoSLoopTriggersDeadlineUnder300Ms() {
+        assertTimeoutPreemptively(TIMEOUT, () -> {
+            Globals g = LuaScriptEngine.createSandboxedGlobals();
+            SandboxedDebugLib.resetInstructionCount();
+            long startMs = System.currentTimeMillis();
+            assertThrows(SandboxedDebugLib.ScriptQuotaExceededError.class, () ->
+                    g.load("local s = string.rep('a', 128); for i = 1, 5000 do string.find(s, '.-.-b') end").call()
+            );
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            assertTrue(elapsedMs < 300L, "ReDoS loop should trip deadline in < 300ms, took " + elapsedMs + "ms");
+        });
+    }
+
+    @Test
+    void test14_stringFormatRejectsExcessiveWidthOrPrecision() {
+        assertTimeoutPreemptively(TIMEOUT, () -> {
+            Globals g = LuaScriptEngine.createSandboxedGlobals();
+            SandboxedDebugLib.resetInstructionCount();
+            assertThrows(LuaError.class, () ->
+                    g.load("return string.format('%1000000000d', 5)").call()
+            );
+        });
+    }
+
+    @Test
+    void test15_stringFormatValidWidthAndPrecisionWork() {
+        assertTimeoutPreemptively(TIMEOUT, () -> {
+            Globals g = LuaScriptEngine.createSandboxedGlobals();
+            SandboxedDebugLib.resetInstructionCount();
+            LuaValue res = g.load("return string.format('%5.2f|%03d|%x', 3.14159, 7, 255)").call();
+            assertEquals(" 3.14|007|ff", res.tojstring());
+        });
+    }
+
+    @Test
+    void test16_applyCommonJsonBackupBehavior() {
+        assertTimeoutPreemptively(TIMEOUT, () -> {
+            ModConfig.restoreLocalCommonConfig();
+            ModConfig.common = new ModConfig.CommonConfig();
+            ModConfig.common.nvgDurationTicks = 6000;
+
+            ModConfig.applyCommonJson("{\"nvgDurationTicks\":1234}", false);
+            assertEquals(1234, ModConfig.common.nvgDurationTicks);
+            ModConfig.restoreLocalCommonConfig();
+            assertEquals(1234, ModConfig.common.nvgDurationTicks, "allowBackup=false must not create a backup");
+
+            ModConfig.applyCommonJson("{\"nvgDurationTicks\":4321}", true);
+            assertEquals(4321, ModConfig.common.nvgDurationTicks);
+            ModConfig.restoreLocalCommonConfig();
+            assertEquals(1234, ModConfig.common.nvgDurationTicks, "allowBackup=true must restore previous config");
+
+            ModConfig.common = new ModConfig.CommonConfig();
+        });
+    }
+
+    @Test
+    void test17_decodeScriptsMapAllows65CharFilenameAndRejects66() throws Exception {
+        String name65 = "a".repeat(61) + ".lua";
+        assertEquals(65, name65.length());
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put(name65, "module = { id = 'm65', name = 'M65', type = 'HUD' }");
+
+        byte[] encoded = LuaSyncSecurity.encodeScriptsMap(map);
+        Map<String, String> decoded = LuaSyncSecurity.decodeScriptsMap(encoded);
+        assertEquals(1, decoded.size());
+        assertTrue(decoded.containsKey(name65));
+
+        String name66 = "a".repeat(62) + ".lua";
+        assertEquals(66, name66.length());
+        Map<String, String> map66 = new LinkedHashMap<>();
+        map66.put(name66, "module = {}");
+        assertThrows(IllegalArgumentException.class, () -> LuaSyncSecurity.encodeScriptsMap(map66));
+    }
+
+    @Test
+    void test18_packetRateLimiterScopedPerPacketType() {
+        UUID uuid = UUID.randomUUID();
+        try {
+            long tick = 100L;
+            assertTrue(PacketRateLimiter.allow(uuid, tick, "a"));
+            assertTrue(PacketRateLimiter.allow(uuid, tick, "b"), "Different packet type on same tick must be allowed");
+            assertFalse(PacketRateLimiter.allow(uuid, tick, "a"), "Same packet type on same tick must be blocked");
+            assertTrue(PacketRateLimiter.allow(uuid, tick + 4L, "a"), "Same packet type after +4 ticks must be allowed");
+        } finally {
+            PacketRateLimiter.clearPlayer(uuid);
+        }
     }
 }
