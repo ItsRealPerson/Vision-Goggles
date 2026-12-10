@@ -36,6 +36,13 @@ public class SandboxedDebugLib extends DebugLib {
         LuaBudget.reset();
     }
 
+    public static void checkDeadline() {
+        if (System.nanoTime() > DEADLINE_NANOS.get()) {
+            INSTRUCTION_COUNT.set(0);
+            throw new ScriptQuotaExceededError("La ejecución del script excedió el tiempo límite permitido.");
+        }
+    }
+
     @Override
     public void onInstruction(int pc, Varargs varargs, int top) {
         int count = INSTRUCTION_COUNT.get() + 1;
@@ -50,11 +57,8 @@ public class SandboxedDebugLib extends DebugLib {
                 throw new ScriptQuotaExceededError("La ejecución del script excedió el límite de memoria (" + (MAX_HEAP_DELTA / (1024 * 1024)) + " MB).");
             }
         }
-        if ((count & 255) == 0) {
-            if (System.nanoTime() > DEADLINE_NANOS.get()) {
-                INSTRUCTION_COUNT.set(0);
-                throw new ScriptQuotaExceededError("La ejecución del script excedió el tiempo límite permitido.");
-            }
+        if ((count & 15) == 0) {
+            checkDeadline();
         }
         INSTRUCTION_COUNT.set(count);
         super.onInstruction(pc, varargs, top);

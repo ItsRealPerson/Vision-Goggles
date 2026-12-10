@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 public final class LuaLimits {
 
     public static final int MAX_REP_RESULT_BYTES = 64 * 1024;
-    public static final int MAX_PATTERN_SUBJECT = 512;
+    public static final int MAX_PATTERN_SUBJECT = 128;
     public static final int MAX_PATTERN_LENGTH = 32;
     public static final int MAX_PATTERN_QUANTIFIERS = 2;
 
@@ -71,7 +71,9 @@ public final class LuaLimits {
                     if (!plain) {
                         validatePattern(args.checkjstring(1), args.checkjstring(2), "string.find");
                     }
-                    return origFind.invoke(args);
+                    Varargs res = origFind.invoke(args);
+                    SandboxedDebugLib.checkDeadline();
+                    return res;
                 }
             });
         }
@@ -82,7 +84,9 @@ public final class LuaLimits {
                 @Override
                 public Varargs invoke(Varargs args) {
                     validatePattern(args.checkjstring(1), args.checkjstring(2), "string.match");
-                    return origMatch.invoke(args);
+                    Varargs res = origMatch.invoke(args);
+                    SandboxedDebugLib.checkDeadline();
+                    return res;
                 }
             });
         }
@@ -93,7 +97,9 @@ public final class LuaLimits {
                 @Override
                 public Varargs invoke(Varargs args) {
                     validatePattern(args.checkjstring(1), args.checkjstring(2), "string.gmatch");
-                    return origGmatch.invoke(args);
+                    Varargs res = origGmatch.invoke(args);
+                    SandboxedDebugLib.checkDeadline();
+                    return res;
                 }
             });
         }
@@ -104,7 +110,9 @@ public final class LuaLimits {
                 @Override
                 public Varargs invoke(Varargs args) {
                     validatePattern(args.checkjstring(1), args.checkjstring(2), "string.gsub");
-                    return origGsub.invoke(args);
+                    Varargs res = origGsub.invoke(args);
+                    SandboxedDebugLib.checkDeadline();
+                    return res;
                 }
             });
         }
