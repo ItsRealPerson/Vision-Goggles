@@ -19,6 +19,7 @@ public class ModConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     public static CommonConfig common = new CommonConfig();
     public static ClientConfig client = new ClientConfig();
+    private static CommonConfig localCommonBackup = null;
     private static final java.util.Map<ResourceLocation, Float> BATTERY_MAP = new java.util.HashMap<>();
 
     public static class CommonConfig {
@@ -93,27 +94,32 @@ public class ModConfig {
             com.google.gson.JsonElement element = com.google.gson.JsonParser.parseString(jsonStr);
             if (element == null || !element.isJsonObject()) return;
             com.google.gson.JsonObject json = element.getAsJsonObject();
+
+            if (localCommonBackup == null && common != null) {
+                localCommonBackup = GSON.fromJson(GSON.toJson(common), CommonConfig.class);
+            }
+
             CommonConfig updated = new CommonConfig();
 
             if (json.has("nvgDurationTicks") && !json.get("nvgDurationTicks").isJsonNull())
-                updated.nvgDurationTicks = json.get("nvgDurationTicks").getAsInt();
+                updated.nvgDurationTicks = Math.max(20, Math.min(720000, json.get("nvgDurationTicks").getAsInt()));
             if (json.has("thermalDurationTicks") && !json.get("thermalDurationTicks").isJsonNull())
-                updated.thermalDurationTicks = json.get("thermalDurationTicks").getAsInt();
+                updated.thermalDurationTicks = Math.max(20, Math.min(720000, json.get("thermalDurationTicks").getAsInt()));
             if (json.has("hydroDurationTicks") && !json.get("hydroDurationTicks").isJsonNull())
-                updated.hydroDurationTicks = json.get("hydroDurationTicks").getAsInt();
+                updated.hydroDurationTicks = Math.max(20, Math.min(720000, json.get("hydroDurationTicks").getAsInt()));
             if (json.has("biometricDurationTicks") && !json.get("biometricDurationTicks").isJsonNull())
-                updated.biometricDurationTicks = json.get("biometricDurationTicks").getAsInt();
+                updated.biometricDurationTicks = Math.max(20, Math.min(720000, json.get("biometricDurationTicks").getAsInt()));
             if (json.has("modularDurationTicks") && !json.get("modularDurationTicks").isJsonNull())
-                updated.modularDurationTicks = json.get("modularDurationTicks").getAsInt();
+                updated.modularDurationTicks = Math.max(20, Math.min(720000, json.get("modularDurationTicks").getAsInt()));
 
             if (json.has("batteryDrainMultiplier") && !json.get("batteryDrainMultiplier").isJsonNull())
-                updated.batteryDrainMultiplier = json.get("batteryDrainMultiplier").getAsFloat();
+                updated.batteryDrainMultiplier = Math.max(0.1f, Math.min(100.0f, json.get("batteryDrainMultiplier").getAsFloat()));
             if (json.has("batteryStandbyDrain") && !json.get("batteryStandbyDrain").isJsonNull())
-                updated.batteryStandbyDrain = json.get("batteryStandbyDrain").getAsFloat();
+                updated.batteryStandbyDrain = Math.max(0.0f, Math.min(10.0f, json.get("batteryStandbyDrain").getAsFloat()));
             if (json.has("batteryExpansionMultiplier") && !json.get("batteryExpansionMultiplier").isJsonNull())
-                updated.batteryExpansionMultiplier = json.get("batteryExpansionMultiplier").getAsFloat();
+                updated.batteryExpansionMultiplier = Math.max(1.0f, Math.min(20.0f, json.get("batteryExpansionMultiplier").getAsFloat()));
             if (json.has("solarChargeRate") && !json.get("solarChargeRate").isJsonNull())
-                updated.solarChargeRate = json.get("solarChargeRate").getAsFloat();
+                updated.solarChargeRate = Math.max(0.1f, Math.min(100.0f, json.get("solarChargeRate").getAsFloat()));
 
             if (json.has("extraBatteryItems") && !json.get("extraBatteryItems").isJsonNull() && json.get("extraBatteryItems").isJsonArray()) {
                 List<String> items = new ArrayList<>();
@@ -126,28 +132,28 @@ public class ModConfig {
             }
 
             if (json.has("gogglesDurability") && !json.get("gogglesDurability").isJsonNull())
-                updated.gogglesDurability = json.get("gogglesDurability").getAsInt();
+                updated.gogglesDurability = Math.max(1, Math.min(100000, json.get("gogglesDurability").getAsInt()));
             if (json.has("damageTransferRatio") && !json.get("damageTransferRatio").isJsonNull())
-                updated.damageTransferRatio = json.get("damageTransferRatio").getAsFloat();
+                updated.damageTransferRatio = Math.max(0.0f, Math.min(1.0f, json.get("damageTransferRatio").getAsFloat()));
 
             if (json.has("nvgGlareMaxRange") && !json.get("nvgGlareMaxRange").isJsonNull())
-                updated.nvgGlareMaxRange = json.get("nvgGlareMaxRange").getAsInt();
+                updated.nvgGlareMaxRange = Math.max(1, Math.min(256, json.get("nvgGlareMaxRange").getAsInt()));
             if (json.has("nvgGlareBackFactor") && !json.get("nvgGlareBackFactor").isJsonNull())
-                updated.nvgGlareBackFactor = json.get("nvgGlareBackFactor").getAsFloat();
+                updated.nvgGlareBackFactor = Math.max(0.0f, Math.min(1.0f, json.get("nvgGlareBackFactor").getAsFloat()));
             if (json.has("nvgGenericLightIntensity") && !json.get("nvgGenericLightIntensity").isJsonNull())
-                updated.nvgGenericLightIntensity = json.get("nvgGenericLightIntensity").getAsFloat();
+                updated.nvgGenericLightIntensity = Math.max(0.0f, Math.min(20.0f, json.get("nvgGenericLightIntensity").getAsFloat()));
 
             if (json.has("maxSimultaneousFlashlights") && !json.get("maxSimultaneousFlashlights").isJsonNull())
-                updated.maxSimultaneousFlashlights = json.get("maxSimultaneousFlashlights").getAsInt();
+                updated.maxSimultaneousFlashlights = Math.max(1, Math.min(16, json.get("maxSimultaneousFlashlights").getAsInt()));
 
             if (json.has("modularMaxModules") && !json.get("modularMaxModules").isJsonNull()) {
-                updated.modularMaxModules = json.get("modularMaxModules").getAsInt();
+                updated.modularMaxModules = clampSlots(json.get("modularMaxModules").getAsInt());
                 if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomModularMax() > 0) {
                     dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(updated.modularMaxModules);
                 }
             }
             if (json.has("proModularMaxModules") && !json.get("proModularMaxModules").isJsonNull()) {
-                updated.proModularMaxModules = json.get("proModularMaxModules").getAsInt();
+                updated.proModularMaxModules = clampSlots(json.get("proModularMaxModules").getAsInt());
                 if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomProMax() > 0) {
                     dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(updated.proModularMaxModules);
                 }
@@ -160,6 +166,16 @@ public class ModConfig {
             updateBatteryMap();
         } catch (Exception e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to apply synced config: {}", e.getMessage(), e);
+        }
+    }
+
+    /** Restores the backed-up local CommonConfig when disconnecting from a multiplayer server. */
+    public static void restoreLocalCommonConfig() {
+        if (localCommonBackup != null) {
+            common = localCommonBackup;
+            localCommonBackup = null;
+            updateBatteryMap();
+            Vision_goggles.LOGGER.info("[Vision Goggles] Restored local common config after server disconnect.");
         }
     }
 

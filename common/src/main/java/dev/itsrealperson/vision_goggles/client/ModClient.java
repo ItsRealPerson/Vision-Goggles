@@ -19,9 +19,10 @@ public class ModClient {
         VisionRenderer.init();
         ClientLightsTestCommand.init();
         ClientLuaUploadCommand.init();
-        dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player ->
-                dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts()
-        );
+        dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
+            dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts();
+            dev.itsrealperson.vision_goggles.util.ModConfig.restoreLocalCommonConfig();
+        });
 
         dev.architectury.registry.ReloadListenerRegistry.register(
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
