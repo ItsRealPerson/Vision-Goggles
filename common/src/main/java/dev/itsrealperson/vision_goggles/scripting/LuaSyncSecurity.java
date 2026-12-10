@@ -180,7 +180,7 @@ public final class LuaSyncSecurity {
             }
             for (int i = 0; i < count; i++) {
                 int nameLen = dis.readInt();
-                if (nameLen <= 0 || nameLen > 64) {
+                if (nameLen <= 0 || nameLen > 65) {
                     throw new IllegalArgumentException("Longitud de nombre de archivo inválida: " + nameLen);
                 }
                 byte[] nameBytes = dis.readNBytes(nameLen);
