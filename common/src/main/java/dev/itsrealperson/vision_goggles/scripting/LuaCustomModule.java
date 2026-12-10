@@ -88,10 +88,30 @@ public class LuaCustomModule {
         return new LuaCustomModule(id, name, type, shader, drain, reqMod, updateUniforms, enable, disable, tick, thermalColor, renderHud);
     }
 
+    private static final int MAX_CONSECUTIVE_QUOTA_ERRORS = 5;
+
     private boolean wasActive = false;
     private long lastErrorLogMs = 0L;
+    private int consecutiveQuotaErrors = 0;
+    private volatile boolean disabledForSession = false;
+
+    public boolean isDisabledForSession() {
+        return disabledForSession;
+    }
+
+    private void recordCallbackSuccess() {
+        consecutiveQuotaErrors = 0;
+    }
 
     private void logCallbackError(String hook, Throwable t) {
+        if (t instanceof SandboxedDebugLib.ScriptQuotaExceededError) {
+            consecutiveQuotaErrors++;
+            if (consecutiveQuotaErrors >= MAX_CONSECUTIVE_QUOTA_ERRORS && !disabledForSession) {
+                disabledForSession = true;
+                Vision_goggles.LOGGER.warn("[Vision Goggles] Módulo Lua '{}' deshabilitado para esta sesión tras {} errores consecutivos de cuota.", id, consecutiveQuotaErrors);
+                return;
+            }
+        }
         long now = System.currentTimeMillis();
         if (now - lastErrorLogMs >= 5000L) {
             lastErrorLogMs = now;
@@ -140,11 +160,12 @@ public class LuaCustomModule {
     public String getRequiredModule() { return requiredModule; }
 
     public void callOnEnable() {
-        if (onEnable == null) return;
+        if (onEnable == null || disabledForSession) return;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             onEnable.call(LuaScriptEngine.getGlobals().get("player"));
+            recordCallbackSuccess();
         } catch (Throwable t) {
             logCallbackError("onEnable", t);
         } finally {
@@ -153,11 +174,12 @@ public class LuaCustomModule {
     }
 
     public void callOnDisable() {
-        if (onDisable == null) return;
+        if (onDisable == null || disabledForSession) return;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             onDisable.call(LuaScriptEngine.getGlobals().get("player"));
+            recordCallbackSuccess();
         } catch (Throwable t) {
             logCallbackError("onDisable", t);
         } finally {
@@ -166,11 +188,12 @@ public class LuaCustomModule {
     }
 
     public void callOnTick(float batteryPct) {
-        if (onTick == null) return;
+        if (onTick == null || disabledForSession) return;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             onTick.call(LuaScriptEngine.getGlobals().get("player"), LuaValue.valueOf(batteryPct));
+            recordCallbackSuccess();
         } catch (Throwable t) {
             logCallbackError("onTick", t);
         } finally {
@@ -179,11 +202,12 @@ public class LuaCustomModule {
     }
 
     public void callOnRenderHud() {
-        if (onRenderHud == null) return;
+        if (onRenderHud == null || disabledForSession) return;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             onRenderHud.call(LuaScriptEngine.getGlobals().get("hud"));
+            recordCallbackSuccess();
         } catch (Throwable t) {
             logCallbackError("onRenderHud", t);
         } finally {
@@ -192,11 +216,12 @@ public class LuaCustomModule {
     }
 
     public void callUpdateUniforms(LuaTable uniforms) {
-        if (onUpdateUniforms == null || uniforms == null) return;
+        if (onUpdateUniforms == null || uniforms == null || disabledForSession) return;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             onUpdateUniforms.call(LuaScriptEngine.getGlobals().get("player"), uniforms);
+            recordCallbackSuccess();
         } catch (Throwable t) {
             logCallbackError("onUpdateUniforms", t);
         } finally {
@@ -205,11 +230,12 @@ public class LuaCustomModule {
     }
 
     public Integer evaluateThermalColor(String entityType, boolean isHostile) {
-        if (onThermalColor == null) return null;
+        if (onThermalColor == null || disabledForSession) return null;
         LuaScriptEngine.LOCK.lock();
         try {
             SandboxedDebugLib.resetInstructionCount();
             LuaValue result = onThermalColor.call(LuaValue.valueOf(entityType), LuaValue.valueOf(isHostile));
+            recordCallbackSuccess();
             if (result.isstring()) {
                 return parseColor(result.tojstring());
             } else if (result.isnumber()) {

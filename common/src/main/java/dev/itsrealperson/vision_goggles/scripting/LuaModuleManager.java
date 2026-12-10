@@ -227,7 +227,13 @@ public class LuaModuleManager {
             LuaScriptEngine.reinit();
 
             if (serverScripts != null) {
+                long loadStartNanos = System.nanoTime();
+                final long maxTotalLoadNanos = 1_500_000_000L; // 1500 ms
                 for (Map.Entry<String, String> entry : serverScripts.entrySet()) {
+                    if (System.nanoTime() - loadStartNanos > maxTotalLoadNanos) {
+                        Vision_goggles.LOGGER.warn("[Vision Goggles] Presupuesto total de carga de scripts del servidor (1500 ms) excedido; omitiendo los scripts restantes.");
+                        break;
+                    }
                     loadModuleSource(entry.getKey(), entry.getValue());
                 }
             }

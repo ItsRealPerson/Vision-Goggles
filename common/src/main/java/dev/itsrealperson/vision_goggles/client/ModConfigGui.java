@@ -164,6 +164,12 @@ public class ModConfigGui {
                 })
                 .build());
 
+        client.addEntry(entryBuilder.startBooleanToggle(Component.translatable("config.vision_goggles.accept_server_lua_scripts"), ModConfig.shouldAcceptServerLuaScripts())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("config.vision_goggles.accept_server_lua_scripts.tooltip"))
+                .setSaveConsumer(v -> ModConfig.client.acceptServerLuaScripts = v)
+                .build());
+
         // ─────────────────────────────────────────────────────────────────────
         // HUD CATEGORY — visible to all players
         // ─────────────────────────────────────────────────────────────────────
