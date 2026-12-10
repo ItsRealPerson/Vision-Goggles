@@ -23,9 +23,10 @@ public class LuaSoundSystem {
         sound.set("play", new VarArgFunction() {
             @Override
             public Varargs invoke(Varargs args) {
+                LuaBudget.charge(5000);
                 String soundId = args.checkjstring(1);
-                float pitch = (float) args.optdouble(2, 1.0);
-                float volume = (float) args.optdouble(3, 1.0);
+                float pitch = clampPitch((float) args.optdouble(2, 1.0));
+                float volume = clampVolume((float) args.optdouble(3, 1.0));
 
                 Minecraft mc = Minecraft.getInstance();
                 try {
@@ -42,7 +43,8 @@ public class LuaSoundSystem {
         sound.set("playBeep", new OneArgFunction() {
             @Override
             public LuaValue call(LuaValue arg) {
-                float pitch = arg.isnumber() ? (float) arg.todouble() : 1.0f;
+                LuaBudget.charge(5000);
+                float pitch = clampPitch(arg.isnumber() ? (float) arg.todouble() : 1.0f);
                 Minecraft mc = Minecraft.getInstance();
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), pitch, 0.7f));
                 return LuaValue.NIL;
@@ -52,6 +54,7 @@ public class LuaSoundSystem {
         sound.set("playAlert", new ZeroArgFunction() {
             @Override
             public LuaValue call() {
+                LuaBudget.charge(5000);
                 Minecraft mc = Minecraft.getInstance();
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.8f, 1.0f));
                 return LuaValue.NIL;
@@ -61,6 +64,7 @@ public class LuaSoundSystem {
         sound.set("playClick", new ZeroArgFunction() {
             @Override
             public LuaValue call() {
+                LuaBudget.charge(5000);
                 Minecraft mc = Minecraft.getInstance();
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.2f, 0.4f));
                 return LuaValue.NIL;
@@ -68,5 +72,15 @@ public class LuaSoundSystem {
         });
 
         globals.set("sound", sound);
+    }
+
+    private static float clampVolume(float volume) {
+        if (!Float.isFinite(volume)) return 1.0f;
+        return Math.max(0.0f, Math.min(1.0f, volume));
+    }
+
+    private static float clampPitch(float pitch) {
+        if (!Float.isFinite(pitch)) return 1.0f;
+        return Math.max(0.5f, Math.min(2.0f, pitch));
     }
 }

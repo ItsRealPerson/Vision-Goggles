@@ -126,6 +126,7 @@ public class LuaWorldScanner {
         world.set("getEntitiesInRadius", new OneArgFunction() {
             @Override
             public LuaValue call(LuaValue arg) {
+                LuaBudget.charge(2000);
                 double radius = arg.isnumber() ? arg.todouble() : 16.0;
                 radius = Math.min(64.0, Math.max(1.0, radius));
                 Minecraft mc = Minecraft.getInstance();
@@ -357,6 +358,10 @@ public class LuaWorldScanner {
                 int yStart = Math.max(minY, py - radius);
                 int yEnd = Math.min(maxY, py + radius);
                 int rSq = radius * radius;
+
+                long side = 2L * radius + 1L;
+                long volume = side * side * Math.max(1L, (long) (yEnd - yStart + 1));
+                LuaBudget.charge((int) Math.min(Integer.MAX_VALUE, volume));
 
                 // Bounded max-heap keeps only the exact closest maxResults blocks in O(maxResults) memory
                 PriorityQueue<ScannedBlock> closestHeap = new PriorityQueue<>(maxResults, (a, b) -> Integer.compare(b.distSq, a.distSq));

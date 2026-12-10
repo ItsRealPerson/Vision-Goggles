@@ -4,6 +4,7 @@ import dev.architectury.networking.NetworkManager;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.scripting.LuaModuleManager;
 import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
+import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.fabricmc.api.EnvType;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
@@ -50,6 +51,10 @@ public class SyncLuaScriptsPacket {
             return;
         }
         context.queue(() -> {
+            if (!ModConfig.shouldAcceptServerLuaScripts()) {
+                Vision_goggles.LOGGER.info("[Vision Goggles] Scripts Lua del servidor ignorados por configuración del cliente (acceptServerLuaScripts=false).");
+                return;
+            }
             try {
                 Map<String, String> scripts = LuaSyncSecurity.decodeScriptsMap(this.compressedPayload);
                 LuaModuleManager.applyServerScripts(scripts);

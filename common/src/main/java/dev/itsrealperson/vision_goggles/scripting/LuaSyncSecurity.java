@@ -207,7 +207,7 @@ public final class LuaSyncSecurity {
         }
         String content = luaSource.startsWith("\uFEFF") ? luaSource.substring(1) : luaSource;
         try {
-            SandboxedDebugLib.resetInstructionCount();
+            SandboxedDebugLib.resetInstructionCount(SandboxedDebugLib.LOAD_TIMEOUT_MS);
             LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
             LuaValue chunk = LuaScriptEngine.getGlobals().load(content, fileName);
             chunk.call();

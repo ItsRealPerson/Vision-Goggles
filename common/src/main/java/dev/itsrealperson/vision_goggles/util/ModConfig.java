@@ -72,6 +72,7 @@ public class ModConfig {
         public boolean showSaturation        = true;
         public boolean showOxygenCounter     = true;
         public boolean showLowDurabilityWarning = true;
+        public boolean acceptServerLuaScripts = true;
     }
 
     // ─── Serialization helpers ────────────────────────────────────────────────
@@ -235,6 +236,7 @@ public class ModConfig {
     public static boolean shouldShowSaturation()     { return client.showSaturation; }
     public static boolean shouldShowOxygen()         { return client.showOxygenCounter; }
     public static boolean shouldShowDurabilityWarning() { return client.showLowDurabilityWarning; }
+    public static boolean shouldAcceptServerLuaScripts() { return client.acceptServerLuaScripts; }
 
     // ─── Battery map ─────────────────────────────────────────────────────────
     public static void updateBatteryMap() {

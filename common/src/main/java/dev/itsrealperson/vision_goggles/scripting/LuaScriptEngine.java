@@ -37,6 +37,7 @@ public class LuaScriptEngine {
         try {
             globals = JsePlatform.standardGlobals();
             patchStringFormat(globals);
+            LuaLimits.install(globals);
 
             // Enforce instruction count hook (100,000 instructions limit per execution)
             SandboxedDebugLib debugLib = new SandboxedDebugLib();
@@ -52,6 +53,8 @@ public class LuaScriptEngine {
             globals.set("load", LuaValue.NIL);
             globals.set("loadstring", LuaValue.NIL);
             globals.set("debug", LuaValue.NIL);
+            globals.set("collectgarbage", LuaValue.NIL);
+            globals.set("coroutine", LuaValue.NIL);
 
             // Sanitize 'os' table: retain only safe clock/time functions
             LuaValue os = globals.get("os");
