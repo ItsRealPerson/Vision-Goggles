@@ -87,15 +87,20 @@ public class ModConfig {
         return GSON.toJson(common);
     }
 
-    /** Replaces CommonConfig from a JSON string (called by clients on sync). */
+    /** Replaces CommonConfig from a JSON string (no local backup; used by ConfigSavePacket). */
     public static void applyCommonJson(String jsonStr) {
+        applyCommonJson(jsonStr, false);
+    }
+
+    /** Replaces CommonConfig from a JSON string, optionally backing up localCommonBackup for multiplayer sync. */
+    public static void applyCommonJson(String jsonStr, boolean allowBackup) {
         if (jsonStr == null || jsonStr.isEmpty()) return;
         try {
             com.google.gson.JsonElement element = com.google.gson.JsonParser.parseString(jsonStr);
             if (element == null || !element.isJsonObject()) return;
             com.google.gson.JsonObject json = element.getAsJsonObject();
 
-            if (localCommonBackup == null && common != null) {
+            if (allowBackup && localCommonBackup == null && common != null) {
                 localCommonBackup = GSON.fromJson(GSON.toJson(common), CommonConfig.class);
             }
 

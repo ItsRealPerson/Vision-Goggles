@@ -30,7 +30,8 @@ public class ConfigSyncPacket {
         }
 
         context.queue(() -> {
-            ModConfig.applyCommonJson(jsonPayload);
+            boolean allowBackup = !net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer();
+            ModConfig.applyCommonJson(jsonPayload, allowBackup);
             Vision_goggles.LOGGER.info("[Vision Goggles] Config synced from server.");
         });
     }
