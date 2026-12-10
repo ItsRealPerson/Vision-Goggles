@@ -340,6 +340,9 @@ public class LuaScriptEngine {
                             prec.append('0');
                         }
                     }
+                    if (width.length() > 2 || prec.length() > 2) {
+                        throw new LuaError("string.format: ancho/precisión excede 99");
+                    }
                     if (pos >= len) {
                         throw new LuaError("invalid conversion to 'format'");
                     }
