@@ -139,6 +139,7 @@ public class LuaModuleManager {
     }
 
     private static void loadModuleSource(String fileName, String rawContent) {
+        LuaScriptEngine.LOCK.lock();
         try {
             String content = rawContent;
             if (content.startsWith("\uFEFF")) {
@@ -171,6 +172,7 @@ public class LuaModuleManager {
                 LuaScriptEngine.getGlobals().set("module", LuaValue.NIL);
             } catch (Throwable ignored) {
             }
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
@@ -201,21 +203,26 @@ public class LuaModuleManager {
      * exclusively with those received from the server, without touching or overwriting local files.
      */
     public static synchronized void applyServerScripts(Map<String, String> serverScripts) {
-        for (LuaCustomModule mod : LOADED_MODULES.values()) {
-            mod.updateActiveState(false);
-        }
-        LOADED_MODULES.clear();
-        activeVisionModeModule = null;
-        serverAuthoritativeMode = true;
-        resetCustomSlotMaxesSafe();
-        LuaScriptEngine.reinit();
-
-        if (serverScripts != null) {
-            for (Map.Entry<String, String> entry : serverScripts.entrySet()) {
-                loadModuleSource(entry.getKey(), entry.getValue());
+        LuaScriptEngine.LOCK.lock();
+        try {
+            for (LuaCustomModule mod : LOADED_MODULES.values()) {
+                mod.updateActiveState(false);
             }
+            LOADED_MODULES.clear();
+            activeVisionModeModule = null;
+            serverAuthoritativeMode = true;
+            resetCustomSlotMaxesSafe();
+            LuaScriptEngine.reinit();
+
+            if (serverScripts != null) {
+                for (Map.Entry<String, String> entry : serverScripts.entrySet()) {
+                    loadModuleSource(entry.getKey(), entry.getValue());
+                }
+            }
+            Vision_goggles.LOGGER.info("[Vision Goggles] Applied " + LOADED_MODULES.size() + " authoritative server Lua module(s) in memory.");
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
-        Vision_goggles.LOGGER.info("[Vision Goggles] Applied " + LOADED_MODULES.size() + " authoritative server Lua module(s) in memory.");
     }
 
     /**
@@ -225,9 +232,14 @@ public class LuaModuleManager {
         if (!serverAuthoritativeMode) {
             return;
         }
-        serverAuthoritativeMode = false;
-        Vision_goggles.LOGGER.info("[Vision Goggles] Restoring local Lua scripts after server disconnect...");
-        loadAllModules();
+        LuaScriptEngine.LOCK.lock();
+        try {
+            serverAuthoritativeMode = false;
+            Vision_goggles.LOGGER.info("[Vision Goggles] Restoring local Lua scripts after server disconnect...");
+            loadAllModules();
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
+        }
     }
 
     public static boolean isServerAuthoritativeMode() {

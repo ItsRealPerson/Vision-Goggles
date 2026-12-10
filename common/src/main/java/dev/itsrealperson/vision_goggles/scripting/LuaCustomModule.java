@@ -140,57 +140,85 @@ public class LuaCustomModule {
     public String getRequiredModule() { return requiredModule; }
 
     public void callOnEnable() {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onEnable != null) {
-            try { onEnable.call(LuaScriptEngine.getGlobals().get("player")); } catch (Throwable t) { logCallbackError("onEnable", t); }
+        if (onEnable == null) return;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            onEnable.call(LuaScriptEngine.getGlobals().get("player"));
+        } catch (Throwable t) {
+            logCallbackError("onEnable", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
     public void callOnDisable() {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onDisable != null) {
-            try { onDisable.call(LuaScriptEngine.getGlobals().get("player")); } catch (Throwable t) { logCallbackError("onDisable", t); }
+        if (onDisable == null) return;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            onDisable.call(LuaScriptEngine.getGlobals().get("player"));
+        } catch (Throwable t) {
+            logCallbackError("onDisable", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
     public void callOnTick(float batteryPct) {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onTick != null) {
-            try { onTick.call(LuaScriptEngine.getGlobals().get("player"), LuaValue.valueOf(batteryPct)); } catch (Throwable t) { logCallbackError("onTick", t); }
+        if (onTick == null) return;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            onTick.call(LuaScriptEngine.getGlobals().get("player"), LuaValue.valueOf(batteryPct));
+        } catch (Throwable t) {
+            logCallbackError("onTick", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
     public void callOnRenderHud() {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onRenderHud != null) {
-            try { onRenderHud.call(LuaScriptEngine.getGlobals().get("hud")); } catch (Throwable t) { logCallbackError("onRenderHud", t); }
+        if (onRenderHud == null) return;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            onRenderHud.call(LuaScriptEngine.getGlobals().get("hud"));
+        } catch (Throwable t) {
+            logCallbackError("onRenderHud", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
     public void callUpdateUniforms(LuaTable uniforms) {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onUpdateUniforms != null && uniforms != null) {
-            try {
-                onUpdateUniforms.call(LuaScriptEngine.getGlobals().get("player"), uniforms);
-            } catch (Throwable t) {
-                logCallbackError("onUpdateUniforms", t);
-            }
+        if (onUpdateUniforms == null || uniforms == null) return;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            onUpdateUniforms.call(LuaScriptEngine.getGlobals().get("player"), uniforms);
+        } catch (Throwable t) {
+            logCallbackError("onUpdateUniforms", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
     }
 
     public Integer evaluateThermalColor(String entityType, boolean isHostile) {
-        SandboxedDebugLib.resetInstructionCount();
-        if (onThermalColor != null) {
-            try {
-                LuaValue result = onThermalColor.call(LuaValue.valueOf(entityType), LuaValue.valueOf(isHostile));
-                if (result.isstring()) {
-                    return parseColor(result.tojstring());
-                } else if (result.isnumber()) {
-                    return result.toint();
-                }
-            } catch (Throwable t) {
-                logCallbackError("onThermalColor", t);
+        if (onThermalColor == null) return null;
+        LuaScriptEngine.LOCK.lock();
+        try {
+            SandboxedDebugLib.resetInstructionCount();
+            LuaValue result = onThermalColor.call(LuaValue.valueOf(entityType), LuaValue.valueOf(isHostile));
+            if (result.isstring()) {
+                return parseColor(result.tojstring());
+            } else if (result.isnumber()) {
+                return result.toint();
             }
+        } catch (Throwable t) {
+            logCallbackError("onThermalColor", t);
+        } finally {
+            LuaScriptEngine.LOCK.unlock();
         }
         return null;
     }

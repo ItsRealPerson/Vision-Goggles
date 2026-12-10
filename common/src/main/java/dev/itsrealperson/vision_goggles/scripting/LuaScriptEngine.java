@@ -17,12 +17,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class LuaScriptEngine {
 
-    private static Globals globals;
+    /**
+     * Unified lock guarding the live session {@link Globals} and all callbacks executing against it.
+     * Lock ordering: {@code LuaModuleManager.class} monitor -> {@code LuaScriptEngine.LOCK} (never reversed).
+     */
+    public static final ReentrantLock LOCK = new ReentrantLock();
+
+    private static volatile Globals globals;
     private static final Map<String, Map<String, Object>> EXTERNAL_GLOBAL_TABLES = new ConcurrentHashMap<>();
 
     private static boolean isClientEnv() {
@@ -33,7 +40,7 @@ public class LuaScriptEngine {
         }
     }
 
-    public static synchronized void init() {
+    public static void init() {
         reinit();
     }
 
@@ -41,12 +48,15 @@ public class LuaScriptEngine {
      * Re-initializes the shared session {@link Globals} from scratch so no globals,
      * metatables, or closures leak across server/local sessions.
      */
-    public static synchronized void reinit() {
+    public static void reinit() {
+        LOCK.lock();
         try {
             globals = createSandboxedGlobals();
             Vision_goggles.LOGGER.info("[Vision Goggles] LuaScriptEngine initialized successfully with sandbox protection.");
         } catch (Exception e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to initialize LuaScriptEngine: " + e.getMessage(), e);
+        } finally {
+            LOCK.unlock();
         }
     }
 
@@ -129,10 +139,20 @@ public class LuaScriptEngine {
     }
 
     public static Globals getGlobals() {
-        if (globals == null) {
-            init();
+        Globals g = globals;
+        if (g == null) {
+            LOCK.lock();
+            try {
+                g = globals;
+                if (g == null) {
+                    reinit();
+                    g = globals;
+                }
+            } finally {
+                LOCK.unlock();
+            }
         }
-        return globals;
+        return g;
     }
 
     /**
@@ -145,9 +165,14 @@ public class LuaScriptEngine {
             return;
         }
         EXTERNAL_GLOBAL_TABLES.put(tableName, members);
-        Globals g = getGlobals();
-        if (g != null) {
-            applyGlobalTableToGlobals(g, tableName, members);
+        LOCK.lock();
+        try {
+            Globals g = getGlobals();
+            if (g != null) {
+                applyGlobalTableToGlobals(g, tableName, members);
+            }
+        } finally {
+            LOCK.unlock();
         }
     }
 
