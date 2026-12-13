@@ -56,10 +56,6 @@ public class ModConfig {
         /** Glare intensity for generic held-light items (non-mod flashlight). */
         public float nvgGenericLightIntensity  = 1.5f;
 
-        // ── Flashlight ────────────────────────────────────────────────────
-        /** Max simultaneous flashlights rendered per client. Range: 1–16. */
-        public int maxSimultaneousFlashlights  = 16;
-
         // ── Modular Goggles Slots ─────────────────────────────────────────
         /** Max modules that can be installed in base Modular Goggles. Default: 2. */
         public int modularMaxModules = 2;
@@ -147,9 +143,6 @@ public class ModConfig {
                 updated.nvgGlareBackFactor = Math.max(0.0f, Math.min(1.0f, json.get("nvgGlareBackFactor").getAsFloat()));
             if (json.has("nvgGenericLightIntensity") && !json.get("nvgGenericLightIntensity").isJsonNull())
                 updated.nvgGenericLightIntensity = Math.max(0.0f, Math.min(20.0f, json.get("nvgGenericLightIntensity").getAsFloat()));
-
-            if (json.has("maxSimultaneousFlashlights") && !json.get("maxSimultaneousFlashlights").isJsonNull())
-                updated.maxSimultaneousFlashlights = Math.max(1, Math.min(16, json.get("maxSimultaneousFlashlights").getAsInt()));
 
             if (json.has("modularMaxModules") && !json.get("modularMaxModules").isJsonNull()) {
                 updated.modularMaxModules = clampSlots(json.get("modularMaxModules").getAsInt());
@@ -250,9 +243,6 @@ public class ModConfig {
     public static int getNvgGlareMaxRange()           { return Math.max(1, common.nvgGlareMaxRange); }
     public static float getNvgGlareBackFactor()       { return Math.max(0.0f, Math.min(1.0f, common.nvgGlareBackFactor)); }
     public static float getNvgGenericLightIntensity() { return Math.max(0.0f, common.nvgGenericLightIntensity); }
-
-    // ─── Flashlight getter ────────────────────────────────────────────────────
-    public static int getMaxFlashlights() { return Math.max(1, Math.min(16, common.maxSimultaneousFlashlights)); }
 
     // ─── Slot capacity getters ────────────────────────────────────────────────
     public static final int MIN_SLOTS = 1;

@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Czas działania baterii Bio.",
   "config.vision_goggles.modular_duration": "Czas Modułowe (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "Czas działania baterii Modułowej.",
-  "config.vision_goggles.max_flashlights": "Maks. Jednoczesnych Latarek",
-  "config.vision_goggles.max_flashlights.tooltip": "Maksymalna liczba latarek renderowanych jednocześnie u gracza (Zakres: 1–128). §cOSTRZEŻENIE: Wartości powyżej 32 mogą powodować spadki FPS na słabszych kartach graficznych.§r",
   "config.vision_goggles.nvg_color_theme": "Motyw Koloru NVG",
   "config.vision_goggles.nvg_color_theme.tooltip": "Wybierz motyw koloru dla shadera noktowizji.",
   "config.vision_goggles.nvg_color_theme.green": "Zielony (Klasyczny)",

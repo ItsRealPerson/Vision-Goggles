@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Duração da batería Bio.",
   "config.vision_goggles.modular_duration": "Duração Óculos Modulares (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "Duração da batería Modular.",
-  "config.vision_goggles.max_flashlights": "Máximo de Lanternas Simultâneas",
-  "config.vision_goggles.max_flashlights.tooltip": "Número máximo de lanternas renderizadas por cliente ao mesmo tempo (Intervalo: 1–128). §cAVISO: Valores acima de 32 podem causar quedas de FPS em GPUs mais fracas.§r",
   "config.vision_goggles.nvg_color_theme": "Tema de Cor NVG",
   "config.vision_goggles.nvg_color_theme.tooltip": "Escolha o tema de cor para o shader de visão noturna.",
   "config.vision_goggles.nvg_color_theme.green": "Verde (Clássico)",

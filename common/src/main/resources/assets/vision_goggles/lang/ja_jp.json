@@ -49,8 +49,6 @@
   "config.vision_goggles.bio_duration.tooltip": "生体スキャンゴーグルのバッテリー持続時間。",
   "config.vision_goggles.modular_duration": "モジュラーゴーグル持続時間 (Tick)",
   "config.vision_goggles.modular_duration.tooltip": "モジュラーゴーグルのバッテリー持続時間。",
-  "config.vision_goggles.max_flashlights": "最大同時フラッシュライト数",
-  "config.vision_goggles.max_flashlights.tooltip": "クライアントごとに同時に描画されるフラッシュライトの最大数 (範囲: 1–16)。",
   "config.vision_goggles.nvg_color_theme": "暗視カラーテーマ",
   "config.vision_goggles.nvg_color_theme.tooltip": "暗視シェーダーのカラーテーマを選択します。",
   "config.vision_goggles.nvg_color_theme.green": "グリーン (クラシック)",

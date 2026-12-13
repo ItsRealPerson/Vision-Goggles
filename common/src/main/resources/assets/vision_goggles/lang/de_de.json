@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Wie lange die Bio-Scan-Batterie hält.",
   "config.vision_goggles.modular_duration": "Dauer Modulare Brille (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "Wie lange die modulare Brillenbatterie hält.",
-  "config.vision_goggles.max_flashlights": "Max. Gleichzeitige Taschenlampen",
-  "config.vision_goggles.max_flashlights.tooltip": "Maximale Anzahl gleichzeitig gerenderter Taschenlampen pro Client (Bereich: 1–128). §cWARNUNG: Werte über 32 können auf schwächeren GPUs zu FPS-Einbrüchen führen.§r",
   "config.vision_goggles.nvg_color_theme": "NVG-Farbschema",
   "config.vision_goggles.nvg_color_theme.tooltip": "Wählen Sie das Farbschema für den Nachtsicht-Shader.",
   "config.vision_goggles.nvg_color_theme.green": "Grün (Klassisch)",

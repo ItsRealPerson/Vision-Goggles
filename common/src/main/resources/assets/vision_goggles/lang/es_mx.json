@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Cuánto dura la batería de las gafas biométricas.",
   "config.vision_goggles.modular_duration": "Duración Gafas Modulares (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "Cuánto dura la batería de las gafas modulares.",
-  "config.vision_goggles.max_flashlights": "Máximo de Linternas Simultáneas",
-  "config.vision_goggles.max_flashlights.tooltip": "Número máximo de linternas renderizadas a la vez por cliente (Rango: 1–128). §cADVERTENCIA: Valores superiores a 32 pueden causar caídas de FPS en GPUs de gama baja.§r",
   "config.vision_goggles.nvg_color_theme": "Tema de Color NVG",
   "config.vision_goggles.nvg_color_theme.tooltip": "Elige el tema de color para el shader de visión nocturna.",
   "config.vision_goggles.nvg_color_theme.green": "Verde (Clásico)",

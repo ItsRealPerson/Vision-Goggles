@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Время работы батареи био-скана.",
   "config.vision_goggles.modular_duration": "Длительность модульных очков (тики)",
   "config.vision_goggles.modular_duration.tooltip": "Время работы батареи модульных очков.",
-  "config.vision_goggles.max_flashlights": "Макс. одновременных фонарей",
-  "config.vision_goggles.max_flashlights.tooltip": "Максимальное количество одновременно отображаемых фонарей (Диапазон: 1–128). §cВНИМАНИЕ: Значения выше 32 могут вызывать падение FPS на слабых видеокартах.§r",
   "config.vision_goggles.nvg_color_theme": "Цветовая тема ПНВ",
   "config.vision_goggles.nvg_color_theme.tooltip": "Выберите цветовую тему для шейдера ночного видения.",
   "config.vision_goggles.nvg_color_theme.green": "Зеленый (Классика)",

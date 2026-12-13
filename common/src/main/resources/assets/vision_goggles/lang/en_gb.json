@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "How long the Bio-Scan battery lasts.",
   "config.vision_goggles.modular_duration": "Modular Goggles Duration (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "How long the Modular goggles battery lasts.",
-  "config.vision_goggles.max_flashlights": "Max Simultaneous Flashlights",
-  "config.vision_goggles.max_flashlights.tooltip": "Maximum number of flashlights rendered at once per client (Range: 1–128). §cWARNING: Values above 32 may cause FPS drops or instability on lower-end GPUs.§r",
   "config.vision_goggles.nvg_color_theme": "NVG Color Theme",
   "config.vision_goggles.nvg_color_theme.tooltip": "Choose the color theme for the Night Vision shader.",
   "config.vision_goggles.nvg_color_theme.green": "Green (Classic)",

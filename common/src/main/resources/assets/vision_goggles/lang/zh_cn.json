@@ -49,8 +49,6 @@
   "config.vision_goggles.bio_duration.tooltip": "生物扫描电池的持续时间。",
   "config.vision_goggles.modular_duration": "模块化护目镜持续时间 (Tick)",
   "config.vision_goggles.modular_duration.tooltip": "模块化护目镜电池的持续时间。",
-  "config.vision_goggles.max_flashlights": "最大同时手电筒数量",
-  "config.vision_goggles.max_flashlights.tooltip": "每个客户端同时渲染的最大手电筒数量 (范围: 1–16)。",
   "config.vision_goggles.nvg_color_theme": "夜视色彩主题",
   "config.vision_goggles.nvg_color_theme.tooltip": "选择夜视着色器的色彩主题。",
   "config.vision_goggles.nvg_color_theme.green": "经典绿",

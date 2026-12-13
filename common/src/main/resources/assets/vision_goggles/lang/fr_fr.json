@@ -44,8 +44,6 @@
   "config.vision_goggles.bio_duration.tooltip": "Durée de la batterie Bio.",
   "config.vision_goggles.modular_duration": "Durée Lunettes Modulaires (Ticks)",
   "config.vision_goggles.modular_duration.tooltip": "Durée de la batterie Modulaire.",
-  "config.vision_goggles.max_flashlights": "Lampes Torches Simultanées Max",
-  "config.vision_goggles.max_flashlights.tooltip": "Nombre maximum de lampes torches affichées simultanément par client (Plage : 1–128). §cAVERTISSEMENT : Les valeurs supérieures à 32 peuvent causer des chutes d'IPS sur les GPU modestes.§r",
   "config.vision_goggles.nvg_color_theme": "Thème de Couleur NVG",
   "config.vision_goggles.nvg_color_theme.tooltip": "Choisissez le thème de couleur pour le shader de vision nocturne.",
   "config.vision_goggles.nvg_color_theme.green": "Vert (Classique)",

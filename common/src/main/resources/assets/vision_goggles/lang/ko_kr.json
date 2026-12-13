@@ -49,8 +49,6 @@
   "config.vision_goggles.bio_duration.tooltip": "생체 스캔 배터리가 지속되는 시간입니다.",
   "config.vision_goggles.modular_duration": "모듈형 고글 지속시간 (틱)",
   "config.vision_goggles.modular_duration.tooltip": "모듈형 고글 배터리가 지속되는 시간입니다.",
-  "config.vision_goggles.max_flashlights": "최대 동시 손전등 수",
-  "config.vision_goggles.max_flashlights.tooltip": "클라이언트당 동시에 렌더링되는 최대 손전등 수 (범위: 1–16).",
   "config.vision_goggles.nvg_color_theme": "NVG 색상 테마",
   "config.vision_goggles.nvg_color_theme.tooltip": "야간투시 셰이더의 색상 테마를 선택합니다.",
   "config.vision_goggles.nvg_color_theme.green": "그린 (클래식)",

@@ -128,12 +128,6 @@ public class ModConfigGui {
                     .setSaveConsumer(v -> ModConfig.common.nvgGenericLightIntensity = v)
                     .build());
 
-            server.addEntry(entryBuilder.startIntSlider(Component.translatable("config.vision_goggles.max_flashlights"), ModConfig.getMaxFlashlights(), 1, 16)
-                    .setDefaultValue(16)
-                    .setTooltip(Component.translatable("config.vision_goggles.max_flashlights.tooltip"))
-                    .setSaveConsumer(v -> ModConfig.common.maxSimultaneousFlashlights = v)
-                    .build());
-
             // --- Modular Goggles Slots ---
             server.addEntry(entryBuilder.startIntSlider(Component.translatable("config.vision_goggles.modular_max_modules"), ModConfig.getModularMaxModules(), 1, 10)
                     .setDefaultValue(2)
