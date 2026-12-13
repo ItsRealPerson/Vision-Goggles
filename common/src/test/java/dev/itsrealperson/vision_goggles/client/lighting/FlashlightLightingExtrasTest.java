@@ -156,12 +156,18 @@ class FlashlightLightingExtrasTest {
     }
 
     @Test
-    void shaderPatchersUseRgba32fLightDataTexture() {
+    void shaderPatchersUseRgba32fLightDataTextureAnd4x4AtlasWithoutShadowVpUniform() {
         String vanillaFsh = "#version 150\nin vec4 lightMapColor;\nvoid main() { vec4 c = lightMapColor; }\n";
         String patchedVanilla = ShaderRewriter.patchFsh(vanillaFsh);
         assertTrue(patchedVanilla.contains("uniform int       u_VGLightCount;"));
         assertTrue(patchedVanilla.contains("uniform sampler2D u_VGLightData;"));
         assertTrue(patchedVanilla.contains("texelFetch(u_VGLightData, ivec2(0, i), 0)"));
+        assertTrue(patchedVanilla.contains("texelFetch(u_VGLightData, ivec2(6, lightIdx), 0)"));
+        assertTrue(patchedVanilla.contains("texelFetch(u_VGLightData, ivec2(9, lightIdx), 0)"));
+        assertTrue(patchedVanilla.contains("tile & 3"));
+        assertTrue(patchedVanilla.contains("tile >> 2"));
+        assertTrue(patchedVanilla.contains("textureSize(u_VGShadowAtlas, 0)"));
+        assertFalse(patchedVanilla.contains("u_VGShadowVP"));
         assertFalse(patchedVanilla.contains("MAX_VISION_FLASHLIGHTS"));
 
         String sodiumFsh = "#version 330\nuniform sampler2D u_BlockTex;\nvoid main() {\n    vec4 diffuseColor = vec4(1.0);\n    diffuseColor.rgb *= v_Color.rgb;\n    fragColor = _linearFog(diffuseColor);\n}\n";
@@ -169,7 +175,169 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedSodium.contains("uniform int       u_VGLightCount;"));
         assertTrue(patchedSodium.contains("uniform sampler2D u_VGLightData;"));
         assertTrue(patchedSodium.contains("texelFetch(u_VGLightData, ivec2(0, i), 0)"));
+        assertTrue(patchedSodium.contains("texelFetch(u_VGLightData, ivec2(6, lightIdx), 0)"));
+        assertTrue(patchedSodium.contains("texelFetch(u_VGLightData, ivec2(9, lightIdx), 0)"));
+        assertTrue(patchedSodium.contains("tile & 3"));
+        assertTrue(patchedSodium.contains("tile >> 2"));
+        assertTrue(patchedSodium.contains("textureSize(u_VGShadowAtlas, 0)"));
+        assertFalse(patchedSodium.contains("u_VGShadowVP"));
         assertFalse(patchedSodium.contains("MAX_VISION_FLASHLIGHTS"));
+
+        String volFrag = VolumetricBeamRenderer.getRaymarchFragSourceForTest();
+        assertTrue(volFrag.contains("uniform sampler2D u_VGLightData;"));
+        assertTrue(volFrag.contains("uniform int       u_VGVolMaxLights;"));
+        assertTrue(volFrag.contains("uniform int       u_VGVolSteps;"));
+        assertTrue(volFrag.contains("texelFetch(u_VGLightData, ivec2(6, lightIdx), 0)"));
+        assertTrue(volFrag.contains("tile & 3"));
+        assertTrue(volFrag.contains("tile >> 2"));
+        assertFalse(volFrag.contains("u_VGShadowVP"));
+    }
+
+    @Test
+    void rgba32f10xNPacksColumnMajorLightVPAndPreservesOnPrioritize() {
+        FlashlightUniforms.clearCache();
+        try {
+            assertEquals(10, FlashlightUniforms.LIGHT_DATA_COLS);
+            assertEquals(40, FlashlightUniforms.FLOATS_PER_LIGHT);
+
+            FlashlightUniforms.beginUpdate(null);
+            // Add 2 lights: distant remote at 0, close local at 1
+            FlashlightUniforms.addFlashlight(
+                    new org.joml.Vector3f(30f, 0f, 0f),
+                    new org.joml.Vector3f(0f, 0f, 1f),
+                    new org.joml.Vector3f(0f, 1f, 0f),
+                    new org.joml.Vector3f(1f, 0f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f),
+                    dev.itsrealperson.vision_goggles.util.FlashlightMode.FOCUSED,
+                    new float[]{16.0f}, false, false, 1.0f, false);
+            FlashlightUniforms.addFlashlight(
+                    new org.joml.Vector3f(1f, 0f, 0f),
+                    new org.joml.Vector3f(0f, 0f, 1f),
+                    new org.joml.Vector3f(0f, 1f, 0f),
+                    new org.joml.Vector3f(1f, 0f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f),
+                    dev.itsrealperson.vision_goggles.util.FlashlightMode.FOCUSED,
+                    new float[]{16.0f}, true, false, 1.0f, false);
+
+            // Build a non-symmetric matrix with distinct column-major entries:
+            // JOML Matrix4f(m00,m01,m02,m03, m10,m11,m12,m13, m20,m21,m22,m23, m30,m31,m32,m33)
+            // writes column 0 = (m00,m01,m02,m03) ... column 3 = (m30,m31,m32,m33) via get(float[]).
+            Matrix4f vp = new Matrix4f(
+                    1f, 2f, 3f, 4f,
+                    5f, 6f, 7f, 8f,
+                    9f, 10f, 11f, 12f,
+                    13f, 14f, 15f, 16f
+            );
+            FlashlightUniforms.setShadowData(1, 13, vp);
+
+            // Verify cols 6..9 store exact column-major order matching GLSL mat4(c0, c1, c2, c3)
+            for (int col = 0; col < 4; col++) {
+                for (int comp = 0; comp < 4; comp++) {
+                    float expected = col * 4 + comp + 1;
+                    assertEquals(expected, FlashlightUniforms.getFloat(1, 6 + col, comp), 1e-6f,
+                            "Mismatch at col=" + (6 + col) + " comp=" + comp);
+                }
+            }
+            assertEquals(13.0f, FlashlightUniforms.getShadowTile(1), 1e-6f);
+
+            // Prioritize moves local light from index 1 -> index 0 and must preserve cols 6..9
+            FlashlightUniforms.prioritizeAndCap(128);
+            assertTrue(FlashlightUniforms.isLocal(0));
+            assertEquals(13.0f, FlashlightUniforms.getShadowTile(0), 1e-6f);
+            float[] readBack = new float[16];
+            FlashlightUniforms.getShadowVP(0, readBack);
+            for (int f = 0; f < 16; f++) {
+                assertEquals(f + 1.0f, readBack[f], 1e-6f);
+            }
+        } finally {
+            FlashlightUniforms.clearCache();
+        }
+    }
+
+    @Test
+    void shadowAtlas4x4ConfigFallbackAndStaggeredRoundRobin() {
+        assertEquals(16, VisionShadowMapRenderer.MAX_SHADOW_LIGHTS);
+        assertEquals(4, VisionShadowMapRenderer.GRID_SIZE);
+        assertEquals(512, VisionShadowMapRenderer.TILE_SIZE);
+        assertEquals(2048, VisionShadowMapRenderer.ATLAS_SIZE);
+        assertEquals(3, VisionShadowMapRenderer.MAX_EXTRA_DIRTY_TILES_PER_FRAME);
+
+        // GPU limit fallback: < 2048 falls back to 256 (1024x1024), >= 2048 uses 512 (2048x2048)
+        assertEquals(256, VisionShadowMapRenderer.resolveTileSizeForGpuLimit(1024));
+        assertEquals(512, VisionShadowMapRenderer.resolveTileSizeForGpuLimit(2048));
+        assertEquals(512, VisionShadowMapRenderer.resolveTileSizeForGpuLimit(4096));
+
+        // Verify all 16 tile caches exist and can be accessed
+        VisionShadowMapRenderer renderer = VisionShadowMapRenderer.INSTANCE;
+        for (int t = 0; t < 16; t++) {
+            assertNotNull(renderer.getTileCacheForTest(t));
+        }
+
+        // Round-robin test: all 16 tiles dirty -> tile 0 always updates + exactly 3 extra per frame
+        renderer.resetRoundRobinCursorForTest();
+        boolean[] allDirty = new boolean[16];
+        java.util.Arrays.fill(allDirty, true);
+        boolean[] outRender = new boolean[16];
+        boolean[] seenExtra = new boolean[16];
+
+        // Over 5 frames (5 * 3 = 15 extra tiles), every tile 1..15 must be refreshed exactly once
+        for (int frame = 0; frame < 5; frame++) {
+            int rendered = renderer.selectDirtyTiles(16, allDirty, outRender, 3);
+            assertEquals(4, rendered, "Expected tile 0 + 3 extra dirty tiles on frame " + frame);
+            assertTrue(outRender[0], "Tile 0 (local player) must always update when dirty");
+            int extraCount = 0;
+            for (int t = 1; t < 16; t++) {
+                if (outRender[t]) {
+                    assertFalse(seenExtra[t], "Tile " + t + " refreshed twice before full round-robin cycle");
+                    seenExtra[t] = true;
+                    extraCount++;
+                }
+            }
+            assertEquals(3, extraCount);
+        }
+        for (int t = 1; t < 16; t++) {
+            assertTrue(seenExtra[t], "Tile " + t + " was missed in round-robin cycle");
+        }
+    }
+
+    @Test
+    void dynamicFpsBudgetScalerUsesEmaAndHysteresis() {
+        FlashlightVisibility.resetDynamicBudget();
+        try {
+            // Starts at maximum quality (128 / 24 / 16 / 16)
+            assertEquals(128, FlashlightVisibility.maxActiveLights);
+            assertEquals(24, FlashlightVisibility.maxVolumetricLights);
+            assertEquals(16, FlashlightVisibility.volumetricSteps);
+            assertEquals(16, FlashlightVisibility.maxShadowLights);
+
+            // Hysteresis band (19 ms ~ 52 FPS): must NOT step down
+            for (int i = 0; i < 60; i++) {
+                FlashlightVisibility.recordFrameTimeMs(19.0f);
+            }
+            assertEquals(128, FlashlightVisibility.maxActiveLights);
+            assertEquals(24, FlashlightVisibility.maxVolumetricLights);
+            assertEquals(16, FlashlightVisibility.maxShadowLights);
+
+            // Heavy load (30 ms ~ 33 FPS): steps down smoothly to minimum (32 / 8 / 8 / 4)
+            for (int i = 0; i < 80; i++) {
+                FlashlightVisibility.recordFrameTimeMs(30.0f);
+            }
+            assertEquals(32, FlashlightVisibility.maxActiveLights);
+            assertEquals(8, FlashlightVisibility.maxVolumetricLights);
+            assertEquals(8, FlashlightVisibility.volumetricSteps);
+            assertEquals(4, FlashlightVisibility.maxShadowLights);
+
+            // Recovery (12 ms ~ 83 FPS): steps smoothly back up to max (128 / 24 / 16 / 16)
+            for (int i = 0; i < 80; i++) {
+                FlashlightVisibility.recordFrameTimeMs(12.0f);
+            }
+            assertEquals(128, FlashlightVisibility.maxActiveLights);
+            assertEquals(24, FlashlightVisibility.maxVolumetricLights);
+            assertEquals(16, FlashlightVisibility.volumetricSteps);
+            assertEquals(16, FlashlightVisibility.maxShadowLights);
+        } finally {
+            FlashlightVisibility.resetDynamicBudget();
+        }
     }
 
     @Test

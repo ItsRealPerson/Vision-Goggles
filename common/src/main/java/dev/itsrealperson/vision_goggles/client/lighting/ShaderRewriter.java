@@ -22,22 +22,27 @@ public class ShaderRewriter {
             "uniform int       u_VGHasCookie;\n" +
             "uniform sampler2D u_VGShadowAtlas;\n" +
             "uniform int       u_VGShadowCount;\n" +
-            "uniform mat4      u_VGShadowVP[4];\n" +
             "\n" +
-            "float sampleVGShadow(int tile, vec3 worldPosRelCam) {\n" +
-            "    if (u_VGShadowCount <= 0 || tile < 0 || tile >= u_VGShadowCount) return 1.0;\n" +
+            "float sampleVGShadow(int lightIdx, int tile, vec3 worldPosRelCam) {\n" +
+            "    if (u_VGShadowCount <= 0 || tile < 0 || tile >= 16) return 1.0;\n" +
+            "    mat4 lightVP = mat4(\n" +
+            "        texelFetch(u_VGLightData, ivec2(6, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(7, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(8, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(9, lightIdx), 0)\n" +
+            "    );\n" +
             "    vec3 rawCross = cross(dFdx(worldPosRelCam), dFdy(worldPosRelCam));\n" +
             "    float rawLen = length(rawCross);\n" +
             "    vec3 normalBias = (rawLen > 1e-6) ? ((rawCross / rawLen) * 0.025) : vec3(0.0);\n" +
-            "    vec4 clip = u_VGShadowVP[tile] * vec4(worldPosRelCam + normalBias, 1.0);\n" +
+            "    vec4 clip = lightVP * vec4(worldPosRelCam + normalBias, 1.0);\n" +
             "    if (clip.w <= 0.001) return 1.0;\n" +
             "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
             "    if (proj.x <= 0.01 || proj.x >= 0.99 || proj.y <= 0.01 || proj.y >= 0.99 || proj.z <= 0.0) return 1.0;\n" +
             "    float sampleZ = min(proj.z, 0.9999);\n" +
-            "    int row = tile / 2;\n" +
-            "    int col = tile - row * 2;\n" +
-            "    vec2 baseUv = vec2(float(col) * 0.5, float(row) * 0.5) + clamp(proj.xy, 0.004, 0.996) * 0.5;\n" +
-            "    float texel = 1.0 / 1024.0;\n" +
+            "    int col = tile & 3;\n" +
+            "    int row = tile >> 2;\n" +
+            "    vec2 baseUv = clamp(proj.xy, 0.004, 0.996) * 0.25 + vec2(float(col), float(row)) * 0.25;\n" +
+            "    float texel = 1.0 / float(max(textureSize(u_VGShadowAtlas, 0).x, 1));\n" +
             "    float slopeBias = max(abs(dFdx(sampleZ)), abs(dFdy(sampleZ))) * 1.5;\n" +
             "    float bias = clamp(0.0005 + (1.0 - sampleZ) * 0.015 + slopeBias, 0.0005, 0.006);\n" +
             "    float lit = 0.0;\n" +
@@ -76,7 +81,7 @@ public class ShaderRewriter {
             "        float rCenter = d3.w;\n" +
             "        float intensity = d4.w;\n" +
             "        int shadowTile = int(floor(d5.x + 0.5));\n" +
-            "        bool hasShadow = (u_VGShadowCount > 0 && shadowTile >= 0 && shadowTile < u_VGShadowCount);\n" +
+            "        bool hasShadow = (u_VGShadowCount > 0 && shadowTile >= 0 && shadowTile < 16);\n" +
             "        float tanOuter = d5.z;\n" +
             "        bool isLocal = (int(d5.w + 0.5) & 1) != 0;\n" +
             "        if (isLocal) {\n" +
@@ -89,7 +94,7 @@ public class ShaderRewriter {
             "                vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
             "                falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
             "            }\n" +
-            "            float shadowFactor = sampleVGShadow(shadowTile, vertexPos);\n" +
+            "            float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos);\n" +
             "            totalLight += col * attenuation * falloff * intensity * shadowFactor;\n" +
             "            continue;\n" +
             "        }\n" +
@@ -106,7 +111,7 @@ public class ShaderRewriter {
             "            vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
             "            falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
             "        }\n" +
-            "        float shadowFactor = sampleVGShadow(shadowTile, vertexPos);\n" +
+            "        float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos);\n" +
             "        totalLight += col * attenuation * falloff * intensity * shadowFactor;\n" +
             "    }\n" +
             "    return totalLight / (1.0 + totalLight * 0.35);\n" +

@@ -25,24 +25,25 @@ import org.lwjgl.opengl.GL30;
 import java.nio.ByteBuffer;
 
 /**
- * Half-resolution screen-space volumetric flashlight beam renderer (Phase 2).
+ * Half-resolution screen-space volumetric flashlight beam renderer.
  *
- * <p>Uses a dedicated raw-GLSL raymarching pass (16 steps with blue/white-noise jitter)
- * reconstructing camera-relative world positions from Minecraft's main depth buffer so
- * beams stop cleanly at solid geometry and entities. Supports up to the 4 closest active
- * flashlights with optical cookie projection, environment-reactive scattering density
- * (rain, night, underwater), and prepared shadow-atlas uniforms for Phase 3 god rays.</p>
+ * <p>Reads spotlight parameters and per-light {@code mat4 lightVP} directly from the
+ * {@code 10 x N} RGBA32F light-data texture ({@code GL_TEXTURE14}) and samples the 4x4
+ * shadow atlas ({@code GL_TEXTURE13}, up to 16 shadowed lights) for volumetric god rays.
+ * Supports dynamic FPS-driven {@code u_VGVolMaxLights} (up to 24) and {@code u_VGVolSteps}
+ * (8..16) without shader recompilation.</p>
  */
 public final class VolumetricBeamRenderer {
 
-    private static final int MAX_VOL_LIGHTS = 6;
+    public static final int MAX_VOL_LIGHTS = FlashlightVisibility.MAX_VOLUMETRIC_LIGHTS; // 24
     private static final ResourceLocation NOISE_TEXTURE =
             new ResourceLocation("vision_goggles", "textures/effect/noise.png");
 
     private static final int DEPTH_TEX_UNIT = 0;
     private static final int NOISE_TEX_UNIT = 1;
-    private static final int SHADOW_TEX_UNIT = VisionShadowMapRenderer.SHADOW_TEX_UNIT; // 13
-    private static final int COOKIE_TEX_UNIT = FlashlightUniforms.COOKIE_TEX_UNIT; // 12
+    private static final int COOKIE_TEX_UNIT = FlashlightUniforms.COOKIE_TEX_UNIT;       // 12
+    private static final int SHADOW_TEX_UNIT = VisionShadowMapRenderer.SHADOW_TEX_UNIT;  // 13
+    private static final int LIGHT_DATA_TEX_UNIT = FlashlightUniforms.LIGHT_DATA_TEX_UNIT; // 14
 
     // Fullscreen triangle vertex shader (no VBO needed, #version 150 core-compatible)
     private static final String FULLSCREEN_VERT =
@@ -54,43 +55,28 @@ public final class VolumetricBeamRenderer {
             "    gl_Position = vec4(pos, 0.0, 1.0);\n" +
             "}\n";
 
-    // Half-res raymarch fragment shader
+    // Half-res raymarch fragment shader reading 10xN RGBA32F u_VGLightData + 4x4 shadow atlas
     private static final String RAYMARCH_FRAG =
             "#version 150\n" +
-            "#define MAX_VOL_LIGHTS 6\n" +
-            "#define MARCH_STEPS 16\n" +
-            "\n" +
             "in vec2 v_Uv;\n" +
             "out vec4 fragColor;\n" +
             "\n" +
             "uniform sampler2D u_DepthTex;\n" +
             "uniform sampler2D u_NoiseTex;\n" +
+            "uniform sampler2D u_VGLightData;\n" +
+            "uniform int       u_VGLightCount;\n" +
+            "uniform int       u_VGVolMaxLights;\n" +
+            "uniform int       u_VGVolSteps;\n" +
             "uniform sampler2D u_VGFlashlightCookie;\n" +
-            "uniform int u_VGHasCookie;\n" +
+            "uniform int       u_VGHasCookie;\n" +
             "uniform sampler2D u_VGShadowAtlas;\n" +
-            "uniform int   u_VGShadowCount;\n" +
-            "uniform int   u_VGShadowLightIdx[4];\n" +
-            "uniform mat4  u_VGShadowVP[4];\n" +
+            "uniform int       u_VGShadowCount;\n" +
             "\n" +
-            "uniform mat4 u_InvProj;\n" +
-            "uniform mat3 u_InvViewRot;\n" +
-            "uniform vec2 u_NoiseOffset;\n" +
+            "uniform mat4  u_InvProj;\n" +
+            "uniform mat3  u_InvViewRot;\n" +
+            "uniform vec2  u_NoiseOffset;\n" +
             "uniform float u_Density;\n" +
-            "uniform int u_Underwater;\n" +
-            "\n" +
-            "uniform int   u_LightCount;\n" +
-            "uniform int   u_LightOrigIdx[MAX_VOL_LIGHTS];\n" +
-            "uniform vec3  u_LightPos[MAX_VOL_LIGHTS];\n" +
-            "uniform vec3  u_LightDir[MAX_VOL_LIGHTS];\n" +
-            "uniform vec3  u_LightUp[MAX_VOL_LIGHTS];\n" +
-            "uniform vec3  u_LightRight[MAX_VOL_LIGHTS];\n" +
-            "uniform vec3  u_LightColor[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightConeInner[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightConeOuter[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightRange[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightIntensity[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightIsLocal[MAX_VOL_LIGHTS];\n" +
-            "uniform float u_LightInWater[MAX_VOL_LIGHTS];\n" +
+            "uniform int   u_Underwater;\n" +
             "\n" +
             "float hgPhase(float cosTheta, float g) {\n" +
             "    float g2 = g * g;\n" +
@@ -98,26 +84,28 @@ public final class VolumetricBeamRenderer {
             "    return (1.0 - g2) / (4.0 * 3.14159265 * pow(denom, 1.5));\n" +
             "}\n" +
             "\n" +
-            "float sampleVolShadow(int origLightIdx, vec3 samplePos) {\n" +
-            "    if (u_VGShadowCount <= 0) return 1.0;\n" +
-            "    int tile = -1;\n" +
-            "    for (int t = 0; t < 4; t++) {\n" +
-            "        if (t < u_VGShadowCount && u_VGShadowLightIdx[t] == origLightIdx) { tile = t; break; }\n" +
-            "    }\n" +
-            "    if (tile < 0) return 1.0;\n" +
-            "    vec4 clip = u_VGShadowVP[tile] * vec4(samplePos, 1.0);\n" +
+            "float sampleVolShadow(int lightIdx, int tile, vec3 samplePos) {\n" +
+            "    if (u_VGShadowCount <= 0 || tile < 0 || tile >= 16) return 1.0;\n" +
+            "    mat4 lightVP = mat4(\n" +
+            "        texelFetch(u_VGLightData, ivec2(6, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(7, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(8, lightIdx), 0),\n" +
+            "        texelFetch(u_VGLightData, ivec2(9, lightIdx), 0)\n" +
+            "    );\n" +
+            "    vec4 clip = lightVP * vec4(samplePos, 1.0);\n" +
             "    if (clip.w <= 0.001) return 1.0;\n" +
             "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
             "    if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) return 1.0;\n" +
-            "    int row = tile / 2;\n" +
-            "    int col = tile - row * 2;\n" +
-            "    vec2 uv = vec2(float(col) * 0.5, float(row) * 0.5) + clamp(proj.xy, 0.002, 0.998) * 0.5;\n" +
+            "    int col = tile & 3;\n" +
+            "    int row = tile >> 2;\n" +
+            "    vec2 uv = clamp(proj.xy, 0.002, 0.998) * 0.25 + vec2(float(col), float(row)) * 0.25;\n" +
             "    float mapDepth = texture(u_VGShadowAtlas, uv).r;\n" +
             "    return (proj.z - 0.003 <= mapDepth) ? 1.0 : 0.0;\n" +
             "}\n" +
             "\n" +
             "void main() {\n" +
-            "    if (u_LightCount <= 0 || u_Density <= 0.0001) {\n" +
+            "    int lightLimit = min(u_VGLightCount, clamp(u_VGVolMaxLights, 0, 24));\n" +
+            "    if (lightLimit <= 0 || u_Density <= 0.0001) {\n" +
             "        fragColor = vec4(0.0);\n" +
             "        return;\n" +
             "    }\n" +
@@ -138,53 +126,72 @@ public final class VolumetricBeamRenderer {
             "        return;\n" +
             "    }\n" +
             "\n" +
+            "    int steps = clamp(u_VGVolSteps, 8, 16);\n" +
             "    vec3 rayDir = normalize(u_InvViewRot * normalize(viewPos.xyz));\n" +
             "    float jitter = texture(u_NoiseTex, gl_FragCoord.xy / 64.0 + u_NoiseOffset).r;\n" +
-            "    float stepSize = maxDist / float(MARCH_STEPS);\n" +
+            "    float stepSize = maxDist / float(steps);\n" +
             "\n" +
             "    vec3 accum = vec3(0.0);\n" +
             "    float g = (u_Underwater > 0) ? 0.55 : 0.42;\n" +
             "\n" +
-            "    for (int s = 0; s < MARCH_STEPS; s++) {\n" +
+            "    for (int s = 0; s < steps; s++) {\n" +
             "        float t = (float(s) + jitter) * stepSize;\n" +
             "        vec3 samplePos = rayDir * t;\n" +
             "\n" +
-            "        for (int i = 0; i < MAX_VOL_LIGHTS; i++) {\n" +
-            "            if (i >= u_LightCount) break;\n" +
-            "\n" +
-            "            vec3 toPoint = samplePos - u_LightPos[i];\n" +
-            "            float depthAlongAxis = dot(toPoint, u_LightDir[i]);\n" +
-            "            float range = u_LightRange[i];\n" +
-            "            if (depthAlongAxis <= 0.15 || depthAlongAxis >= range) continue;\n" +
+            "        for (int i = 0; i < lightLimit; i++) {\n" +
+            "            vec4 d0 = texelFetch(u_VGLightData, ivec2(0, i), 0);\n" +
+            "            vec4 d1 = texelFetch(u_VGLightData, ivec2(1, i), 0);\n" +
+            "            vec3 toPoint = samplePos - d0.xyz;\n" +
+            "            float depthAlongAxis = dot(toPoint, d1.xyz);\n" +
+            "            float physRange = d0.w;\n" +
+            "            if (depthAlongAxis <= 0.15 || depthAlongAxis >= physRange) continue;\n" +
             "\n" +
             "            float dist = length(toPoint);\n" +
             "            if (dist < 0.15) continue;\n" +
             "            vec3 lDir = toPoint / dist;\n" +
-            "            float spotEffect = dot(lDir, u_LightDir[i]);\n" +
-            "            float inner = u_LightConeInner[i];\n" +
-            "            float outer = u_LightConeOuter[i];\n" +
-            "            if (spotEffect <= inner) continue;\n" +
+            "            float spotEffect = dot(lDir, d1.xyz);\n" +
+            "            float cosOuter = d1.w;\n" +
+            "            if (spotEffect <= cosOuter) continue;\n" +
             "\n" +
-            "            float falloff = smoothstep(inner, outer, spotEffect);\n" +
+            "            vec4 d4 = texelFetch(u_VGLightData, ivec2(4, i), 0);\n" +
+            "            float intensity = d4.w;\n" +
+            "            if (intensity <= 0.005) continue;\n" +
+            "            vec3 col = d4.rgb;\n" +
+            "            if (col.r <= 0.01 && col.g <= 0.01 && col.b <= 0.01) continue;\n" +
+            "\n" +
+            "            vec4 d2 = texelFetch(u_VGLightData, ivec2(2, i), 0);\n" +
+            "            vec4 d3 = texelFetch(u_VGLightData, ivec2(3, i), 0);\n" +
+            "            vec4 d5 = texelFetch(u_VGLightData, ivec2(5, i), 0);\n" +
+            "\n" +
+            "            float rCenter = d3.w;\n" +
+            "            int shadowTile = int(floor(d5.x + 0.5));\n" +
+            "            bool hasShadow = (u_VGShadowCount > 0 && shadowTile >= 0 && shadowTile < 16);\n" +
+            "            float range = (!hasShadow && rCenter > 0.5 && rCenter < physRange) ? rCenter : physRange;\n" +
+            "            if (depthAlongAxis >= range) continue;\n" +
+            "\n" +
+            "            float cosInner = d2.w;\n" +
+            "            float falloff = smoothstep(cosOuter, cosInner, spotEffect);\n" +
             "            if (u_VGHasCookie > 0) {\n" +
-            "                float tanOuter = sqrt(max(0.0001, 1.0 - inner * inner)) / max(inner, 0.05);\n" +
+            "                float tanOuter = d5.z;\n" +
             "                float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +
-            "                vec2 cookieUv = vec2(dot(toPoint, u_LightRight[i]), dot(toPoint, u_LightUp[i])) / coneRadius * 0.5 + 0.5;\n" +
+            "                vec2 cookieUv = vec2(dot(toPoint, d2.xyz), dot(toPoint, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
             "                falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
             "            }\n" +
             "\n" +
-            "            float nearFade = (u_LightIsLocal[i] > 0.5) ? smoothstep(1.2, 4.0, t) : smoothstep(0.3, 1.5, t);\n" +
-            "            float localScale = (u_LightIsLocal[i] > 0.5) ? 0.32 : 1.0;\n" +
+            "            float shadow = sampleVolShadow(i, shadowTile, samplePos);\n" +
+            "            if (shadow <= 0.001) continue;\n" +
+            "\n" +
+            "            bool isLocal = (int(d5.w + 0.5) & 1) != 0;\n" +
+            "            bool inWater = (d5.y > 0.5);\n" +
+            "            float nearFade = isLocal ? smoothstep(1.2, 4.0, t) : smoothstep(0.3, 1.5, t);\n" +
+            "            float localScale = isLocal ? 0.32 : 1.0;\n" +
             "            float rangeFade = 1.0 - smoothstep(range * 0.65, range, depthAlongAxis);\n" +
             "            float atten = 1.0 / (1.0 + 0.14 * dist + 0.035 * dist * dist);\n" +
             "            float phase = 0.45 + 1.4 * hgPhase(dot(rayDir, lDir), g);\n" +
             "\n" +
-            "            float shadow = sampleVolShadow(u_LightOrigIdx[i], samplePos);\n" +
-            "            if (shadow <= 0.001) continue;\n" +
-            "\n" +
-            "            float waterBoost = (u_LightInWater[i] > 0.5) ? 2.1 : 1.0;\n" +
-            "            vec3 waterTint = (u_LightInWater[i] > 0.5) ? vec3(0.62, 0.92, 1.08) : vec3(1.0);\n" +
-            "            accum += (u_LightColor[i] * waterTint) * (u_LightIntensity[i] * localScale * waterBoost * falloff * nearFade * rangeFade * atten * phase * shadow) * stepSize;\n" +
+            "            float waterBoost = inWater ? 2.1 : 1.0;\n" +
+            "            vec3 waterTint = inWater ? vec3(0.62, 0.92, 1.08) : vec3(1.0);\n" +
+            "            accum += (col * waterTint) * (intensity * localScale * waterBoost * falloff * nearFade * rangeFade * atten * phase * shadow) * stepSize;\n" +
             "        }\n" +
             "    }\n" +
             "\n" +
@@ -221,30 +228,19 @@ public final class VolumetricBeamRenderer {
     // Cached raymarch uniform locations
     private static int uDepthTex = -1;
     private static int uNoiseTex = -1;
+    private static int uLightData = -1;
+    private static int uLightCount = -1;
+    private static int uVolMaxLights = -1;
+    private static int uVolSteps = -1;
     private static int uCookieTex = -1;
     private static int uHasCookie = -1;
     private static int uShadowAtlas = -1;
     private static int uShadowCount = -1;
-    private static int uShadowLightIdx = -1;
-    private static int uShadowVP = -1;
-    private static int uLightOrigIdx = -1;
     private static int uInvProj = -1;
     private static int uInvViewRot = -1;
     private static int uNoiseOffset = -1;
     private static int uDensity = -1;
     private static int uUnderwater = -1;
-    private static int uLightCount = -1;
-    private static int uLightPos = -1;
-    private static int uLightDir = -1;
-    private static int uLightUp = -1;
-    private static int uLightRight = -1;
-    private static int uLightColor = -1;
-    private static int uLightConeInner = -1;
-    private static int uLightConeOuter = -1;
-    private static int uLightRange = -1;
-    private static int uLightIntensity = -1;
-    private static int uLightIsLocal = -1;
-    private static int uLightInWater = -1;
     private static int uVolTex = -1;
 
     // Reusable scratch buffers (zero per-frame allocations)
@@ -252,22 +248,13 @@ public final class VolumetricBeamRenderer {
     private static final Matrix3f scratchInvViewRot = new Matrix3f();
     private static final float[] invProjBuf = new float[16];
     private static final float[] invViewRotBuf = new float[9];
-    private static final float[] selPos = new float[MAX_VOL_LIGHTS * 3];
-    private static final float[] selDir = new float[MAX_VOL_LIGHTS * 3];
-    private static final float[] selUp = new float[MAX_VOL_LIGHTS * 3];
-    private static final float[] selRight = new float[MAX_VOL_LIGHTS * 3];
-    private static final float[] selCol = new float[MAX_VOL_LIGHTS * 3];
-    private static final float[] selInner = new float[MAX_VOL_LIGHTS];
-    private static final float[] selOuter = new float[MAX_VOL_LIGHTS];
-    private static final float[] selRange = new float[MAX_VOL_LIGHTS];
-    private static final float[] selIntensity = new float[MAX_VOL_LIGHTS];
-    private static final float[] selIsLocal = new float[MAX_VOL_LIGHTS];
-    private static final float[] selInWater = new float[MAX_VOL_LIGHTS];
-    private static final int[] selectedIdx = new int[MAX_VOL_LIGHTS];
-    private static final float[] selectedDistSq = new float[MAX_VOL_LIGHTS];
     private static final int[] viewportBuf = new int[4];
 
     private VolumetricBeamRenderer() {}
+
+    static String getRaymarchFragSourceForTest() {
+        return RAYMARCH_FRAG;
+    }
 
     /**
      * Renders the half-resolution volumetric flashlight beams and additively composites them
@@ -280,7 +267,8 @@ public final class VolumetricBeamRenderer {
 
         // Mandatory safety guards
         if (VisionGogglesClientAPI.isFlashlightRenderingSuppressed()) return;
-        if (FlashlightUniforms.getActiveCount() <= 0) return;
+        int activeLights = FlashlightUniforms.getActiveCount();
+        if (activeLights <= 0) return;
         if (IrisCompat.isShaderPackInUse()) return;
         if (VisionGogglesClientAPI.isSuppressed(ClientSuppression.Layer.VISION_RENDER)) return;
 
@@ -298,9 +286,6 @@ public final class VolumetricBeamRenderer {
         int prevDrawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevReadFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         if (prevDrawFbo != mainTarget.frameBufferId) return;
-
-        int selCount = selectClosestLights();
-        if (selCount <= 0) return;
 
         if (!ensureInitialized()) return;
 
@@ -341,6 +326,10 @@ public final class VolumetricBeamRenderer {
         boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
 
         try {
+            if (!FlashlightUniforms.bindLightDataTexture()) {
+                return;
+            }
+
             GlStateManager._disableDepthTest();
             GlStateManager._depthMask(false);
             GlStateManager._disableCull();
@@ -367,20 +356,24 @@ public final class VolumetricBeamRenderer {
             }
             if (uNoiseTex != -1) GL20.glUniform1i(uNoiseTex, NOISE_TEX_UNIT);
 
+            // Light data RGBA32F texture on unit 14 + dynamic FPS budgets
+            if (uLightData != -1) GL20.glUniform1i(uLightData, LIGHT_DATA_TEX_UNIT);
+            if (uLightCount != -1) GL20.glUniform1i(uLightCount, activeLights);
+            int volMaxLights = Math.max(0, Math.min(MAX_VOL_LIGHTS, FlashlightVisibility.maxVolumetricLights));
+            int volSteps = Math.max(FlashlightVisibility.MIN_VOLUMETRIC_STEPS,
+                    Math.min(FlashlightVisibility.MAX_VOLUMETRIC_STEPS, FlashlightVisibility.volumetricSteps));
+            if (uVolMaxLights != -1) GL20.glUniform1i(uVolMaxLights, volMaxLights);
+            if (uVolSteps != -1) GL20.glUniform1i(uVolSteps, volSteps);
+
             // Bind optical cookie texture on unit 12
             boolean hasCookie = FlashlightUniforms.bindCookieTexture();
             if (uCookieTex != -1) GL20.glUniform1i(uCookieTex, COOKIE_TEX_UNIT);
             if (uHasCookie != -1) GL20.glUniform1i(uHasCookie, hasCookie ? 1 : 0);
 
-            // Bind 2x2 shadow atlas on unit 13 for volumetric god rays
+            // Bind 4x4 shadow atlas on unit 13 for volumetric god rays
             boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             if (uShadowAtlas != -1) GL20.glUniform1i(uShadowAtlas, SHADOW_TEX_UNIT);
             if (uShadowCount != -1) GL20.glUniform1i(uShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
-            if (hasShadow) {
-                if (uShadowLightIdx != -1) GL20.glUniform1iv(uShadowLightIdx, VisionShadowMapRenderer.INSTANCE.shadowLightIndices);
-                if (uShadowVP != -1) GL20.glUniformMatrix4fv(uShadowVP, false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
-            }
-            if (uLightOrigIdx != -1) GL20.glUniform1iv(uLightOrigIdx, selectedIdx);
 
             // Upload camera & environment uniforms
             if (uInvProj != -1) GL20.glUniformMatrix4fv(uInvProj, false, invProjBuf);
@@ -389,20 +382,6 @@ public final class VolumetricBeamRenderer {
             if (uNoiseOffset != -1) GL20.glUniform2f(uNoiseOffset, frameHash, frameHash * 1.37f);
             if (uDensity != -1) GL20.glUniform1f(uDensity, density);
             if (uUnderwater != -1) GL20.glUniform1i(uUnderwater, underwater ? 1 : 0);
-
-            // Upload selected light arrays
-            if (uLightCount != -1) GL20.glUniform1i(uLightCount, selCount);
-            if (uLightPos != -1) GL20.glUniform3fv(uLightPos, selPos);
-            if (uLightDir != -1) GL20.glUniform3fv(uLightDir, selDir);
-            if (uLightUp != -1) GL20.glUniform3fv(uLightUp, selUp);
-            if (uLightRight != -1) GL20.glUniform3fv(uLightRight, selRight);
-            if (uLightColor != -1) GL20.glUniform3fv(uLightColor, selCol);
-            if (uLightConeInner != -1) GL20.glUniform1fv(uLightConeInner, selInner);
-            if (uLightConeOuter != -1) GL20.glUniform1fv(uLightConeOuter, selOuter);
-            if (uLightRange != -1) GL20.glUniform1fv(uLightRange, selRange);
-            if (uLightIntensity != -1) GL20.glUniform1fv(uLightIntensity, selIntensity);
-            if (uLightIsLocal != -1) GL20.glUniform1fv(uLightIsLocal, selIsLocal);
-            if (uLightInWater != -1) GL20.glUniform1fv(uLightInWater, selInWater);
 
             GlStateManager._glBindVertexArray(emptyVao);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
@@ -477,76 +456,6 @@ public final class VolumetricBeamRenderer {
         initFailed = false;
     }
 
-    private static int selectClosestLights() {
-        int total = FlashlightUniforms.getActiveCount();
-        if (total <= 0) return 0;
-
-        int count = 0;
-        for (int i = 0; i < total; i++) {
-            if (FlashlightUniforms.getIntensity(i) <= 0.005f) continue;
-            float cr = FlashlightUniforms.getColorR(i);
-            float cg = FlashlightUniforms.getColorG(i);
-            float cb = FlashlightUniforms.getColorB(i);
-            if (cr <= 0.01f && cg <= 0.01f && cb <= 0.01f) continue;
-
-            float px = FlashlightUniforms.getPosX(i);
-            float py = FlashlightUniforms.getPosY(i);
-            float pz = FlashlightUniforms.getPosZ(i);
-            float distSq = px * px + py * py + pz * pz;
-            float priorityDistSq = FlashlightUniforms.isLocal(i) ? (distSq * 0.05f) : distSq;
-
-            if (count < MAX_VOL_LIGHTS) {
-                selectedIdx[count] = i;
-                selectedDistSq[count] = priorityDistSq;
-                count++;
-            } else {
-                int farthest = 0;
-                for (int k = 1; k < MAX_VOL_LIGHTS; k++) {
-                    if (selectedDistSq[k] > selectedDistSq[farthest]) farthest = k;
-                }
-                if (priorityDistSq < selectedDistSq[farthest]) {
-                    selectedIdx[farthest] = i;
-                    selectedDistSq[farthest] = priorityDistSq;
-                }
-            }
-        }
-
-        for (int k = 0; k < count; k++) {
-            int src = selectedIdx[k];
-            int ko = k * 3;
-            selPos[ko] = FlashlightUniforms.getPosX(src);
-            selPos[ko + 1] = FlashlightUniforms.getPosY(src);
-            selPos[ko + 2] = FlashlightUniforms.getPosZ(src);
-
-            selDir[ko] = FlashlightUniforms.getDirX(src);
-            selDir[ko + 1] = FlashlightUniforms.getDirY(src);
-            selDir[ko + 2] = FlashlightUniforms.getDirZ(src);
-
-            selUp[ko] = FlashlightUniforms.getUpX(src);
-            selUp[ko + 1] = FlashlightUniforms.getUpY(src);
-            selUp[ko + 2] = FlashlightUniforms.getUpZ(src);
-
-            selRight[ko] = FlashlightUniforms.getRightX(src);
-            selRight[ko + 1] = FlashlightUniforms.getRightY(src);
-            selRight[ko + 2] = FlashlightUniforms.getRightZ(src);
-
-            selCol[ko] = FlashlightUniforms.getColorR(src);
-            selCol[ko + 1] = FlashlightUniforms.getColorG(src);
-            selCol[ko + 2] = FlashlightUniforms.getColorB(src);
-
-            float cosOuter = FlashlightUniforms.getCosOuter(src);
-            selInner[k] = cosOuter;
-            selOuter[k] = FlashlightUniforms.getCosInner(src);
-            float physRange = FlashlightUniforms.getPhysRange(src);
-            float r0 = FlashlightUniforms.getCenterRange(src);
-            selRange[k] = (r0 > 0.5f && r0 < physRange) ? r0 : physRange;
-            selIntensity[k] = FlashlightUniforms.getIntensity(src);
-            selIsLocal[k] = FlashlightUniforms.isLocal(src) ? 1.0f : 0.0f;
-            selInWater[k] = FlashlightUniforms.getInWater(src);
-        }
-        return count;
-    }
-
     private static int resolveNoiseTextureId(Minecraft mc) {
         try {
             if (mc.getTextureManager() == null) return 0;
@@ -574,30 +483,19 @@ public final class VolumetricBeamRenderer {
 
             uDepthTex = GL20.glGetUniformLocation(raymarchProg, "u_DepthTex");
             uNoiseTex = GL20.glGetUniformLocation(raymarchProg, "u_NoiseTex");
+            uLightData = GL20.glGetUniformLocation(raymarchProg, "u_VGLightData");
+            uLightCount = GL20.glGetUniformLocation(raymarchProg, "u_VGLightCount");
+            uVolMaxLights = GL20.glGetUniformLocation(raymarchProg, "u_VGVolMaxLights");
+            uVolSteps = GL20.glGetUniformLocation(raymarchProg, "u_VGVolSteps");
             uCookieTex = GL20.glGetUniformLocation(raymarchProg, "u_VGFlashlightCookie");
             uHasCookie = GL20.glGetUniformLocation(raymarchProg, "u_VGHasCookie");
             uShadowAtlas = GL20.glGetUniformLocation(raymarchProg, "u_VGShadowAtlas");
             uShadowCount = GL20.glGetUniformLocation(raymarchProg, "u_VGShadowCount");
-            uShadowLightIdx = GL20.glGetUniformLocation(raymarchProg, "u_VGShadowLightIdx");
-            uShadowVP = GL20.glGetUniformLocation(raymarchProg, "u_VGShadowVP");
-            uLightOrigIdx = GL20.glGetUniformLocation(raymarchProg, "u_LightOrigIdx");
             uInvProj = GL20.glGetUniformLocation(raymarchProg, "u_InvProj");
             uInvViewRot = GL20.glGetUniformLocation(raymarchProg, "u_InvViewRot");
             uNoiseOffset = GL20.glGetUniformLocation(raymarchProg, "u_NoiseOffset");
             uDensity = GL20.glGetUniformLocation(raymarchProg, "u_Density");
             uUnderwater = GL20.glGetUniformLocation(raymarchProg, "u_Underwater");
-            uLightCount = GL20.glGetUniformLocation(raymarchProg, "u_LightCount");
-            uLightPos = GL20.glGetUniformLocation(raymarchProg, "u_LightPos");
-            uLightDir = GL20.glGetUniformLocation(raymarchProg, "u_LightDir");
-            uLightUp = GL20.glGetUniformLocation(raymarchProg, "u_LightUp");
-            uLightRight = GL20.glGetUniformLocation(raymarchProg, "u_LightRight");
-            uLightColor = GL20.glGetUniformLocation(raymarchProg, "u_LightColor");
-            uLightConeInner = GL20.glGetUniformLocation(raymarchProg, "u_LightConeInner");
-            uLightConeOuter = GL20.glGetUniformLocation(raymarchProg, "u_LightConeOuter");
-            uLightRange = GL20.glGetUniformLocation(raymarchProg, "u_LightRange");
-            uLightIntensity = GL20.glGetUniformLocation(raymarchProg, "u_LightIntensity");
-            uLightIsLocal = GL20.glGetUniformLocation(raymarchProg, "u_LightIsLocal");
-            uLightInWater = GL20.glGetUniformLocation(raymarchProg, "u_LightInWater");
 
             uVolTex = GL20.glGetUniformLocation(compositeProg, "u_VolTex");
             Vision_goggles.LOGGER.info("[Vision Goggles] VolumetricBeamRenderer initialized successfully.");

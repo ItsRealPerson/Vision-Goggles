@@ -34,15 +34,20 @@ import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 
 /**
- * Real-time 2x2 shadow map atlas renderer (1024x1024 = up to 4 closest active flashlights, 512x512 per tile).
+ * Real-time 4x4 shadow map atlas renderer (2048x2048 = up to 16 closest active flashlights, 512x512 per tile,
+ * with automatic fallback to 1024x1024 / 256x256 when {@code GL_MAX_TEXTURE_SIZE < 2048}).
  * Uses ReflectiveSodiumShadowBackend when Sodium/Embeddium/Rubidium/Xenon is available, falling back
- * to VanillaTerrainShadowBackend, plus lightweight entity AABB depth silhouettes.
+ * to VanillaTerrainShadowBackend, plus entity depth silhouettes and staggered round-robin tile refresh.
  */
 public final class VisionShadowMapRenderer {
     public static final VisionShadowMapRenderer INSTANCE = new VisionShadowMapRenderer();
-    public static final int MAX_SHADOW_LIGHTS = 4;
-    public static final int ATLAS_SIZE = 1024;
+    public static final int MAX_SHADOW_LIGHTS = 16;
+    public static final int GRID_SIZE = 4;
     public static final int TILE_SIZE = 512;
+    public static final int ATLAS_SIZE = GRID_SIZE * TILE_SIZE; // 2048
+    public static final int FALLBACK_TILE_SIZE = 256;
+    public static final int FALLBACK_ATLAS_SIZE = GRID_SIZE * FALLBACK_TILE_SIZE; // 1024
+    public static final int MAX_EXTRA_DIRTY_TILES_PER_FRAME = 3;
     public static final int SHADOW_TEX_UNIT = 13;
 
     public static boolean enabled = true;
@@ -52,7 +57,10 @@ public final class VisionShadowMapRenderer {
 
     public final int[] shadowLightIndices = new int[MAX_SHADOW_LIGHTS];
     public final Matrix4f[] lightVP = new Matrix4f[MAX_SHADOW_LIGHTS];
-    public final float[] lightVPFlat = new float[MAX_SHADOW_LIGHTS * 16];
+
+    private int activeTileSize = TILE_SIZE;
+    private int activeAtlasSize = ATLAS_SIZE;
+    private int roundRobinCursor = 1;
 
     private int fboId = 0;
     private int depthTexId = 0;
@@ -186,6 +194,8 @@ public final class VisionShadowMapRenderer {
     private final Vector3f scratchUp = new Vector3f();
     private final int[] selectedIdx = new int[MAX_SHADOW_LIGHTS];
     private final float[] selectedDistSq = new float[MAX_SHADOW_LIGHTS];
+    private final boolean[] tileDirty = new boolean[MAX_SHADOW_LIGHTS];
+    private final boolean[] tileShouldRender = new boolean[MAX_SHADOW_LIGHTS];
     private final int[] viewportBuf = new int[4];
 
     private VisionShadowMapRenderer() {
@@ -218,6 +228,64 @@ public final class VisionShadowMapRenderer {
         return tileCache[index];
     }
 
+    public int getActiveTileSize() {
+        return activeTileSize;
+    }
+
+    public int getActiveAtlasSize() {
+        return activeAtlasSize;
+    }
+
+    static int resolveTileSizeForGpuLimit(int maxTextureSize) {
+        return (maxTextureSize > 0 && maxTextureSize < ATLAS_SIZE) ? FALLBACK_TILE_SIZE : TILE_SIZE;
+    }
+
+    void resetRoundRobinCursorForTest() {
+        roundRobinCursor = 1;
+    }
+
+    /**
+     * Staggered round-robin anti-stutter tile selector:
+     * Tile 0 (local player light) ALWAYS updates immediately when dirty;
+     * remaining dirty tiles in {@code 1..count-1} are capped at {@code maxExtraDirty} per frame
+     * starting at {@link #roundRobinCursor}.
+     */
+    int selectDirtyTiles(int count, boolean[] dirtyFlags, boolean[] outRender, int maxExtraDirty) {
+        int rendered = 0;
+        for (int i = 0; i < count; i++) {
+            outRender[i] = false;
+        }
+        if (count <= 0) return 0;
+
+        if (dirtyFlags[0]) {
+            outRender[0] = true;
+            rendered++;
+        }
+
+        int extraSlots = count - 1;
+        if (extraSlots <= 0 || maxExtraDirty <= 0) {
+            return rendered;
+        }
+
+        int start = 1 + Math.floorMod(roundRobinCursor - 1, extraSlots);
+        int extraRendered = 0;
+        int lastAdvanced = start;
+        for (int step = 0; step < extraSlots; step++) {
+            int tile = 1 + ((start - 1 + step) % extraSlots);
+            lastAdvanced = tile;
+            if (dirtyFlags[tile] && extraRendered < maxExtraDirty) {
+                outRender[tile] = true;
+                extraRendered++;
+                rendered++;
+                if (extraRendered >= maxExtraDirty) {
+                    break;
+                }
+            }
+        }
+        roundRobinCursor = 1 + (lastAdvanced % extraSlots);
+        return rendered;
+    }
+
     public void doRenderShadowPass(LevelRenderer lr, double camX, double camY, double camZ) {
         if (!enabled || lr == null || fboFailed) {
             active = false;
@@ -242,7 +310,7 @@ public final class VisionShadowMapRenderer {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        int dynamicBudget = FlashlightVisibility.computeDynamicShadowBudget(mc.getFps(), MAX_SHADOW_LIGHTS);
+        int dynamicBudget = Math.max(1, Math.min(FlashlightVisibility.maxShadowLights, MAX_SHADOW_LIGHTS));
         int count = selectClosestLights(dynamicBudget);
         if (count <= 0) {
             active = false;
@@ -301,7 +369,7 @@ public final class VisionShadowMapRenderer {
 
         try {
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
-            GlStateManager._viewport(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+            GlStateManager._viewport(0, 0, activeAtlasSize, activeAtlasSize);
             GlStateManager._colorMask(false, false, false, false);
             GlStateManager._enableDepthTest();
             GlStateManager._depthMask(true);
@@ -310,9 +378,15 @@ public final class VisionShadowMapRenderer {
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GL11.glPolygonOffset(2.5f, 4.0f);
 
+            // Evaluate which tiles are dirty, then throttle non-local tile refreshes via round-robin
+            for (int tile = 0; tile < count; tile++) {
+                tileDirty[tile] = isTileDirty(mc, tile, selectedIdx[tile], camX, camY, camZ, currentTick);
+            }
+            selectDirtyTiles(count, tileDirty, tileShouldRender, MAX_EXTRA_DIRTY_TILES_PER_FRAME);
+
             for (int tile = 0; tile < count; tile++) {
                 int lightIdx = selectedIdx[tile];
-                renderOneTile(mc, backend, tile, lightIdx, camX, camY, camZ, currentTick);
+                renderOneTile(mc, backend, tile, lightIdx, tileShouldRender[tile], camX, camY, camZ, currentTick);
             }
             for (int tile = count; tile < MAX_SHADOW_LIGHTS; tile++) {
                 tileCache[tile].invalidate();
@@ -384,8 +458,38 @@ public final class VisionShadowMapRenderer {
         return out.setLookAt(px, py, pz, px + dx, py + dy, pz + dz, upX, upY, upZ);
     }
 
+    private boolean isTileDirty(Minecraft mc, int tile, int lightIdx,
+                                double camX, double camY, double camZ, long currentTick) {
+        float px = FlashlightUniforms.getPosX(lightIdx);
+        float py = FlashlightUniforms.getPosY(lightIdx);
+        float pz = FlashlightUniforms.getPosZ(lightIdx);
+
+        float dx = FlashlightUniforms.getDirX(lightIdx);
+        float dy = FlashlightUniforms.getDirY(lightIdx);
+        float dz = FlashlightUniforms.getDirZ(lightIdx);
+
+        scratchDir.set(dx, dy, dz);
+        if (scratchDir.lengthSquared() < 1e-6f) {
+            scratchDir.set(0, 0, 1);
+        } else {
+            scratchDir.normalize();
+        }
+
+        float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.getCosOuter(lightIdx)));
+        float far = Math.max(4.0f, computeShadowFarPlane(cosOuter));
+        double wx = camX + px;
+        double wy = camY + py;
+        double wz = camZ + pz;
+
+        TileCacheState cache = tileCache[tile];
+        if (cache.needsUpdate(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick, TILE_CACHE_REFRESH_TICKS)) {
+            return true;
+        }
+        return hasMovingEntityInCone(mc, cache.wx, cache.wy, cache.wz, cache.dx, cache.dy, cache.dz, cache.range, cache.cosOuter);
+    }
+
     private void renderOneTile(Minecraft mc, TerrainShadowBackend backend, int tile, int lightIdx,
-                               double camX, double camY, double camZ, long currentTick) {
+                               boolean shouldRedraw, double camX, double camY, double camZ, long currentTick) {
         float px = FlashlightUniforms.getPosX(lightIdx);
         float py = FlashlightUniforms.getPosY(lightIdx);
         float pz = FlashlightUniforms.getPosZ(lightIdx);
@@ -411,22 +515,23 @@ public final class VisionShadowMapRenderer {
 
         scratchProj.setPerspective(fovRad, 1.0f, near, far);
 
-        // Temporal tile cache: compare WORLD-SPACE light position so walking/rotating always
-        // invalidates the tile instead of freezing stale shadows, and when reusing a truly
-        // stationary tile, build lightVP from the cached world pose so VP and depth map match 100%.
         double wx = camX + px;
         double wy = camY + py;
         double wz = camZ + pz;
         TileCacheState cache = tileCache[tile];
-        if (!cache.needsUpdate(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, currentTick, TILE_CACHE_REFRESH_TICKS)
-                && !hasMovingEntityInCone(mc, cache.wx, cache.wy, cache.wz, cache.dx, cache.dy, cache.dz, cache.range, cache.cosOuter)) {
-            buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
-                    cache.dx, cache.dy, cache.dz, scratchView);
-            scratchVP.set(scratchProj).mul(scratchView);
-            lightVP[tile].set(scratchVP);
-            scratchVP.get(lightVPFlat, tile * 16);
-            shadowLightIndices[tile] = lightIdx;
-            FlashlightUniforms.setShadowTile(lightIdx, tile);
+
+        if (!shouldRedraw) {
+            if (cache.valid) {
+                buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
+                        cache.dx, cache.dy, cache.dz, scratchView);
+                scratchVP.set(scratchProj).mul(scratchView);
+                lightVP[tile].set(scratchVP);
+                shadowLightIndices[tile] = lightIdx;
+                FlashlightUniforms.setShadowData(lightIdx, tile, scratchVP);
+            } else {
+                // Deferred initial render: keep shadowTile = -1 until its round-robin turn
+                shadowLightIndices[tile] = -1;
+            }
             return;
         }
 
@@ -435,14 +540,15 @@ public final class VisionShadowMapRenderer {
 
         scratchVP.set(scratchProj).mul(scratchView);
         lightVP[tile].set(scratchVP);
-        scratchVP.get(lightVPFlat, tile * 16);
         shadowLightIndices[tile] = lightIdx;
-        FlashlightUniforms.setShadowTile(lightIdx, tile);
+        FlashlightUniforms.setShadowData(lightIdx, tile, scratchVP);
 
-        int vx = (tile % 2) * TILE_SIZE;
-        int vy = (tile / 2) * TILE_SIZE;
+        int col = tile & 3;
+        int row = tile >> 2;
+        int vx = col * activeTileSize;
+        int vy = row * activeTileSize;
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
-        GlStateManager._viewport(vx, vy, TILE_SIZE, TILE_SIZE);
+        GlStateManager._viewport(vx, vy, activeTileSize, activeTileSize);
         GlStateManager._colorMask(false, false, false, false);
         GlStateManager._enableDepthTest();
         GlStateManager._depthMask(true);
@@ -451,9 +557,9 @@ public final class VisionShadowMapRenderer {
         GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
         GL11.glPolygonOffset(2.5f, 4.0f);
 
-        // Scissor-clear ONLY this 512x512 tile so neighboring cached tiles remain untouched
+        // Scissor-clear ONLY this tile so neighboring cached tiles remain untouched
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(vx, vy, TILE_SIZE, TILE_SIZE);
+        GL11.glScissor(vx, vy, activeTileSize, activeTileSize);
         GL11.glClearDepth(1.0);
         GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -467,7 +573,7 @@ public final class VisionShadowMapRenderer {
 
         // Re-assert FBO, viewport, and depth-only state after terrain backend before rendering real entities
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
-        GlStateManager._viewport(vx, vy, TILE_SIZE, TILE_SIZE);
+        GlStateManager._viewport(vx, vy, activeTileSize, activeTileSize);
         GlStateManager._colorMask(false, false, false, false);
         GlStateManager._enableDepthTest();
         GlStateManager._depthMask(true);
@@ -737,6 +843,20 @@ public final class VisionShadowMapRenderer {
                 }
             }
         }
+        // Insertion-sort selected tiles ascending by priorityDistSq so tile 0 is always
+        // the local player's flashlight (0-latency refresh) and tile indices remain stable.
+        for (int i = 1; i < count; i++) {
+            int keyIdx = selectedIdx[i];
+            float keyDist = selectedDistSq[i];
+            int j = i - 1;
+            while (j >= 0 && selectedDistSq[j] > keyDist) {
+                selectedIdx[j + 1] = selectedIdx[j];
+                selectedDistSq[j + 1] = selectedDistSq[j];
+                j--;
+            }
+            selectedIdx[j + 1] = keyIdx;
+            selectedDistSq[j + 1] = keyDist;
+        }
         return count;
     }
 
@@ -805,12 +925,16 @@ public final class VisionShadowMapRenderer {
         int prevFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
+            int maxTexSize = GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE);
+            activeTileSize = resolveTileSizeForGpuLimit(maxTexSize);
+            activeAtlasSize = GRID_SIZE * activeTileSize;
+
             fboId = GL30.glGenFramebuffers();
             depthTexId = GL11.glGenTextures();
 
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
-                    ATLAS_SIZE, ATLAS_SIZE, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, (ByteBuffer) null);
+                    activeAtlasSize, activeAtlasSize, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, (ByteBuffer) null);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);

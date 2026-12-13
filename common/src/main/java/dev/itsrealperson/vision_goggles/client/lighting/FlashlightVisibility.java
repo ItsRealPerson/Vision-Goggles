@@ -5,17 +5,128 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Fast cone-sphere frustum culling and dynamic shadow-tile budgeting for flashlights.
+ * Fast cone-sphere frustum culling and dynamic FPS-driven budgeting for flashlights,
+ * volumetric beams, and 4x4 shadow atlas tiles.
  */
 public final class FlashlightVisibility {
-    public static final int DEFAULT_MAX_ACTIVE_LIGHTS = 64;
-    /** Configurable GPU cap for simultaneous active lights uploaded to the RGBA32F light texture. */
+    public static final int MIN_ACTIVE_LIGHTS = 32;
+    public static final int MAX_ACTIVE_LIGHTS = 128;
+    public static final int DEFAULT_MAX_ACTIVE_LIGHTS = MAX_ACTIVE_LIGHTS;
+
+    public static final int MIN_VOLUMETRIC_LIGHTS = 8;
+    public static final int MAX_VOLUMETRIC_LIGHTS = 24;
+    public static final int DEFAULT_MAX_VOLUMETRIC_LIGHTS = MAX_VOLUMETRIC_LIGHTS;
+
+    public static final int MIN_VOLUMETRIC_STEPS = 8;
+    public static final int MAX_VOLUMETRIC_STEPS = 16;
+    public static final int DEFAULT_VOLUMETRIC_STEPS = MAX_VOLUMETRIC_STEPS;
+
+    public static final int MIN_SHADOW_LIGHTS = 4;
+    public static final int MAX_SHADOW_LIGHTS = 16;
+    public static final int DEFAULT_MAX_SHADOW_LIGHTS = MAX_SHADOW_LIGHTS;
+
+    /** Frame time EMA threshold above which quality steps down (below ~45 FPS). */
+    public static final float SCALE_DOWN_FRAME_MS = 22.0f;
+    /** Frame time EMA threshold below which quality steps up (above ~60 FPS). */
+    public static final float SCALE_UP_FRAME_MS = 16.5f;
+    private static final float EMA_ALPHA = 0.12f;
+    private static final int ADJUST_COOLDOWN_FRAMES = 10;
+
+    // Discrete smooth quality tiers: 0 (min) -> 4 (max)
+    private static final int[] TIER_ACTIVE_LIGHTS = {32, 48, 64, 96, 128};
+    private static final int[] TIER_VOL_LIGHTS    = {8, 10, 14, 18, 24};
+    private static final int[] TIER_VOL_STEPS     = {8, 10, 12, 14, 16};
+    private static final int[] TIER_SHADOW_LIGHTS = {4, 6, 8, 12, 16};
+    private static final int MAX_TIER = TIER_ACTIVE_LIGHTS.length - 1;
+
+    /** Dynamic GPU cap for simultaneous active lights uploaded to the RGBA32F light texture (32..128). */
     public static volatile int maxActiveLights = DEFAULT_MAX_ACTIVE_LIGHTS;
+    /** Dynamic GPU cap for simultaneous volumetric beams (8..24). */
+    public static volatile int maxVolumetricLights = DEFAULT_MAX_VOLUMETRIC_LIGHTS;
+    /** Dynamic raymarch step count for volumetric beams (8..16). */
+    public static volatile int volumetricSteps = DEFAULT_VOLUMETRIC_STEPS;
+    /** Dynamic GPU cap for simultaneous 4x4 shadow atlas tiles (4..16). */
+    public static volatile int maxShadowLights = DEFAULT_MAX_SHADOW_LIGHTS;
+
+    private static int currentTier = MAX_TIER;
+    private static float emaFrameTimeMs = 16.0f;
+    private static long lastFrameNanos = 0L;
+    private static int cooldownFrames = 0;
 
     private static final float QUARTER_PI = (float) (Math.PI * 0.25);
     private static final float MAX_HALF_ANGLE = (float) (Math.PI * 0.48);
 
     private FlashlightVisibility() {
+    }
+
+    /**
+     * Records the elapsed time since the previous render frame and smoothly adjusts
+     * active light, volumetric, and shadow budgets using EMA + hysteresis.
+     */
+    public static void recordFrame() {
+        long now = System.nanoTime();
+        if (lastFrameNanos != 0L) {
+            float dtMs = (now - lastFrameNanos) * 1.0e-6f;
+            if (dtMs >= 0.5f && dtMs <= 250.0f) {
+                recordFrameTimeMs(dtMs);
+            }
+        }
+        lastFrameNanos = now;
+    }
+
+    /**
+     * Feeds a measured frame duration (in milliseconds) into the EMA + hysteresis scaler.
+     * Steps down smoothly when EMA exceeds {@value #SCALE_DOWN_FRAME_MS} ms (below 45 FPS)
+     * and steps back up when EMA drops below {@value #SCALE_UP_FRAME_MS} ms (above 60 FPS).
+     */
+    public static void recordFrameTimeMs(float frameTimeMs) {
+        if (!Float.isFinite(frameTimeMs) || frameTimeMs <= 0.0f) {
+            return;
+        }
+        float clamped = Math.max(1.0f, Math.min(100.0f, frameTimeMs));
+        emaFrameTimeMs += (clamped - emaFrameTimeMs) * EMA_ALPHA;
+
+        if (cooldownFrames > 0) {
+            cooldownFrames--;
+            return;
+        }
+
+        if (emaFrameTimeMs > SCALE_DOWN_FRAME_MS && currentTier > 0) {
+            currentTier--;
+            applyTier(currentTier);
+            cooldownFrames = ADJUST_COOLDOWN_FRAMES;
+        } else if (emaFrameTimeMs < SCALE_UP_FRAME_MS && currentTier < MAX_TIER) {
+            currentTier++;
+            applyTier(currentTier);
+            cooldownFrames = ADJUST_COOLDOWN_FRAMES;
+        }
+    }
+
+    /**
+     * Resets the dynamic FPS budget scaler back to maximum quality (128 / 24 / 16 / 16).
+     */
+    public static void resetDynamicBudget() {
+        currentTier = MAX_TIER;
+        emaFrameTimeMs = 16.0f;
+        lastFrameNanos = 0L;
+        cooldownFrames = 0;
+        applyTier(currentTier);
+    }
+
+    private static void applyTier(int tier) {
+        int t = Math.max(0, Math.min(MAX_TIER, tier));
+        maxActiveLights = TIER_ACTIVE_LIGHTS[t];
+        maxVolumetricLights = TIER_VOL_LIGHTS[t];
+        volumetricSteps = TIER_VOL_STEPS[t];
+        maxShadowLights = TIER_SHADOW_LIGHTS[t];
+    }
+
+    public static float getEmaFrameTimeMs() {
+        return emaFrameTimeMs;
+    }
+
+    public static int getQualityTier() {
+        return currentTier;
     }
 
     /**

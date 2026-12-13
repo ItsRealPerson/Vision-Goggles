@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -20,26 +21,27 @@ import java.nio.FloatBuffer;
 import java.util.Arrays;
 
 /**
- * Dynamic RGBA32F light-data texture manager ({@code 6 x N} pixels on {@code GL_TEXTURE14})
+ * Dynamic RGBA32F light-data texture manager ({@code 10 x N} pixels on {@code GL_TEXTURE14})
  * for Vision Goggles dynamic spotlights (Vanilla + Sodium/Embeddium/Xenon/Rubidium).
  *
- * <p>Per-light texel layout (24 floats = 6 RGBA32F columns per row {@code i}):
+ * <p>Per-light texel layout (40 floats = 10 RGBA32F columns per row {@code i}):
  * <ul>
  *   <li>Col 0: {@code pos.xyz, physRange}</li>
  *   <li>Col 1: {@code dir.xyz, cosOuter}</li>
  *   <li>Col 2: {@code right.xyz, cosInner}</li>
  *   <li>Col 3: {@code up.xyz, centerRange}</li>
  *   <li>Col 4: {@code color.rgb, intensity}</li>
- *   <li>Col 5: {@code shadowTile (-1..3), inWater (0/1), tanOuter, flags (bit0=local, bit1=wall, bit2=ir)}</li>
+ *   <li>Col 5: {@code shadowTile (-1..15), inWater (0/1), tanOuter, flags (bit0=local, bit1=wall, bit2=ir)}</li>
+ *   <li>Cols 6..9: {@code mat4 lightVP} (4 x vec4 columns in column-major order when {@code shadowTile >= 0})</li>
  * </ul>
  */
 public class FlashlightUniforms {
     public static final int COOKIE_TEX_UNIT = 12;
     public static final int LIGHT_DATA_TEX_UNIT = 14;
-    public static final int LIGHT_DATA_COLS = 6;
-    public static final int FLOATS_PER_LIGHT = LIGHT_DATA_COLS * 4; // 24 floats
+    public static final int LIGHT_DATA_COLS = 10;
+    public static final int FLOATS_PER_LIGHT = LIGHT_DATA_COLS * 4; // 40 floats
     public static final int INITIAL_CAPACITY = 16;
-    public static final int DEFAULT_MAX_LIGHTS = 64;
+    public static final int DEFAULT_MAX_LIGHTS = 128;
     /** Compatibility alias reflecting the default active GPU light budget. */
     public static final int GLSL_MAX = DEFAULT_MAX_LIGHTS;
 
@@ -67,11 +69,11 @@ public class FlashlightUniforms {
     private static final int U_HAS_COOKIE    = 4;
     private static final int U_SHADOW_ATLAS  = 5;
     private static final int U_SHADOW_COUNT  = 6;
-    private static final int U_SHADOW_VP     = 7;
-    private static final int UNIFORM_SLOT_COUNT = 8;
+    private static final int UNIFORM_SLOT_COUNT = 7;
     private static final int MAX_CACHED_PROGRAMS = 512;
     private static final Int2ObjectOpenHashMap<int[]> VANILLA_UNIFORM_CACHE = new Int2ObjectOpenHashMap<>();
     private static final float[] IVIEW_ROT_MAT_SCRATCH = new float[9];
+    private static final float[] MAT4_SCRATCH = new float[16];
     private static int configuredCookieTexId = -1;
 
     public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
@@ -374,6 +376,11 @@ public class FlashlightUniforms {
         lightDataBuffer.put(base + 22, tanOuter);
         lightDataBuffer.put(base + 23, flags);
 
+        // Cols 6..9: lightVP (zero-initialized until shadow pass assigns a tile)
+        for (int f = 24; f < FLOATS_PER_LIGHT; f++) {
+            lightDataBuffer.put(base + f, 0.0f);
+        }
+
         currentCount = idx + 1;
         gpuBufferDirty = true;
     }
@@ -381,13 +388,16 @@ public class FlashlightUniforms {
     /**
      * Prioritizes collected lights by camera distance (with local player lights weighted closer)
      * and compacts the buffer to at most {@code maxLights} entries.
+     * Always sorts when {@code currentCount > 1} so downstream consumers (shadow atlas and volumetric
+     * raymarch) can read the highest-priority lights directly from rows {@code 0..K-1}.
      */
     public static void prioritizeAndCap(int maxLights) {
         int cap = Math.max(1, maxLights);
-        if (currentCount <= cap || lightDataBuffer == null) {
+        if (currentCount <= 1 || lightDataBuffer == null) {
             return;
         }
         int n = currentCount;
+        int outCount = Math.min(n, cap);
         Integer[] order = new Integer[n];
         float[] scores = new float[n];
         for (int i = 0; i < n; i++) {
@@ -400,8 +410,8 @@ public class FlashlightUniforms {
         }
         Arrays.sort(order, (a, b) -> Float.compare(scores[a], scores[b]));
 
-        float[] compacted = new float[cap * FLOATS_PER_LIGHT];
-        for (int k = 0; k < cap; k++) {
+        float[] compacted = new float[outCount * FLOATS_PER_LIGHT];
+        for (int k = 0; k < outCount; k++) {
             int srcBase = order[k] * FLOATS_PER_LIGHT;
             int dstBase = k * FLOATS_PER_LIGHT;
             for (int f = 0; f < FLOATS_PER_LIGHT; f++) {
@@ -411,7 +421,7 @@ public class FlashlightUniforms {
         for (int f = 0; f < compacted.length; f++) {
             lightDataBuffer.put(f, compacted[f]);
         }
-        currentCount = cap;
+        currentCount = outCount;
         gpuBufferDirty = true;
     }
 
@@ -466,6 +476,38 @@ public class FlashlightUniforms {
         if (lightDataBuffer == null || lightIdx < 0 || lightIdx >= currentCount) return;
         lightDataBuffer.put(lightIdx * FLOATS_PER_LIGHT + 20, (float) tile);
         gpuBufferDirty = true;
+    }
+
+    /**
+     * Writes both the assigned shadow atlas tile index (col 5.x) and the column-major
+     * {@code mat4 lightVP} (cols 6..9, 16 floats) directly into the RGBA32F light data row.
+     */
+    public static void setShadowData(int lightIdx, int tile, Matrix4f lightVP) {
+        if (lightDataBuffer == null || lightIdx < 0 || lightIdx >= currentCount) return;
+        int base = lightIdx * FLOATS_PER_LIGHT;
+        lightDataBuffer.put(base + 20, (float) tile);
+        if (lightVP != null) {
+            lightVP.get(MAT4_SCRATCH);
+            for (int f = 0; f < 16; f++) {
+                lightDataBuffer.put(base + 24 + f, MAT4_SCRATCH[f]);
+            }
+        }
+        gpuBufferDirty = true;
+    }
+
+    /**
+     * Reads back the 16 column-major floats of {@code lightVP} stored in cols 6..9 for a light row.
+     */
+    public static void getShadowVP(int lightIdx, float[] out16) {
+        if (out16 == null || out16.length < 16) return;
+        if (lightDataBuffer == null || lightIdx < 0 || lightIdx >= currentCount) {
+            Arrays.fill(out16, 0, 16, 0.0f);
+            return;
+        }
+        int base = lightIdx * FLOATS_PER_LIGHT + 24;
+        for (int f = 0; f < 16; f++) {
+            out16[f] = lightDataBuffer.get(base + f);
+        }
     }
 
     /**
@@ -571,7 +613,6 @@ public class FlashlightUniforms {
         locs[U_HAS_COOKIE]    = GL20.glGetUniformLocation(prog, "u_VGHasCookie");
         locs[U_SHADOW_ATLAS]  = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
         locs[U_SHADOW_COUNT]  = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
-        locs[U_SHADOW_VP]     = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
         VANILLA_UNIFORM_CACHE.put(prog, locs);
         return locs;
     }
@@ -663,11 +704,7 @@ public class FlashlightUniforms {
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
         int locShadowAtlas = locs[U_SHADOW_ATLAS];
         int locShadowCount = locs[U_SHADOW_COUNT];
-        int locShadowVP    = locs[U_SHADOW_VP];
         if (locShadowAtlas != -1) GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
         if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
-        if (hasShadow && locShadowVP != -1) {
-            GL20.glUniformMatrix4fv(locShadowVP, false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
-        }
     }
 }

@@ -17,8 +17,7 @@ public class SodiumFlashlightUniforms {
     private static final int LOC_HAS_COOKIE   = 3;
     private static final int LOC_SHADOW_ATLAS = 4;
     private static final int LOC_SHADOW_COUNT = 5;
-    private static final int LOC_SHADOW_VP    = 6;
-    private static final int LOC_COUNT_TOTAL  = 7;
+    private static final int LOC_COUNT_TOTAL  = 6;
 
     public static void upload(int program) {
         int[] locs = locCache.computeIfAbsent(program, p -> {
@@ -29,7 +28,6 @@ public class SodiumFlashlightUniforms {
             l[LOC_HAS_COOKIE]   = GL20.glGetUniformLocation(p, "u_VGHasCookie");
             l[LOC_SHADOW_ATLAS] = GL20.glGetUniformLocation(p, "u_VGShadowAtlas");
             l[LOC_SHADOW_COUNT] = GL20.glGetUniformLocation(p, "u_VGShadowCount");
-            l[LOC_SHADOW_VP]    = GL20.glGetUniformLocation(p, "u_VGShadowVP");
             return l;
         });
 
@@ -65,8 +63,5 @@ public class SodiumFlashlightUniforms {
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
         if (locs[LOC_SHADOW_ATLAS] != -1) GL20.glUniform1i(locs[LOC_SHADOW_ATLAS], VisionShadowMapRenderer.SHADOW_TEX_UNIT);
         if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
-        if (hasShadow && locs[LOC_SHADOW_VP] != -1) {
-            GL20.glUniformMatrix4fv(locs[LOC_SHADOW_VP], false, VisionShadowMapRenderer.INSTANCE.lightVPFlat);
-        }
     }
 }
