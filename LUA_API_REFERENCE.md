@@ -286,7 +286,7 @@ Permite reproducir efectos de sonido tacticos locales (UI):
 Permite consultar o ajustar en cliente el limite de ranuras de las Gafas Modulares:
 
 * `goggles.getMaxModules(type)`: Devuelve el maximo de ranuras para `"modular"` (por defecto `2`) o `"pro"` (por defecto `4`).
-* `goggles.setMaxModules(type, count)`: Ajusta la capacidad de ranuras en cliente para `"modular"` o `"pro"`. *(Para sincronizar en servidor multijugador, usa el comando de administrador `/vg slots modular|pro <cantidad>`).*
+* `goggles.setMaxModules(type, count)`: Ajusta la capacidad de ranuras **solo en memoria** fuera de modo autoritativo (sin llamar a `ModConfig.save()`) para `"modular"` o `"pro"`. *(Para sincronizar en servidor multijugador, usa el comando de administrador `/vg slots modular|pro <cantidad>`).*
 
 ---
 
@@ -439,7 +439,12 @@ module = {
 3. **Presupuesto de CPU (`100,000` instrucciones por callback)**: `SandboxedDebugLib` aborta automaticamente cualquier bucle infinito o funcion que supere 100,000 instrucciones bytecode.
    * **Patron recomendado**: Ejecuta `world.getEntitiesInRadius` o barridos `world.getBlock` dentro de `onTick` (20 veces/seg) o mediante *time-slicing* (una capa por tick), guarda los resultados en una tabla `local`, y usa `onRenderHud` solo para proyectar y dibujar.
 4. **Presupuesto de GPU (`1,000` comandos HUD por fotograma)**: `LuaHudCanvas` admite hasta 1,000 primitivas `draw*` por frame entre todos los modulos activos.
-5. **Seguridad del Sandbox**: Las librerias `io`, `package`, `require`, `luajava`, `debug`, `loadfile` y `dofile` estan anuladas; `os` conserva unicamente `clock`, `time`, `difftime` y `date`.
+5. **Seguridad del Sandbox**: Las librerias y funciones `io`, `package`, `require`, `luajava`, `debug`, `loadfile`, `dofile`, `load`, `loadstring`, `coroutine`, `collectgarbage` y `string.dump` estan anuladas; `os` conserva unicamente `clock`, `time`, `difftime` y `date`.
+6. **Limites de Patrones y Formateo de Cadenas (anti-ReDoS / anti-OOM)**:
+   * Patrones Lua (`string.find`, `match`, `gmatch`, `gsub`): sujeto maximo `MAX_PATTERN_SUBJECT = 128` caracteres, patron maximo `MAX_PATTERN_LENGTH = 32` caracteres y maximo `MAX_PATTERN_QUANTIFIERS = 2` cuantificadores (por ejemplo, `(%d+)-(%d+)` es rechazado).
+   * `string.rep`: longitud de salida limitada a `<= 64 KB`.
+   * `string.format`: ancho y precision acotados a `<= 99` (con formateo `Locale.ROOT`).
+7. **Consentimiento en Multijugador (`acceptServerLuaScripts`)**: La opcion cliente `acceptServerLuaScripts` (en `config/vision_goggles_client.json`, por defecto `true`) permite rechazar la ejecucion de scripts Lua enviados por servidores remotos cuando se establece en `false`.
 
 ### Catalogo de los 6 Scripts Oficiales Incluidos (`assets/vision_goggles/lua_examples/`):
 
