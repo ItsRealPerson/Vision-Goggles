@@ -3,6 +3,7 @@ package dev.itsrealperson.vision_goggles.client.lighting;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.util.FlashlightMode;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -57,6 +58,21 @@ public class FlashlightUniforms {
     private static int lightDataTexId = 0;
     private static int gpuTexCapacity = 0;
     private static boolean gpuBufferDirty = false;
+
+    // Cached GL uniform locations per vanilla shader programId
+    private static final int U_LIGHT_COUNT   = 0;
+    private static final int U_LIGHT_DATA    = 1;
+    private static final int U_IVIEW_ROT_MAT = 2;
+    private static final int U_COOKIE        = 3;
+    private static final int U_HAS_COOKIE    = 4;
+    private static final int U_SHADOW_ATLAS  = 5;
+    private static final int U_SHADOW_COUNT  = 6;
+    private static final int U_SHADOW_VP     = 7;
+    private static final int UNIFORM_SLOT_COUNT = 8;
+    private static final int MAX_CACHED_PROGRAMS = 512;
+    private static final Int2ObjectOpenHashMap<int[]> VANILLA_UNIFORM_CACHE = new Int2ObjectOpenHashMap<>();
+    private static final float[] IVIEW_ROT_MAT_SCRATCH = new float[9];
+    private static int configuredCookieTexId = -1;
 
     public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
 
@@ -535,6 +551,29 @@ public class FlashlightUniforms {
         capacity = 0;
         currentCount = 0;
         gpuBufferDirty = false;
+        VANILLA_UNIFORM_CACHE.clear();
+        configuredCookieTexId = -1;
+    }
+
+    private static int[] getVanillaUniformLocations(int prog) {
+        int[] locs = VANILLA_UNIFORM_CACHE.get(prog);
+        if (locs != null) {
+            return locs;
+        }
+        if (VANILLA_UNIFORM_CACHE.size() >= MAX_CACHED_PROGRAMS) {
+            VANILLA_UNIFORM_CACHE.clear();
+        }
+        locs = new int[UNIFORM_SLOT_COUNT];
+        locs[U_LIGHT_COUNT]   = GL20.glGetUniformLocation(prog, "u_VGLightCount");
+        locs[U_LIGHT_DATA]    = GL20.glGetUniformLocation(prog, "u_VGLightData");
+        locs[U_IVIEW_ROT_MAT] = GL20.glGetUniformLocation(prog, "IViewRotMat");
+        locs[U_COOKIE]        = GL20.glGetUniformLocation(prog, "u_VGFlashlightCookie");
+        locs[U_HAS_COOKIE]    = GL20.glGetUniformLocation(prog, "u_VGHasCookie");
+        locs[U_SHADOW_ATLAS]  = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
+        locs[U_SHADOW_COUNT]  = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
+        locs[U_SHADOW_VP]     = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
+        VANILLA_UNIFORM_CACHE.put(prog, locs);
+        return locs;
     }
 
     /** Binds the optical flashlight cookie texture to GL_TEXTURE12 and restores the previous active texture unit and unit 0 binding. */
@@ -558,11 +597,14 @@ public class FlashlightUniforms {
 
             GlStateManager._activeTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
             GlStateManager._bindTexture(texId);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
-            GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, BLACK_BORDER);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            if (configuredCookieTexId != texId) {
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+                GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, BLACK_BORDER);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+                configuredCookieTexId = texId;
+            }
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -575,18 +617,19 @@ public class FlashlightUniforms {
     public static void applyToVanilla(ShaderInstance shader) {
         if (shader == null) return;
         int prog = shader.getId();
+        int[] locs = getVanillaUniformLocations(prog);
 
         if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
-            int locCount = GL20.glGetUniformLocation(prog, "u_VGLightCount");
+            int locCount = locs[U_LIGHT_COUNT];
             if (locCount != -1) GL20.glUniform1i(locCount, 0);
-            int locShadowCount = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
+            int locShadowCount = locs[U_SHADOW_COUNT];
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
             return;
         }
 
         int effectiveCount = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.isFlashlightRenderingSuppressed()
                 ? 0 : currentCount;
-        int locCount = GL20.glGetUniformLocation(prog, "u_VGLightCount");
+        int locCount = locs[U_LIGHT_COUNT];
         if (locCount == -1) return;
         if (effectiveCount == 0) {
             GL20.glUniform1i(locCount, 0);
@@ -600,28 +643,27 @@ public class FlashlightUniforms {
         }
 
         GL20.glUniform1i(locCount, effectiveCount);
-        int locLightData = GL20.glGetUniformLocation(prog, "u_VGLightData");
+        int locLightData = locs[U_LIGHT_DATA];
         if (locLightData != -1) {
             GL20.glUniform1i(locLightData, LIGHT_DATA_TEX_UNIT);
         }
 
-        int locRot = GL20.glGetUniformLocation(prog, "IViewRotMat");
+        int locRot = locs[U_IVIEW_ROT_MAT];
         if (locRot != -1) {
-            float[] m = new float[9];
-            RenderSystem.getInverseViewRotationMatrix().get(m);
-            GL20.glUniformMatrix3fv(locRot, false, m);
+            RenderSystem.getInverseViewRotationMatrix().get(IVIEW_ROT_MAT_SCRATCH);
+            GL20.glUniformMatrix3fv(locRot, false, IVIEW_ROT_MAT_SCRATCH);
         }
 
         boolean hasCookie = bindCookieTexture();
-        int locCookie    = GL20.glGetUniformLocation(prog, "u_VGFlashlightCookie");
-        int locHasCookie = GL20.glGetUniformLocation(prog, "u_VGHasCookie");
+        int locCookie    = locs[U_COOKIE];
+        int locHasCookie = locs[U_HAS_COOKIE];
         if (locCookie != -1)    GL20.glUniform1i(locCookie, COOKIE_TEX_UNIT);
         if (locHasCookie != -1) GL20.glUniform1i(locHasCookie, hasCookie ? 1 : 0);
 
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
-        int locShadowAtlas = GL20.glGetUniformLocation(prog, "u_VGShadowAtlas");
-        int locShadowCount = GL20.glGetUniformLocation(prog, "u_VGShadowCount");
-        int locShadowVP    = GL20.glGetUniformLocation(prog, "u_VGShadowVP");
+        int locShadowAtlas = locs[U_SHADOW_ATLAS];
+        int locShadowCount = locs[U_SHADOW_COUNT];
+        int locShadowVP    = locs[U_SHADOW_VP];
         if (locShadowAtlas != -1) GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
         if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
         if (hasShadow && locShadowVP != -1) {

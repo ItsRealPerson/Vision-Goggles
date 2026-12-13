@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaTable;
@@ -17,8 +16,7 @@ import org.luaj.vm2.Varargs;
 import org.luaj.vm2.lib.VarArgFunction;
 import org.luaj.vm2.lib.ZeroArgFunction;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -31,15 +29,97 @@ public class LuaHudCanvas {
     }
 
     public static final int MAX_FRAME_COMMANDS = 1000;
-    private static final List<DrawCommand> FRAME_COMMANDS = new ArrayList<>();
 
-    private static boolean queueCommand(DrawCommand cmd) {
-        synchronized (FRAME_COMMANDS) {
-            if (FRAME_COMMANDS.size() < MAX_FRAME_COMMANDS) {
-                FRAME_COMMANDS.add(cmd);
-                return true;
+    static final int OP_TEXT         = 1;
+    static final int OP_RECT         = 2;
+    static final int OP_PROGRESS_BAR = 3;
+    static final int OP_LINE         = 4;
+    static final int OP_CIRCLE       = 5;
+    static final int OP_DISC         = 6;
+
+    private static final int CIRCLE_SEGMENTS = 32;
+    private static final float[] CIRCLE_COS = new float[CIRCLE_SEGMENTS + 1];
+    private static final float[] CIRCLE_SIN = new float[CIRCLE_SEGMENTS + 1];
+
+    static {
+        double step = (2.0 * Math.PI) / CIRCLE_SEGMENTS;
+        for (int i = 0; i <= CIRCLE_SEGMENTS; i++) {
+            double angle = i * step;
+            CIRCLE_COS[i] = (float) Math.cos(angle);
+            CIRCLE_SIN[i] = (float) Math.sin(angle);
+        }
+    }
+
+    /**
+     * Reusable Structure-of-Arrays command buffer that eliminates per-primitive lambda allocations
+     * on every HUD frame while preserving exact draw ordering and command capacity caps.
+     */
+    static final class CommandPool {
+        final int maxCapacity;
+        int[] op;
+        float[] p0;
+        float[] p1;
+        float[] p2;
+        float[] p3;
+        float[] p4;
+        int[] color;
+        String[] text;
+        int count;
+
+        CommandPool(int initialCapacity, int maxCapacity) {
+            this.maxCapacity = Math.max(1, maxCapacity);
+            int cap = Math.min(this.maxCapacity, Math.max(1, initialCapacity));
+            this.op = new int[cap];
+            this.p0 = new float[cap];
+            this.p1 = new float[cap];
+            this.p2 = new float[cap];
+            this.p3 = new float[cap];
+            this.p4 = new float[cap];
+            this.color = new int[cap];
+            this.text = new String[cap];
+            this.count = 0;
+        }
+
+        boolean push(int opcode, float a0, float a1, float a2, float a3, float a4, int argb, String str) {
+            if (count >= maxCapacity) {
+                return false;
             }
-            return false;
+            if (count == op.length) {
+                int newCap = Math.min(maxCapacity, op.length << 1);
+                op = Arrays.copyOf(op, newCap);
+                p0 = Arrays.copyOf(p0, newCap);
+                p1 = Arrays.copyOf(p1, newCap);
+                p2 = Arrays.copyOf(p2, newCap);
+                p3 = Arrays.copyOf(p3, newCap);
+                p4 = Arrays.copyOf(p4, newCap);
+                color = Arrays.copyOf(color, newCap);
+                text = Arrays.copyOf(text, newCap);
+            }
+            int idx = count++;
+            op[idx] = opcode;
+            p0[idx] = a0;
+            p1[idx] = a1;
+            p2[idx] = a2;
+            p3[idx] = a3;
+            p4[idx] = a4;
+            color[idx] = argb;
+            text[idx] = str;
+            return true;
+        }
+
+        void reset() {
+            if (count > 0) {
+                Arrays.fill(text, 0, count, null);
+                count = 0;
+            }
+        }
+    }
+
+    private static final CommandPool FRAME_POOL = new CommandPool(64, MAX_FRAME_COMMANDS);
+
+    private static boolean queueCommand(int opcode, float p0, float p1, float p2, float p3, float p4, int color, String text) {
+        synchronized (FRAME_POOL) {
+            return FRAME_POOL.push(opcode, p0, p1, p2, p3, p4, color, text);
         }
     }
 
@@ -76,15 +156,7 @@ public class LuaHudCanvas {
                 int color = parseColor(args.optjstring(4, "#00FF00"));
                 float scale = (float) args.optdouble(5, 1.0);
 
-                queueCommand((g, mc) -> {
-                    g.pose().pushPose();
-                    g.pose().translate(x, y, 0);
-                    if (scale != 1.0f) {
-                        g.pose().scale(scale, scale, 1.0f);
-                    }
-                    g.drawString(mc.font, text, 0, 0, color, false);
-                    g.pose().popPose();
-                });
+                queueCommand(OP_TEXT, x, y, scale, 0f, 0f, color, text);
                 return LuaValue.NIL;
             }
         });
@@ -98,7 +170,7 @@ public class LuaHudCanvas {
                 int h = args.checkint(4);
                 int color = parseColor(args.optjstring(5, "#FFFFFF"));
 
-                queueCommand((g, mc) -> g.fill(x, y, x + w, y + h, color));
+                queueCommand(OP_RECT, x, y, w, h, 0f, color, null);
                 return LuaValue.NIL;
             }
         });
@@ -113,15 +185,7 @@ public class LuaHudCanvas {
                 float progress = Math.max(0.0f, Math.min(1.0f, (float) args.checkdouble(5)));
                 int color = parseColor(args.optjstring(6, "#00FF88"));
 
-                queueCommand((g, mc) -> {
-                    // Background outline
-                    g.fill(x, y, x + w, y + h, 0x88111111);
-                    // Progress fill
-                    int fillW = (int) (w * progress);
-                    if (fillW > 0) {
-                        g.fill(x, y, x + fillW, y + h, color);
-                    }
-                });
+                queueCommand(OP_PROGRESS_BAR, x, y, w, h, progress, color, null);
                 return LuaValue.NIL;
             }
         });
@@ -145,45 +209,13 @@ public class LuaHudCanvas {
         hud.set("drawLine", new VarArgFunction() {
             @Override
             public Varargs invoke(Varargs args) {
-                final int x1 = args.checkint(1);
-                final int y1 = args.checkint(2);
-                final int x2 = args.checkint(3);
-                final int y2 = args.checkint(4);
-                final int color = parseColor(args.optjstring(5, "#FFFFFF"));
+                int x1 = args.checkint(1);
+                int y1 = args.checkint(2);
+                int x2 = args.checkint(3);
+                int y2 = args.checkint(4);
+                int color = parseColor(args.optjstring(5, "#FFFFFF"));
 
-                queueCommand((g, mc) -> {
-                    float dx = x2 - x1;
-                    float dy = y2 - y1;
-                    float len = (float) Math.sqrt(dx * dx + dy * dy);
-                    if (len < 0.001f) return;
-
-                    float nx = -dy / len * 0.5f;
-                    float ny = dx / len * 0.5f;
-
-                    int a = (color >> 24) & 0xFF;
-                    int r = (color >> 16) & 0xFF;
-                    int gr = (color >> 8) & 0xFF;
-                    int b = color & 0xFF;
-
-                    Matrix4f matrix = g.pose().last().pose();
-                    g.flush();
-                    RenderSystem.enableBlend();
-                    RenderSystem.defaultBlendFunc();
-                    RenderSystem.disableCull();
-                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-                    Tesselator tesselator = Tesselator.getInstance();
-                    BufferBuilder builder = tesselator.getBuilder();
-                    builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-                    builder.vertex(matrix, x1 + nx, y1 + ny, 0).color(r, gr, b, a).endVertex();
-                    builder.vertex(matrix, x1 - nx, y1 - ny, 0).color(r, gr, b, a).endVertex();
-                    builder.vertex(matrix, x2 - nx, y2 - ny, 0).color(r, gr, b, a).endVertex();
-                    builder.vertex(matrix, x2 + nx, y2 + ny, 0).color(r, gr, b, a).endVertex();
-                    tesselator.end();
-
-                    RenderSystem.enableCull();
-                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-                });
+                queueCommand(OP_LINE, x1, y1, x2, y2, 0f, color, null);
                 return LuaValue.NIL;
             }
         });
@@ -192,51 +224,12 @@ public class LuaHudCanvas {
         hud.set("drawCircle", new VarArgFunction() {
             @Override
             public Varargs invoke(Varargs args) {
-                final int cx = args.checkint(1);
-                final int cy = args.checkint(2);
-                int r = args.checkint(3);
-                final int radius = Math.min(512, Math.max(1, r));
-                final int color = parseColor(args.optjstring(4, "#FFFFFF"));
+                int cx = args.checkint(1);
+                int cy = args.checkint(2);
+                int radius = Math.min(512, Math.max(1, args.checkint(3)));
+                int color = parseColor(args.optjstring(4, "#FFFFFF"));
 
-                queueCommand((g, mc) -> {
-                    final int segments = 32;
-                    final float rIn = radius - 0.5f;
-                    final float rOut = radius + 0.5f;
-                    final double step = (2.0 * Math.PI) / segments;
-
-                    int a = (color >> 24) & 0xFF;
-                    int red = (color >> 16) & 0xFF;
-                    int gr = (color >> 8) & 0xFF;
-                    int b = color & 0xFF;
-
-                    Matrix4f matrix = g.pose().last().pose();
-                    g.flush();
-                    RenderSystem.enableBlend();
-                    RenderSystem.defaultBlendFunc();
-                    RenderSystem.disableCull();
-                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-                    Tesselator tesselator = Tesselator.getInstance();
-                    BufferBuilder builder = tesselator.getBuilder();
-                    builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-                    for (int i = 0; i < segments; i++) {
-                        double a1 = i * step;
-                        double a2 = (i + 1) * step;
-                        float cos1 = (float) Math.cos(a1);
-                        float sin1 = (float) Math.sin(a1);
-                        float cos2 = (float) Math.cos(a2);
-                        float sin2 = (float) Math.sin(a2);
-
-                        builder.vertex(matrix, cx + cos1 * rIn, cy + sin1 * rIn, 0).color(red, gr, b, a).endVertex();
-                        builder.vertex(matrix, cx + cos1 * rOut, cy + sin1 * rOut, 0).color(red, gr, b, a).endVertex();
-                        builder.vertex(matrix, cx + cos2 * rOut, cy + sin2 * rOut, 0).color(red, gr, b, a).endVertex();
-                        builder.vertex(matrix, cx + cos2 * rIn, cy + sin2 * rIn, 0).color(red, gr, b, a).endVertex();
-                    }
-                    tesselator.end();
-
-                    RenderSystem.enableCull();
-                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-                });
+                queueCommand(OP_CIRCLE, cx, cy, radius, 0f, 0f, color, null);
                 return LuaValue.NIL;
             }
         });
@@ -245,48 +238,12 @@ public class LuaHudCanvas {
         hud.set("drawDisc", new VarArgFunction() {
             @Override
             public Varargs invoke(Varargs args) {
-                final int cx = args.checkint(1);
-                final int cy = args.checkint(2);
-                int r = args.checkint(3);
-                final int radius = Math.min(512, Math.max(1, r));
-                final int color = parseColor(args.optjstring(4, "#FFFFFF"));
+                int cx = args.checkint(1);
+                int cy = args.checkint(2);
+                int radius = Math.min(512, Math.max(1, args.checkint(3)));
+                int color = parseColor(args.optjstring(4, "#FFFFFF"));
 
-                queueCommand((g, mc) -> {
-                    final int segments = 32;
-                    final double step = (2.0 * Math.PI) / segments;
-
-                    int a = (color >> 24) & 0xFF;
-                    int red = (color >> 16) & 0xFF;
-                    int gr = (color >> 8) & 0xFF;
-                    int b = color & 0xFF;
-
-                    Matrix4f matrix = g.pose().last().pose();
-                    g.flush();
-                    RenderSystem.enableBlend();
-                    RenderSystem.defaultBlendFunc();
-                    RenderSystem.disableCull();
-                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-                    Tesselator tesselator = Tesselator.getInstance();
-                    BufferBuilder builder = tesselator.getBuilder();
-                    builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                    for (int i = 0; i < segments; i++) {
-                        double a1 = i * step;
-                        double a2 = (i + 1) * step;
-                        float x1 = cx + (float) Math.cos(a1) * radius;
-                        float y1 = cy + (float) Math.sin(a1) * radius;
-                        float x2 = cx + (float) Math.cos(a2) * radius;
-                        float y2 = cy + (float) Math.sin(a2) * radius;
-
-                        builder.vertex(matrix, cx, cy, 0).color(red, gr, b, a).endVertex();
-                        builder.vertex(matrix, x1, y1, 0).color(red, gr, b, a).endVertex();
-                        builder.vertex(matrix, x2, y2, 0).color(red, gr, b, a).endVertex();
-                    }
-                    tesselator.end();
-
-                    RenderSystem.enableCull();
-                    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-                });
+                queueCommand(OP_DISC, cx, cy, radius, 0f, 0f, color, null);
                 return LuaValue.NIL;
             }
         });
@@ -308,14 +265,15 @@ public class LuaHudCanvas {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        // Render queued frame commands
-        synchronized (FRAME_COMMANDS) {
-            for (DrawCommand cmd : FRAME_COMMANDS) {
+        // Render queued frame commands from the flat zero-alloc pool
+        synchronized (FRAME_POOL) {
+            int n = FRAME_POOL.count;
+            for (int i = 0; i < n; i++) {
                 try {
-                    cmd.execute(g, mc);
+                    executePooledCommand(g, mc, FRAME_POOL, i);
                 } catch (Exception ignored) {}
             }
-            FRAME_COMMANDS.clear();
+            FRAME_POOL.reset();
         }
 
         // Render active tactical alert banner
@@ -342,6 +300,159 @@ public class LuaHudCanvas {
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
+    }
+
+    private static void executePooledCommand(GuiGraphics g, Minecraft mc, CommandPool pool, int idx) {
+        int opcode = pool.op[idx];
+        int color = pool.color[idx];
+        switch (opcode) {
+            case OP_TEXT -> {
+                float x = pool.p0[idx];
+                float y = pool.p1[idx];
+                float scale = pool.p2[idx];
+                String text = pool.text[idx];
+                if (text == null) return;
+                g.pose().pushPose();
+                g.pose().translate(x, y, 0);
+                if (scale != 1.0f) {
+                    g.pose().scale(scale, scale, 1.0f);
+                }
+                g.drawString(mc.font, text, 0, 0, color, false);
+                g.pose().popPose();
+            }
+            case OP_RECT -> {
+                int x = (int) pool.p0[idx];
+                int y = (int) pool.p1[idx];
+                int w = (int) pool.p2[idx];
+                int h = (int) pool.p3[idx];
+                g.fill(x, y, x + w, y + h, color);
+            }
+            case OP_PROGRESS_BAR -> {
+                int x = (int) pool.p0[idx];
+                int y = (int) pool.p1[idx];
+                int w = (int) pool.p2[idx];
+                int h = (int) pool.p3[idx];
+                float progress = pool.p4[idx];
+                // Background outline
+                g.fill(x, y, x + w, y + h, 0x88111111);
+                // Progress fill
+                int fillW = (int) (w * progress);
+                if (fillW > 0) {
+                    g.fill(x, y, x + fillW, y + h, color);
+                }
+            }
+            case OP_LINE -> {
+                float x1 = pool.p0[idx];
+                float y1 = pool.p1[idx];
+                float x2 = pool.p2[idx];
+                float y2 = pool.p3[idx];
+                float dx = x2 - x1;
+                float dy = y2 - y1;
+                float len = (float) Math.sqrt(dx * dx + dy * dy);
+                if (len < 0.001f) return;
+
+                float nx = -dy / len * 0.5f;
+                float ny = dx / len * 0.5f;
+
+                int a = (color >> 24) & 0xFF;
+                int r = (color >> 16) & 0xFF;
+                int gr = (color >> 8) & 0xFF;
+                int b = color & 0xFF;
+
+                Matrix4f matrix = g.pose().last().pose();
+                g.flush();
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.disableCull();
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+                Tesselator tesselator = Tesselator.getInstance();
+                BufferBuilder builder = tesselator.getBuilder();
+                builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                builder.vertex(matrix, x1 + nx, y1 + ny, 0).color(r, gr, b, a).endVertex();
+                builder.vertex(matrix, x1 - nx, y1 - ny, 0).color(r, gr, b, a).endVertex();
+                builder.vertex(matrix, x2 - nx, y2 - ny, 0).color(r, gr, b, a).endVertex();
+                builder.vertex(matrix, x2 + nx, y2 + ny, 0).color(r, gr, b, a).endVertex();
+                tesselator.end();
+
+                RenderSystem.enableCull();
+                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            case OP_CIRCLE -> {
+                float cx = pool.p0[idx];
+                float cy = pool.p1[idx];
+                float radius = pool.p2[idx];
+                float rIn = radius - 0.5f;
+                float rOut = radius + 0.5f;
+
+                int a = (color >> 24) & 0xFF;
+                int red = (color >> 16) & 0xFF;
+                int gr = (color >> 8) & 0xFF;
+                int b = color & 0xFF;
+
+                Matrix4f matrix = g.pose().last().pose();
+                g.flush();
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.disableCull();
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+                Tesselator tesselator = Tesselator.getInstance();
+                BufferBuilder builder = tesselator.getBuilder();
+                builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+                for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+                    float cos1 = CIRCLE_COS[i];
+                    float sin1 = CIRCLE_SIN[i];
+                    float cos2 = CIRCLE_COS[i + 1];
+                    float sin2 = CIRCLE_SIN[i + 1];
+
+                    builder.vertex(matrix, cx + cos1 * rIn, cy + sin1 * rIn, 0).color(red, gr, b, a).endVertex();
+                    builder.vertex(matrix, cx + cos1 * rOut, cy + sin1 * rOut, 0).color(red, gr, b, a).endVertex();
+                    builder.vertex(matrix, cx + cos2 * rOut, cy + sin2 * rOut, 0).color(red, gr, b, a).endVertex();
+                    builder.vertex(matrix, cx + cos2 * rIn, cy + sin2 * rIn, 0).color(red, gr, b, a).endVertex();
+                }
+                tesselator.end();
+
+                RenderSystem.enableCull();
+                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            case OP_DISC -> {
+                float cx = pool.p0[idx];
+                float cy = pool.p1[idx];
+                float radius = pool.p2[idx];
+
+                int a = (color >> 24) & 0xFF;
+                int red = (color >> 16) & 0xFF;
+                int gr = (color >> 8) & 0xFF;
+                int b = color & 0xFF;
+
+                Matrix4f matrix = g.pose().last().pose();
+                g.flush();
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.disableCull();
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+                Tesselator tesselator = Tesselator.getInstance();
+                BufferBuilder builder = tesselator.getBuilder();
+                builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+                    float x1 = cx + CIRCLE_COS[i] * radius;
+                    float y1 = cy + CIRCLE_SIN[i] * radius;
+                    float x2 = cx + CIRCLE_COS[i + 1] * radius;
+                    float y2 = cy + CIRCLE_SIN[i + 1] * radius;
+
+                    builder.vertex(matrix, cx, cy, 0).color(red, gr, b, a).endVertex();
+                    builder.vertex(matrix, x1, y1, 0).color(red, gr, b, a).endVertex();
+                    builder.vertex(matrix, x2, y2, 0).color(red, gr, b, a).endVertex();
+                }
+                tesselator.end();
+
+                RenderSystem.enableCull();
+                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            default -> {}
+        }
     }
 
     public static int parseColor(String hex) {

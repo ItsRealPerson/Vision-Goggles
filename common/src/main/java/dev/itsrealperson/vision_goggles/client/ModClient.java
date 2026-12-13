@@ -22,12 +22,14 @@ public class ModClient {
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts();
             dev.itsrealperson.vision_goggles.util.ModConfig.restoreLocalCommonConfig();
+            ThermalEntityPainter.clearThermalCache();
         });
 
         dev.architectury.registry.ReloadListenerRegistry.register(
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
                 (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> {
                     VisionShaderManager.clearCache();
+                    ThermalEntityPainter.clearThermalCache();
                     dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.clearCache();
                     dev.itsrealperson.vision_goggles.client.lighting.SodiumFlashlightUniforms.clearCache();
                     dev.itsrealperson.vision_goggles.client.lighting.VolumetricBeamRenderer.clearCache();

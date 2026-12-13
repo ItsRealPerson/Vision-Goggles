@@ -8,6 +8,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
+import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobType;
@@ -53,6 +56,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -115,6 +119,229 @@ public class ThermalEntityPainter {
         @Override public void defaultColor(int r, int g, int b, int a) {}
         @Override public void unsetDefaultColor() {}
     };
+
+    // Reusable DDA scratch BlockPos (render-thread only)
+    private static final BlockPos.MutableBlockPos DDA_POS = new BlockPos.MutableBlockPos();
+
+    // RenderType classification cache (avoids RenderType.toString().toLowerCase() per layer)
+    static final byte RT_CLASS_ORGANIC = 0;
+    static final byte RT_CLASS_ARMOR   = 1;
+    static final byte RT_CLASS_DISCARD = 2;
+    private static final int MAX_RENDER_TYPE_CACHE_SIZE = 2048;
+    private static final IdentityHashMap<net.minecraft.client.renderer.RenderType, Byte> RENDER_TYPE_CLASS_CACHE =
+            new IdentityHashMap<>(256);
+
+    // Per-entity thermal heat cache (shared between ThermalEntityPainter and LuaWorldScanner)
+    static final long HEAT_CACHE_TTL_TICKS = 2L;
+    static final double HEAT_CACHE_CAM_MOVE_SQ = 0.35 * 0.35;
+    private static final int MAX_HEAT_CACHE_ENTRIES = 512;
+    private static final ThermalHeatCache THERMAL_HEAT_CACHE = new ThermalHeatCache();
+
+    // Voxel DDA classification codes (delegated to bootstrap-free nested helper)
+    static final int VOXEL_PASS = DdaRaycaster.VOXEL_PASS;
+    static final int VOXEL_TRANSPARENT = DdaRaycaster.VOXEL_TRANSPARENT;
+    static final int VOXEL_OPAQUE = DdaRaycaster.VOXEL_OPAQUE;
+
+    @FunctionalInterface
+    interface VoxelClassifier<C> {
+        int classify(C context, BlockPos.MutableBlockPos pos);
+    }
+
+    static final class DdaRaycaster {
+        static final int VOXEL_PASS = 0;
+        static final int VOXEL_TRANSPARENT = 1;
+        static final int VOXEL_OPAQUE = 2;
+
+        static <C> float trace(double fromX, double fromY, double fromZ,
+                               double toX, double toY, double toZ,
+                               C context,
+                               BlockPos.MutableBlockPos pos,
+                               VoxelClassifier<C> classifier) {
+            double dx = toX - fromX;
+            double dy = toY - fromY;
+            double dz = toZ - fromZ;
+            if (dx * dx + dy * dy + dz * dz < 0.25) {
+                return 1.0f;
+            }
+
+            int x = Mth.floor(fromX);
+            int y = Mth.floor(fromY);
+            int z = Mth.floor(fromZ);
+
+            int endX = Mth.floor(toX);
+            int endY = Mth.floor(toY);
+            int endZ = Mth.floor(toZ);
+
+            int maxSteps = Math.abs(endX - x) + Math.abs(endY - y) + Math.abs(endZ - z);
+            if (maxSteps == 0) {
+                return 1.0f;
+            }
+
+            int stepX;
+            double tDeltaX;
+            double tMaxX;
+            if (dx > 0.0) {
+                stepX = 1;
+                tDeltaX = 1.0 / dx;
+                tMaxX = ((x + 1.0) - fromX) * tDeltaX;
+            } else if (dx < 0.0) {
+                stepX = -1;
+                tDeltaX = -1.0 / dx;
+                tMaxX = (fromX - x) * tDeltaX;
+            } else {
+                stepX = 0;
+                tDeltaX = Double.POSITIVE_INFINITY;
+                tMaxX = Double.POSITIVE_INFINITY;
+            }
+
+            int stepY;
+            double tDeltaY;
+            double tMaxY;
+            if (dy > 0.0) {
+                stepY = 1;
+                tDeltaY = 1.0 / dy;
+                tMaxY = ((y + 1.0) - fromY) * tDeltaY;
+            } else if (dy < 0.0) {
+                stepY = -1;
+                tDeltaY = -1.0 / dy;
+                tMaxY = (fromY - y) * tDeltaY;
+            } else {
+                stepY = 0;
+                tDeltaY = Double.POSITIVE_INFINITY;
+                tMaxY = Double.POSITIVE_INFINITY;
+            }
+
+            int stepZ;
+            double tDeltaZ;
+            double tMaxZ;
+            if (dz > 0.0) {
+                stepZ = 1;
+                tDeltaZ = 1.0 / dz;
+                tMaxZ = ((z + 1.0) - fromZ) * tDeltaZ;
+            } else if (dz < 0.0) {
+                stepZ = -1;
+                tDeltaZ = -1.0 / dz;
+                tMaxZ = (fromZ - z) * tDeltaZ;
+            } else {
+                stepZ = 0;
+                tDeltaZ = Double.POSITIVE_INFINITY;
+                tMaxZ = Double.POSITIVE_INFINITY;
+            }
+
+            float heat = 1.0f;
+            for (int i = 0; i < maxSteps; i++) {
+                if (tMaxX < tMaxY) {
+                    if (tMaxX < tMaxZ) {
+                        if (tMaxX > 1.0) break;
+                        x += stepX;
+                        tMaxX += tDeltaX;
+                    } else {
+                        if (tMaxZ > 1.0) break;
+                        z += stepZ;
+                        tMaxZ += tDeltaZ;
+                    }
+                } else {
+                    if (tMaxY < tMaxZ) {
+                        if (tMaxY > 1.0) break;
+                        y += stepY;
+                        tMaxY += tDeltaY;
+                    } else {
+                        if (tMaxZ > 1.0) break;
+                        z += stepZ;
+                        tMaxZ += tDeltaZ;
+                    }
+                }
+
+                pos.set(x, y, z);
+                int kind = classifier.classify(context, pos);
+                if (kind == VOXEL_OPAQUE) {
+                    return 0.0f;
+                }
+                if (kind == VOXEL_TRANSPARENT) {
+                    heat *= 0.6f;
+                    if (heat < 0.05f) return 0.0f;
+                }
+            }
+            return heat;
+        }
+    }
+
+    private static final VoxelClassifier<net.minecraft.world.level.Level> LEVEL_VOXEL_CLASSIFIER =
+            ThermalEntityPainter::classifyThermalBlock;
+
+    static final class ThermalHeatCache {
+        private final Int2FloatOpenHashMap values = new Int2FloatOpenHashMap();
+        private final Int2LongOpenHashMap ticks = new Int2LongOpenHashMap();
+        private Object lastLevel = null;
+        private double camX = Double.NaN;
+        private double camY = Double.NaN;
+        private double camZ = Double.NaN;
+
+        ThermalHeatCache() {
+            values.defaultReturnValue(Float.NaN);
+            ticks.defaultReturnValue(Long.MIN_VALUE);
+        }
+
+        void prepare(Object level, double cx, double cy, double cz) {
+            if (level != lastLevel) {
+                clear();
+                lastLevel = level;
+                camX = cx;
+                camY = cy;
+                camZ = cz;
+                return;
+            }
+            double dx = cx - camX;
+            double dy = cy - camY;
+            double dz = cz - camZ;
+            if (Double.isNaN(camX) || (dx * dx + dy * dy + dz * dz) > HEAT_CACHE_CAM_MOVE_SQ) {
+                values.clear();
+                ticks.clear();
+                camX = cx;
+                camY = cy;
+                camZ = cz;
+            }
+        }
+
+        float getIfValid(int entityId, long gameTime) {
+            long cachedTick = ticks.get(entityId);
+            if (cachedTick == Long.MIN_VALUE) {
+                return Float.NaN;
+            }
+            long age = gameTime - cachedTick;
+            if (age < 0L || age > HEAT_CACHE_TTL_TICKS) {
+                return Float.NaN;
+            }
+            return values.get(entityId);
+        }
+
+        void put(int entityId, float heat, long gameTime) {
+            if (values.size() >= MAX_HEAT_CACHE_ENTRIES && !values.containsKey(entityId)) {
+                values.clear();
+                ticks.clear();
+            }
+            values.put(entityId, heat);
+            ticks.put(entityId, gameTime);
+        }
+
+        void clear() {
+            values.clear();
+            ticks.clear();
+            lastLevel = null;
+            camX = Double.NaN;
+            camY = Double.NaN;
+            camZ = Double.NaN;
+        }
+
+        int size() {
+            return values.size();
+        }
+    }
+
+    public static void clearThermalCache() {
+        THERMAL_HEAT_CACHE.clear();
+        RENDER_TYPE_CLASS_CACHE.clear();
+    }
 
     private static boolean initialized = false;
     private static boolean hasPerEntityCustomColor = false;
@@ -189,6 +416,7 @@ public class ThermalEntityPainter {
         maskValidThisFrame = false;
         depthBlitSupported = true;
         depthBlitRetried = false;
+        clearThermalCache();
     }
 
     private static class ThermalRenderEntry {
@@ -238,6 +466,9 @@ public class ThermalEntityPainter {
     /**
      * Evaluates thermal visibility (0.0 = blocked/out of range, 1.0 = clear sightline,
      * intermediate = attenuated through THERMAL_TRANSPARENT wood/glass/leaves).
+     * Results are cached per entityId for up to {@link #HEAT_CACHE_TTL_TICKS} ticks
+     * (invalidated on level change or camera movement &gt; 0.35m) so ThermalEntityPainter
+     * and LuaWorldScanner share the same raycast result.
      */
     public static float computeEntityThermalHeat(LivingEntity entity, Vec3 camPos, float partialTick, net.minecraft.world.level.Level level) {
         if (entity == null || level == null || camPos == null) {
@@ -254,31 +485,47 @@ public class ThermalEntityPainter {
             return 0.0f;
         }
 
+        long gameTime = level.getGameTime();
+        int entityId = entity.getId();
+        THERMAL_HEAT_CACHE.prepare(level, camPos.x, camPos.y, camPos.z);
+        float cached = THERMAL_HEAT_CACHE.getIfValid(entityId, gameTime);
+        if (!Float.isNaN(cached)) {
+            return cached;
+        }
+
         float maxHeat = 0.0f;
         if (emitsThermalHeat(entity)) {
             // Interpolate bounding box with partialTick and slightly inset Y to avoid floor-block false hits
-            AABB bb = entity.getBoundingBox().move(lerpX - entity.getX(), lerpY - entity.getY(), lerpZ - entity.getZ());
-            double minY = Math.min(bb.maxY, bb.minY + 0.08);
-            double maxY = Math.max(minY, bb.maxY - 0.05);
-            Vec3[] points = new Vec3[]{
-                new Vec3(lerpX, lerpY + entity.getBbHeight() * 0.5, lerpZ),
-                new Vec3(bb.minX, minY, bb.minZ),
-                new Vec3(bb.minX, minY, bb.maxZ),
-                new Vec3(bb.minX, maxY, bb.minZ),
-                new Vec3(bb.minX, maxY, bb.maxZ),
-                new Vec3(bb.maxX, minY, bb.minZ),
-                new Vec3(bb.maxX, minY, bb.maxZ),
-                new Vec3(bb.maxX, maxY, bb.minZ),
-                new Vec3(bb.maxX, maxY, bb.maxZ)
-            };
+            AABB bb = entity.getBoundingBox();
+            double offX = lerpX - entity.getX();
+            double offY = lerpY - entity.getY();
+            double offZ = lerpZ - entity.getZ();
+            double minX = bb.minX + offX;
+            double maxX = bb.maxX + offX;
+            double minZ = bb.minZ + offZ;
+            double maxZ = bb.maxZ + offZ;
+            double bbMinY = bb.minY + offY;
+            double bbMaxY = bb.maxY + offY;
+            double minY = Math.min(bbMaxY, bbMinY + 0.08);
+            double maxY = Math.max(minY, bbMaxY - 0.05);
 
-            for (Vec3 pt : points) {
-                float ptHeat = getThermalAttenuation(camPos, pt, level);
-                if (ptHeat > maxHeat) maxHeat = ptHeat;
-                if (maxHeat >= 1.0f) break;
-            }
+            double cx = camPos.x;
+            double cy = camPos.y;
+            double cz = camPos.z;
+
+            maxHeat = getThermalAttenuation(cx, cy, cz, lerpX, lerpY + entity.getBbHeight() * 0.5, lerpZ, level);
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, minX, minY, minZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, minX, minY, maxZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, minX, maxY, minZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, minX, maxY, maxZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, maxX, minY, minZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, maxX, minY, maxZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, maxX, maxY, minZ, level));
+            if (maxHeat < 1.0f) maxHeat = Math.max(maxHeat, getThermalAttenuation(cx, cy, cz, maxX, maxY, maxZ, level));
         }
-        return dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.applyThermalEntityModifiers(entity, maxHeat);
+        float result = dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.applyThermalEntityModifiers(entity, maxHeat);
+        THERMAL_HEAT_CACHE.put(entityId, result, gameTime);
+        return result;
     }
 
     /** Call from RenderLevelStageEvent.AFTER_BLOCK_ENTITIES / WorldRenderEvents.AFTER_ENTITIES */
@@ -726,12 +973,13 @@ public class ThermalEntityPainter {
 
             final float[] slotFactors = computeSlotFactors(entry.entity);
             MultiBufferSource wrappedSource = type -> {
-                if (shouldDiscardRenderType(type)) {
+                byte rtClass = classifyRenderType(type);
+                if (rtClass == RT_CLASS_DISCARD) {
                     return DISCARD_VERTEX_CONSUMER;
                 }
 
                 // Organic body/fur/robe layers carry full heat; armor emits no heat: drawn at minimum alpha (cold) so it still occludes body by depth
-                boolean isArmor = isArmorRenderType(type);
+                boolean isArmor = (rtClass == RT_CLASS_ARMOR);
                 int baseAlpha = Math.round(finalHeat * 255.0f);
                 return new AlphaOverrideVertexConsumer(
                         maskBufferSource.getBuffer(type),
@@ -757,6 +1005,27 @@ public class ThermalEntityPainter {
                 try { maskBuffer.discard(); } catch (Throwable ignored) {}
             }
         }
+    }
+
+    private static byte classifyRenderType(net.minecraft.client.renderer.RenderType type) {
+        if (type == null) return RT_CLASS_DISCARD;
+        Byte cached = RENDER_TYPE_CLASS_CACHE.get(type);
+        if (cached != null) {
+            return cached;
+        }
+        byte cls;
+        if (shouldDiscardRenderType(type)) {
+            cls = RT_CLASS_DISCARD;
+        } else if (isArmorRenderType(type)) {
+            cls = RT_CLASS_ARMOR;
+        } else {
+            cls = RT_CLASS_ORGANIC;
+        }
+        if (RENDER_TYPE_CLASS_CACHE.size() >= MAX_RENDER_TYPE_CACHE_SIZE) {
+            RENDER_TYPE_CLASS_CACHE.clear();
+        }
+        RENDER_TYPE_CLASS_CACHE.put(type, cls);
+        return cls;
     }
 
     private static boolean shouldDiscardRenderType(net.minecraft.client.renderer.RenderType type) {
@@ -1095,61 +1364,32 @@ public class ThermalEntityPainter {
     }
 
     /**
-     * Calculates heat attenuation by walking the ray.
+     * Calculates heat attenuation by walking the ray using Amanatides &amp; Woo 3D voxel DDA.
+     * Visits each intersected block at most once with zero heap allocations.
      * Returns 1.0f (full heat) if no blocks.
      * Returns 0.0f if a solid block is hit.
-     * Multiplies heat by 0.6f for each transparent block (planks, glass) it passes through.
+     * Multiplies heat by 0.6f for each transparent block (planks, glass, leaves) it passes through.
      */
-    private static float getThermalAttenuation(Vec3 from, Vec3 to, net.minecraft.world.level.Level level) {
-        double dx = to.x - from.x;
-        double dy = to.y - from.y;
-        double dz = to.z - from.z;
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 0.5) return 1.0f;
+    private static float getThermalAttenuation(double fromX, double fromY, double fromZ,
+                                               double toX, double toY, double toZ,
+                                               net.minecraft.world.level.Level level) {
+        return DdaRaycaster.trace(fromX, fromY, fromZ, toX, toY, toZ, level, DDA_POS, LEVEL_VOXEL_CLASSIFIER);
+    }
 
-        // Step size of 0.25 guarantees we won't skip thin blocks like iron bars
-        double stepX = (dx / dist) * 0.25;
-        double stepY = (dy / dist) * 0.25;
-        double stepZ = (dz / dist) * 0.25;
-        int steps = (int) (dist / 0.25);
+    private static int classifyThermalBlock(net.minecraft.world.level.Level level, BlockPos.MutableBlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) return VOXEL_PASS;
+        if (state.getCollisionShape(level, pos).isEmpty()) return VOXEL_PASS;
 
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        BlockPos.MutableBlockPos lastPos = new BlockPos.MutableBlockPos();
-        lastPos.set(0, -2000, 0);
-
-        float heat = 1.0f;
-
-        for (int i = 1; i <= steps; i++) {
-            pos.set(from.x + stepX * i, from.y + stepY * i, from.z + stepZ * i);
-
-            if (pos.equals(lastPos)) continue;
-            lastPos.set(pos);
-
-            BlockState state = level.getBlockState(pos);
-
-            if (state.isAir()) continue;
-            if (state.getCollisionShape(level, pos).isEmpty()) continue;
-
-            boolean isTransparent = false;
-
-            if (state.is(THERMAL_TRANSPARENT)) isTransparent = true;
-
-            if (state.is(BlockTags.PLANKS) || state.is(BlockTags.LEAVES) ||
-                state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_SLABS) ||
-                state.is(BlockTags.WOODEN_STAIRS) || state.is(BlockTags.DOORS) ||
-                state.is(BlockTags.TRAPDOORS)) isTransparent = true;
-
-            if (state.is(Blocks.GLASS) || state.getBlock().getDescriptionId().contains("glass")) isTransparent = true;
-
-            if (isTransparent) {
-                heat *= 0.6f;
-                if (heat < 0.05f) return 0.0f;
-                continue;
-            }
-
-            return 0.0f;
+        if (state.is(THERMAL_TRANSPARENT)
+                || state.is(BlockTags.PLANKS) || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_SLABS)
+                || state.is(BlockTags.WOODEN_STAIRS) || state.is(BlockTags.DOORS)
+                || state.is(BlockTags.TRAPDOORS)
+                || state.is(Blocks.GLASS) || state.getBlock().getDescriptionId().contains("glass")) {
+            return VOXEL_TRANSPARENT;
         }
-        return heat;
+        return VOXEL_OPAQUE;
     }
 
     public static final TagKey<net.minecraft.world.item.Item> INSULATION_LOW = TagKey.create(Registries.ITEM, new ResourceLocation("vision_goggles", "thermal_insulation_low"));
