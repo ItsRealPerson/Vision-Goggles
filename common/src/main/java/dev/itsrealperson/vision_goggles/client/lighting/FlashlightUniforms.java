@@ -280,16 +280,22 @@ public class FlashlightUniforms {
     }
 
     public static void addCustomSpot(Vector3f pos, Vector3f dir, Vector3f color, float coneInner, float coneOuter, float range, float intensity) {
+        Vector3f normDir = new Vector3f(dir);
+        if (normDir.lengthSquared() > 1.0e-6f) {
+            normDir.normalize();
+        } else {
+            normDir.set(0.0f, -1.0f, 0.0f);
+        }
         Vector3f right = new Vector3f();
         Vector3f up = new Vector3f();
-        computeOrthonormalBasis(dir, right, up);
+        computeOrthonormalBasis(normDir, right, up);
 
         float cosOuter = coneInner;
         float cosInner = coneOuter;
         float physRange = Math.max(computePhysRange(cosOuter), range);
 
         packLight(pos.x(), pos.y(), pos.z(), physRange,
-                  dir.x(), dir.y(), dir.z(), cosOuter,
+                  normDir.x(), normDir.y(), normDir.z(), cosOuter,
                   right.x(), right.y(), right.z(), cosInner,
                   up.x(), up.y(), up.z(), range,
                   color.x(), color.y(), color.z(), intensity,
