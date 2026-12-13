@@ -66,4 +66,10 @@ public class ModClient {
 
     }
 
+    public static void handleConfigSync(String jsonPayload) {
+        boolean allowBackup = !net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer();
+        dev.itsrealperson.vision_goggles.util.ModConfig.applyCommonJson(jsonPayload, allowBackup);
+        dev.itsrealperson.vision_goggles.Vision_goggles.LOGGER.info("[Vision Goggles] Config synced from server.");
+    }
+
 }

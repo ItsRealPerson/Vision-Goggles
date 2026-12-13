@@ -1,8 +1,9 @@
 package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager;
-import dev.itsrealperson.vision_goggles.Vision_goggles;
-import dev.itsrealperson.vision_goggles.util.ModConfig;
+import dev.architectury.utils.Env;
+import dev.architectury.utils.EnvExecutor;
+import dev.itsrealperson.vision_goggles.client.ModClient;
 import net.fabricmc.api.EnvType;
 import net.minecraft.network.FriendlyByteBuf;
 
@@ -29,10 +30,6 @@ public class ConfigSyncPacket {
             return;
         }
 
-        context.queue(() -> {
-            boolean allowBackup = !net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer();
-            ModConfig.applyCommonJson(jsonPayload, allowBackup);
-            Vision_goggles.LOGGER.info("[Vision Goggles] Config synced from server.");
-        });
+        context.queue(() -> EnvExecutor.runInEnv(Env.CLIENT, () -> () -> ModClient.handleConfigSync(this.jsonPayload)));
     }
 }
