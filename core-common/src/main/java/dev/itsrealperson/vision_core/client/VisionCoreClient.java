@@ -7,7 +7,6 @@ import dev.architectury.registry.ReloadListenerRegistry;
 import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.api.ClientSuppression;
 import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
-import dev.itsrealperson.vision_core.api.VisionCoreLightingConfig;
 import dev.itsrealperson.vision_core.client.cctv.CoreFeedManager;
 import dev.itsrealperson.vision_core.client.lighting.ClientLightsTestCommand;
 import dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms;
@@ -96,12 +95,6 @@ public final class VisionCoreClient {
             return;
         }
 
-        if (!VisionCoreLightingConfig.enableDynamicLighting) {
-            FlashlightVisibility.setActiveFrustum(null);
-            FlashlightUniforms.beginUpdate(null);
-            return;
-        }
-
         Vec3 camPos = camera.getPosition();
         Frustum frustum = null;
         if (poseStack != null && projectionMatrix != null) {
@@ -116,18 +109,13 @@ public final class VisionCoreClient {
         FlashlightUniforms.prioritizeAndCap(FlashlightVisibility.maxActiveLights);
         RemoteBeamSmoother.INSTANCE.pruneUnseen();
 
-        if (VisionCoreLightingConfig.enableDynamicShadows) {
-            VisionShadowMapRenderer.renderShadowPass(levelRenderer, camPos.x, camPos.y, camPos.z);
-        }
+        VisionShadowMapRenderer.renderShadowPass(levelRenderer, camPos.x, camPos.y, camPos.z);
     }
 
     /**
      * Invoked at {@code LevelRenderer.renderLevel} RETURN by Vision Core's {@code MixinLevelRenderer}.
      */
     public static void onLevelRenderReturn(Camera camera, float partialTick, Matrix4f projectionMatrix) {
-        if (!VisionCoreLightingConfig.enableDynamicLighting || !VisionCoreLightingConfig.enableVolumetricBeams) {
-            return;
-        }
         VolumetricBeamRenderer.render(camera, partialTick, projectionMatrix);
     }
 }

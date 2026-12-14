@@ -1,9 +1,7 @@
 package dev.itsrealperson.vision_core.api;
 
-import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms;
 import dev.itsrealperson.vision_core.client.smoke.CoreSmokeRenderer;
-import dev.itsrealperson.vision_core.client.smoke.CoreSmokeSimulator;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -48,15 +46,6 @@ public final class VisionCoreClientAPI {
     private static volatile boolean insideFrameLightCallback = false;
 
     private VisionCoreClientAPI() {
-    }
-
-    /**
-     * Returns {@code true} once Vision Core client initialization has completed.
-     *
-     * @return client initialization state
-     */
-    public static boolean isClientReady() {
-        return VisionCore.isClientInitialized();
     }
 
     /**
@@ -265,24 +254,6 @@ public final class VisionCoreClientAPI {
         }
     }
 
-    // --- Reference-counted client suppression API ---
-
-    public static void pushSuppression(ClientSuppression.Layer layer, String source) {
-        ClientSuppression.push(layer, source);
-    }
-
-    public static void popSuppression(ClientSuppression.Layer layer, String source) {
-        ClientSuppression.pop(layer, source);
-    }
-
-    public static boolean isSuppressed(ClientSuppression.Layer layer) {
-        return ClientSuppression.isActive(layer);
-    }
-
-    public static void clearSuppressionSource(String source) {
-        ClientSuppression.clearSource(source);
-    }
-
     // --- Offscreen flashlight suppression ---
 
     /**
@@ -320,10 +291,8 @@ public final class VisionCoreClientAPI {
                                       double z,
                                       boolean restingOnGround,
                                       float cloudScale) {
-        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale,
-                CoreSmokeSimulator.DEFAULT_SMOKE_R,
-                CoreSmokeSimulator.DEFAULT_SMOKE_G,
-                CoreSmokeSimulator.DEFAULT_SMOKE_B);
+        CoreSmokeRenderer.getSimulator().emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale,
+                CoreSmokeRenderer.solidTesterForCurrentLevel());
     }
 
     /**
@@ -339,7 +308,8 @@ public final class VisionCoreClientAPI {
                                       float r,
                                       float g,
                                       float b) {
-        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale, r, g, b);
+        CoreSmokeRenderer.getSimulator().emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale, r, g, b,
+                CoreSmokeRenderer.solidTesterForCurrentLevel());
     }
 
     /**
@@ -357,8 +327,9 @@ public final class VisionCoreClientAPI {
                                       float r,
                                       float g,
                                       float b) {
-        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround,
-                smokeAge, maxSmokeTicks, cloudScale, r, g, b);
+        CoreSmokeRenderer.getSimulator().emitSmokePuffs(sourceId, x, y, z, restingOnGround,
+                smokeAge, maxSmokeTicks, cloudScale, r, g, b,
+                CoreSmokeRenderer.solidTesterForCurrentLevel());
     }
 
     /**
@@ -366,7 +337,7 @@ public final class VisionCoreClientAPI {
      * occluded by active 3D volumetric smoke clouds (e.g. for thermal/IR target occlusion).
      */
     public static boolean isOccludedBySmoke(Vec3 from, Vec3 to) {
-        return CoreSmokeRenderer.isOccludedBySmoke(from, to);
+        return CoreSmokeRenderer.getSimulator().isOccludedBySmoke(from, to);
     }
 
     /**
@@ -374,6 +345,6 @@ public final class VisionCoreClientAPI {
      * enveloped inside active 3D volumetric smoke clouds.
      */
     public static float getSmokeImmersionAlpha(Vec3 eyePos) {
-        return CoreSmokeRenderer.getSmokeImmersionAlpha(eyePos);
+        return CoreSmokeRenderer.getSimulator().getSmokeImmersionAlpha(eyePos);
     }
 }

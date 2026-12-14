@@ -152,7 +152,7 @@ public class LuaHudCanvas {
                 int x = args.checkint(1);
                 int y = args.checkint(2);
                 String text = args.checkjstring(3);
-                int color = parseColor(args.optjstring(4, "#00FF00"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(4, "#00FF00"));
                 float scale = (float) args.optdouble(5, 1.0);
 
                 queueCommand(OP_TEXT, x, y, scale, 0f, 0f, color, text);
@@ -167,7 +167,7 @@ public class LuaHudCanvas {
                 int y = args.checkint(2);
                 int w = args.checkint(3);
                 int h = args.checkint(4);
-                int color = parseColor(args.optjstring(5, "#FFFFFF"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(5, "#FFFFFF"));
 
                 queueCommand(OP_RECT, x, y, w, h, 0f, color, null);
                 return LuaValue.NIL;
@@ -182,7 +182,7 @@ public class LuaHudCanvas {
                 int w = args.checkint(3);
                 int h = args.checkint(4);
                 float progress = Math.max(0.0f, Math.min(1.0f, (float) args.checkdouble(5)));
-                int color = parseColor(args.optjstring(6, "#00FF88"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(6, "#00FF88"));
 
                 queueCommand(OP_PROGRESS_BAR, x, y, w, h, progress, color, null);
                 return LuaValue.NIL;
@@ -193,7 +193,7 @@ public class LuaHudCanvas {
             @Override
             public Varargs invoke(Varargs args) {
                 String text = args.checkjstring(1);
-                int color = parseColor(args.optjstring(2, "#FF3333"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(2, "#FF3333"));
                 double durationSec = args.optdouble(3, 2.5);
 
                 currentAlertText = text;
@@ -212,7 +212,7 @@ public class LuaHudCanvas {
                 int y1 = args.checkint(2);
                 int x2 = args.checkint(3);
                 int y2 = args.checkint(4);
-                int color = parseColor(args.optjstring(5, "#FFFFFF"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(5, "#FFFFFF"));
 
                 queueCommand(OP_LINE, x1, y1, x2, y2, 0f, color, null);
                 return LuaValue.NIL;
@@ -226,7 +226,7 @@ public class LuaHudCanvas {
                 int cx = args.checkint(1);
                 int cy = args.checkint(2);
                 int radius = Math.min(512, Math.max(1, args.checkint(3)));
-                int color = parseColor(args.optjstring(4, "#FFFFFF"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(4, "#FFFFFF"));
 
                 queueCommand(OP_CIRCLE, cx, cy, radius, 0f, 0f, color, null);
                 return LuaValue.NIL;
@@ -240,7 +240,7 @@ public class LuaHudCanvas {
                 int cx = args.checkint(1);
                 int cy = args.checkint(2);
                 int radius = Math.min(512, Math.max(1, args.checkint(3)));
-                int color = parseColor(args.optjstring(4, "#FFFFFF"));
+                int color = LuaSandboxRuntime.parseColor(args.optjstring(4, "#FFFFFF"));
 
                 queueCommand(OP_DISC, cx, cy, radius, 0f, 0f, color, null);
                 return LuaValue.NIL;
@@ -454,9 +454,5 @@ public class LuaHudCanvas {
             default -> {
             }
         }
-    }
-
-    public static int parseColor(String hex) {
-        return LuaSandboxRuntime.parseColor(hex);
     }
 }

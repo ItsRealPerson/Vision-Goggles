@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.itsrealperson.vision_core.client.IrisCompat;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.api.ClientSuppression;
 import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
@@ -8,10 +9,13 @@ import dev.itsrealperson.vision_goggles.mixin.client.GameRendererAccessor;
 import dev.itsrealperson.vision_goggles.mixin.client.PostChainAccessor;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -43,6 +47,7 @@ public class VisionShaderManager {
 
     private static PostChain savedPostChain = null;
     private static ResourceLocation activeShaderLocation = null;
+    private static boolean warnedIrisThisSession = false;
 
     private static PostChain savedFlashlightChain = null;
     private static PostChain cachedFlashlightChain = null;
@@ -217,7 +222,7 @@ public class VisionShaderManager {
         if (savedPostChain != null && loc.equals(activeShaderLocation)) {
             return;
         }
-        IrisCompat.warnIfShaderPackActiveOnce(mc.player);
+        warnIfShaderPackActiveOnce(mc.player);
         PostChain chain = getOrCreateChain(mc, loc, false);
         if (chain != null) {
             boolean wasInactive = (savedPostChain == null);
@@ -230,6 +235,19 @@ public class VisionShaderManager {
             savedPostChain = null;
             activeShaderLocation = null;
         }
+    }
+
+    private static void warnIfShaderPackActiveOnce(Player player) {
+        if (warnedIrisThisSession || player == null || !IrisCompat.isShaderPackInUse()) {
+            return;
+        }
+        warnedIrisThisSession = true;
+        player.displayClientMessage(
+                Component.translatable("message.vision_goggles.iris_shaderpack_warning")
+                        .withStyle(ChatFormatting.YELLOW),
+                false
+        );
+        Vision_goggles.LOGGER.info("[Vision Goggles] Active Iris/Oculus shaderpack detected; warned user once.");
     }
 
     public static void disableShader(Minecraft mc) {

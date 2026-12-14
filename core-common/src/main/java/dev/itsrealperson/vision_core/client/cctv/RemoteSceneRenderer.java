@@ -43,6 +43,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -247,25 +248,13 @@ public final class RemoteSceneRenderer {
     private RemoteSceneRenderer() {
     }
 
-    // --- Generic key overloads (long feedKey, ResourceLocation, BlockPos) ---
+    // --- Generic key entrypoints (long feedKey or Object such as ResourceLocation) ---
 
     public static void onSceneReceived(long feedKey, byte[] compressedBytes) {
-        onSceneReceivedInternal(Long.valueOf(feedKey), compressedBytes);
+        onSceneReceived((Object) feedKey, compressedBytes);
     }
 
-    public static void onSceneReceived(ResourceLocation feedId, byte[] compressedBytes) {
-        if (feedId != null) {
-            onSceneReceivedInternal(feedId, compressedBytes);
-        }
-    }
-
-    public static void onSceneReceived(BlockPos cameraPos, byte[] compressedBytes) {
-        if (cameraPos != null) {
-            onSceneReceivedInternal(Long.valueOf(cameraPos.asLong()), compressedBytes);
-        }
-    }
-
-    private static void onSceneReceivedInternal(Object key, byte[] compressedBytes) {
+    public static void onSceneReceived(Object key, byte[] compressedBytes) {
         if (key == null || compressedBytes == null || compressedBytes.length == 0) {
             return;
         }
@@ -303,22 +292,10 @@ public final class RemoteSceneRenderer {
     }
 
     public static void onEntitiesReceived(long feedKey, byte[] rawBytes) {
-        onEntitiesReceivedInternal(Long.valueOf(feedKey), rawBytes);
+        onEntitiesReceived((Object) feedKey, rawBytes);
     }
 
-    public static void onEntitiesReceived(ResourceLocation feedId, byte[] rawBytes) {
-        if (feedId != null) {
-            onEntitiesReceivedInternal(feedId, rawBytes);
-        }
-    }
-
-    public static void onEntitiesReceived(BlockPos cameraPos, byte[] rawBytes) {
-        if (cameraPos != null) {
-            onEntitiesReceivedInternal(Long.valueOf(cameraPos.asLong()), rawBytes);
-        }
-    }
-
-    private static void onEntitiesReceivedInternal(Object key, byte[] rawBytes) {
+    public static void onEntitiesReceived(Object key, byte[] rawBytes) {
         if (key == null || rawBytes == null || rawBytes.length == 0) {
             return;
         }
@@ -364,30 +341,18 @@ public final class RemoteSceneRenderer {
     }
 
     public static int getTextureId(long feedKey, int desiredWidth, int desiredHeight) {
-        return getTextureIdInternal(Long.valueOf(feedKey), desiredWidth, desiredHeight);
+        return getTextureId((Object) feedKey, desiredWidth, desiredHeight);
     }
 
     public static int getTextureId(long feedKey) {
-        return getTextureIdInternal(Long.valueOf(feedKey), CoreFeedManager.WIDTH, CoreFeedManager.HEIGHT);
+        return getTextureId((Object) feedKey, CoreFeedManager.WIDTH, CoreFeedManager.HEIGHT);
     }
 
-    public static int getTextureId(ResourceLocation feedId, int desiredWidth, int desiredHeight) {
-        return feedId == null ? -1 : getTextureIdInternal(feedId, desiredWidth, desiredHeight);
+    public static int getTextureId(Object key) {
+        return getTextureId(key, CoreFeedManager.WIDTH, CoreFeedManager.HEIGHT);
     }
 
-    public static int getTextureId(ResourceLocation feedId) {
-        return feedId == null ? -1 : getTextureIdInternal(feedId, CoreFeedManager.WIDTH, CoreFeedManager.HEIGHT);
-    }
-
-    public static int getTextureId(BlockPos cameraPos, int desiredWidth, int desiredHeight) {
-        return cameraPos == null ? -1 : getTextureIdInternal(Long.valueOf(cameraPos.asLong()), desiredWidth, desiredHeight);
-    }
-
-    public static int getTextureId(BlockPos cameraPos) {
-        return cameraPos == null ? -1 : getTextureIdInternal(Long.valueOf(cameraPos.asLong()), CoreFeedManager.WIDTH, CoreFeedManager.HEIGHT);
-    }
-
-    private static int getTextureIdInternal(Object key, int desiredWidth, int desiredHeight) {
+    public static int getTextureId(Object key, int desiredWidth, int desiredHeight) {
         if (key == null) {
             return -1;
         }
@@ -413,20 +378,10 @@ public final class RemoteSceneRenderer {
     }
 
     public static float getTextureAspect(long feedKey) {
-        return getTextureAspectInternal(Long.valueOf(feedKey));
+        return getTextureAspect((Object) feedKey);
     }
 
-    public static float getTextureAspect(ResourceLocation feedId) {
-        return getTextureAspectInternal(feedId);
-    }
-
-    public static float getTextureAspect(BlockPos cameraPos) {
-        return cameraPos == null
-                ? (float) REMOTE_SMALL_WIDTH / (float) REMOTE_SMALL_HEIGHT
-                : getTextureAspectInternal(Long.valueOf(cameraPos.asLong()));
-    }
-
-    private static float getTextureAspectInternal(Object key) {
+    public static float getTextureAspect(Object key) {
         if (key != null) {
             SceneEntry entry = SCENES.get(key);
             if (entry != null && entry.fbo != null && entry.fbo.height > 0) {
@@ -625,7 +580,7 @@ public final class RemoteSceneRenderer {
             interpT = Math.max(0.0f, Math.min(1.0f,
                     (float) (nowNs - entry.lastEntityPacketNs) / (float) entry.entityIntervalNs));
         }
-        float yaw = lerpAngleDeg(entry.prevCamYaw, entry.camYaw, interpT);
+        float yaw = Mth.rotLerp(interpT, entry.prevCamYaw, entry.camYaw);
         float pitch = entry.prevCamPitch + (entry.camPitch - entry.prevCamPitch) * interpT;
 
         int sky = RemoteSceneCodec.skyColor(entry.dayTime);
@@ -775,11 +730,6 @@ public final class RemoteSceneRenderer {
         }
     }
 
-    private static float lerpAngleDeg(float from, float to, float t) {
-        float diff = ((to - from + 540.0f) % 360.0f) - 180.0f;
-        return from + diff * t;
-    }
-
     private static void renderEntities(Minecraft mc, SceneEntry entry, float camYaw, float camPitch,
                                        Matrix4f fallbackViewMat, float interpT, long nowNs) {
         ClientLevel level = mc.level;
@@ -846,9 +796,9 @@ public final class RemoteSceneRenderer {
                             ey = prev.y() + dy * interpT;
                             ez = prev.z() + dz * interpT;
                         }
-                        bodyRot = lerpAngleDeg(prev.yRot(), bodyRot, interpT);
+                        bodyRot = Mth.rotLerp(interpT, prev.yRot(), bodyRot);
                         xRot = prev.xRot() + (xRot - prev.xRot()) * interpT;
-                        headRot = lerpAngleDeg(prev.yHeadRot(), headRot, interpT);
+                        headRot = Mth.rotLerp(interpT, prev.yHeadRot(), headRot);
                     }
                 }
 

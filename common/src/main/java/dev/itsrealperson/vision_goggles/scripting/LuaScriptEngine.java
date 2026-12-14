@@ -9,7 +9,6 @@ import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.lib.OneArgFunction;
 import org.luaj.vm2.lib.ZeroArgFunction;
 
-import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -106,23 +105,7 @@ public class LuaScriptEngine {
         return LuaSandboxRuntime.getGlobals();
     }
 
-    public static void registerGlobalTable(String tableName, Map<String, Object> members) {
-        LuaSandboxRuntime.registerGlobalTable(tableName, members);
-    }
-
-    public static Object fromLuaValue(LuaValue v) {
-        return LuaSandboxRuntime.fromLuaValue(v);
-    }
-
-    public static LuaValue toLuaValue(Object obj) {
-        return LuaSandboxRuntime.toLuaValue(obj);
-    }
-
     public static LuaValue executeString(String code) {
         return LuaSandboxRuntime.executeString(code);
-    }
-
-    public static void patchStringFormat(Globals g) {
-        LuaSandboxRuntime.patchStringFormat(g);
     }
 }

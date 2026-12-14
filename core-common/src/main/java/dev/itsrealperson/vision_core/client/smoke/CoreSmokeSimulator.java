@@ -1,5 +1,6 @@
 package dev.itsrealperson.vision_core.client.smoke;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -182,7 +183,7 @@ public final class CoreSmokeSimulator {
             float a = age + partialTick;
             float growTicks = trail ? 14.0f : 16.0f;
             float expand = smoothstep(0.0f, growTicks, a);
-            float lifeFrac = clamp(a / (float) maxAge, 0.0f, 1.0f);
+            float lifeFrac = Mth.clamp(a / (float) maxAge, 0.0f, 1.0f);
             float base = startRadius + (endRadius - startRadius) * expand;
             return base * (1.0f + 0.10f * lifeFrac);
         }
@@ -192,7 +193,7 @@ public final class CoreSmokeSimulator {
             float fadeIn = smoothstep(0.0f, trail ? 4.0f : 6.0f, a);
             float fadeOutStart = maxAge * (trail ? 0.45f : 0.78f);
             float fadeOut = smoothstep((float) maxAge, fadeOutStart, a);
-            return clamp(peakAlpha * fadeIn * fadeOut, 0.0f, 1.0f);
+            return Mth.clamp(peakAlpha * fadeIn * fadeOut, 0.0f, 1.0f);
         }
     }
 
@@ -265,7 +266,7 @@ public final class CoreSmokeSimulator {
             double ny = puff.y + puff.vy;
             double nz = puff.z + puff.vz;
 
-            if (solidTester == null || !solidTester.isSolid(floor(nx), floor(ny), floor(nz))) {
+            if (solidTester == null || !solidTester.isSolid(Mth.floor(nx), Mth.floor(ny), Mth.floor(nz))) {
                 puff.x = nx;
                 puff.y = ny;
                 puff.z = nz;
@@ -315,7 +316,7 @@ public final class CoreSmokeSimulator {
                                boolean restingOnGround, int smokeAge, int maxSmokeTicks,
                                float cloudScale, float r, float g, float b,
                                SolidBlockTester solidTester) {
-        float scale = clamp(Float.isNaN(cloudScale) || Float.isInfinite(cloudScale) ? 1.0f : cloudScale, 0.75f, 1.50f);
+        float scale = Mth.clamp(Float.isNaN(cloudScale) || Float.isInfinite(cloudScale) ? 1.0f : cloudScale, 0.75f, 1.50f);
         float cr = clampColor(r, DEFAULT_SMOKE_R);
         float cg = clampColor(g, DEFAULT_SMOKE_G);
         float cb = clampColor(b, DEFAULT_SMOKE_B);
@@ -366,7 +367,7 @@ public final class CoreSmokeSimulator {
                                   double dx, double dy, double dz, double speed,
                                   int remaining, float r, float g, float b,
                                   SolidBlockTester solidTester) {
-        int steps = clampInt((int) Math.ceil(speed / 0.42), 2, 6);
+        int steps = Mth.clamp((int) Math.ceil(speed / 0.42), 2, 6);
         for (int s = 0; s < steps; s++) {
             double frac = (s + 0.5) / (double) steps;
             double baseX = lastX + dx * frac;
@@ -381,7 +382,7 @@ public final class CoreSmokeSimulator {
             double py = baseY + jy;
             double pz = baseZ + jz;
 
-            if (solidTester != null && solidTester.isSolid(floor(px), floor(py), floor(pz))) {
+            if (solidTester != null && solidTester.isSolid(Mth.floor(px), Mth.floor(py), Mth.floor(pz))) {
                 px = baseX;
                 py = baseY;
                 pz = baseZ;
@@ -483,7 +484,7 @@ public final class CoreSmokeSimulator {
             float alpha = 1.0f;
             float jitter = (random.nextFloat() - 0.5f) * 0.08f;
             float phase = random.nextFloat() * (float) (Math.PI * 2.0);
-            float heightNorm = clamp((float) ((py - y) / Math.max(1.0f, maxCenterHeight + 1.0f)) * 0.68f + 0.26f, 0.0f, 1.0f);
+            float heightNorm = Mth.clamp((float) ((py - y) / Math.max(1.0f, maxCenterHeight + 1.0f)) * 0.68f + 0.26f, 0.0f, 1.0f);
 
             puffs.add(new SmokePuff(sourceId, px, py, pz, vx, vy, vz,
                     startR, endR, life, alpha, jitter, phase, false, heightNorm, r, g, b));
@@ -557,7 +558,7 @@ public final class CoreSmokeSimulator {
 
             float normDist = (float) (Math.sqrt(distSq) / radius);
             float coreFactor = 1.0f - smoothstep(0.56f, 0.72f, normDist);
-            float localOpacity = clamp(alpha * coreFactor, 0.0f, 1.0f);
+            float localOpacity = Mth.clamp(alpha * coreFactor, 0.0f, 1.0f);
             transmittance *= (1.0f - localOpacity);
             if (transmittance <= 0.25f) {
                 return true;
@@ -607,13 +608,13 @@ public final class CoreSmokeSimulator {
             }
             float normDist = (float) (Math.sqrt(distSq) / radius);
             float weight = 1.0f - smoothstep(0.45f, 0.85f, normDist);
-            float contribution = clamp(alpha * weight, 0.0f, 1.0f);
+            float contribution = Mth.clamp(alpha * weight, 0.0f, 1.0f);
             transmittance *= (1.0f - contribution);
             if (transmittance <= 0.005f) {
                 return 1.0f;
             }
         }
-        return clamp(1.0f - transmittance, 0.0f, 1.0f);
+        return Mth.clamp(1.0f - transmittance, 0.0f, 1.0f);
     }
 
     private void enforceCap() {
@@ -630,11 +631,11 @@ public final class CoreSmokeSimulator {
             return 1.0f;
         }
         double len = Math.sqrt((double) dx * dx + (double) dy * dy + (double) dz * dz);
-        final int steps = clampInt((int) Math.ceil(len * 1.25), 4, 10);
+        final int steps = Mth.clamp((int) Math.ceil(len * 1.25), 4, 10);
         float lastFree = 0.0f;
         for (int s = 1; s <= steps; s++) {
             float frac = (float) s / (float) steps;
-            if (solidTester.isSolid(floor(cx + dx * frac), floor(cy + dy * frac), floor(cz + dz * frac))) {
+            if (solidTester.isSolid(Mth.floor(cx + dx * frac), Mth.floor(cy + dy * frac), Mth.floor(cz + dz * frac))) {
                 return lastFree;
             }
             lastFree = frac;
@@ -646,27 +647,14 @@ public final class CoreSmokeSimulator {
         if (!Float.isFinite(value)) {
             return fallback;
         }
-        return clamp(value, 0.0f, 1.0f);
+        return Mth.clamp(value, 0.0f, 1.0f);
     }
 
-    private static int floor(double v) {
-        int i = (int) v;
-        return v < i ? i - 1 : i;
-    }
-
-    private static int clampInt(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static float smoothstep(float edge0, float edge1, float x) {
+    static float smoothstep(float edge0, float edge1, float x) {
         if (Math.abs(edge1 - edge0) < 1.0e-5f) {
             return x >= edge1 ? 1.0f : 0.0f;
         }
-        float t = clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        float t = Mth.clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     }
 }

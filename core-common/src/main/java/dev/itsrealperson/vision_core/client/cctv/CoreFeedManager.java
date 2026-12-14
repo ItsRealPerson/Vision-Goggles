@@ -162,10 +162,6 @@ public final class CoreFeedManager {
         return fpvReturnGraceUntilMs > 0L && System.currentTimeMillis() < fpvReturnGraceUntilMs;
     }
 
-    public static boolean isShaderPackActive() {
-        return IrisCompat.isShaderPackInUse();
-    }
-
     /**
      * Checks whether the chunk at {@code pos} is genuinely loaded in the client's chunk cache
      * (rejecting {@link EmptyLevelChunk}).
@@ -185,26 +181,17 @@ public final class CoreFeedManager {
      */
     public static int touch(long displayKey, long sourceKey, Vec3 displayWorldPos,
                             long gameTime, int desiredWidth, int desiredHeight, boolean nativeEligible) {
-        return touchInternal(Long.valueOf(displayKey), Long.valueOf(sourceKey), displayWorldPos,
+        return touch((Object) displayKey, (Object) sourceKey, displayWorldPos,
                 gameTime, desiredWidth, desiredHeight, nativeEligible);
     }
 
     /**
-     * Registers or refreshes a display watching {@code sourceId} (keyed by {@link ResourceLocation})
-     * and returns the OpenGL color texture ID if a frame is available, else {@code -1}.
+     * Registers or refreshes a display watching {@code sourceKey} (keyed by {@link ResourceLocation},
+     * {@link Long}, or any value-key object) and returns the OpenGL color texture ID if available, else {@code -1}.
      */
-    public static int touch(ResourceLocation displayId, ResourceLocation sourceId, Vec3 displayWorldPos,
-                            long gameTime, int desiredWidth, int desiredHeight, boolean nativeEligible) {
-        if (displayId == null || sourceId == null) {
-            return -1;
-        }
-        return touchInternal(displayId, sourceId, displayWorldPos,
-                gameTime, desiredWidth, desiredHeight, nativeEligible);
-    }
-
-    private static int touchInternal(Object displayKey, Object sourceKey, Vec3 displayWorldPos,
-                                     long gameTime, int desiredWidth, int desiredHeight,
-                                     boolean nativeEligible) {
+    public static int touch(Object displayKey, Object sourceKey, Vec3 displayWorldPos,
+                            long gameTime, int desiredWidth, int desiredHeight,
+                            boolean nativeEligible) {
         if (isRenderingFeed || displayKey == null || sourceKey == null) {
             return -1;
         }
@@ -232,30 +219,21 @@ public final class CoreFeedManager {
         f.displayWorldPos = displayWorldPos;
         f.lastSeenTick = gameTime;
 
-        boolean useNative = nativeEligible && !isShaderPackActive();
+        boolean useNative = nativeEligible && !IrisCompat.isShaderPackInUse();
         if (useNative && f.hasFrame && f.target != null) {
             return f.target.getColorTextureId();
         }
-        if (sourceKey instanceof Long longKey) {
-            return RemoteSceneRenderer.getTextureId(longKey, w, h);
-        }
-        if (sourceKey instanceof ResourceLocation rlKey) {
-            return RemoteSceneRenderer.getTextureId(rlKey, w, h);
-        }
-        return -1;
+        return RemoteSceneRenderer.getTextureId(sourceKey, w, h);
     }
 
     public static void release(long displayKey) {
-        releaseInternal(Long.valueOf(displayKey));
+        release((Object) displayKey);
     }
 
-    public static void release(ResourceLocation displayId) {
-        if (displayId != null) {
-            releaseInternal(displayId);
+    public static void release(Object displayKey) {
+        if (displayKey == null) {
+            return;
         }
-    }
-
-    private static void releaseInternal(Object displayKey) {
         FeedTarget removed = FEEDS.remove(displayKey);
         if (removed != null) {
             removed.destroyTarget();
@@ -263,30 +241,20 @@ public final class CoreFeedManager {
     }
 
     public static float getFeedContentAspect(long displayKey, long sourceKey, boolean nativeEligible) {
-        return getFeedContentAspectInternal(Long.valueOf(displayKey), Long.valueOf(sourceKey), nativeEligible);
+        return getFeedContentAspect((Object) displayKey, (Object) sourceKey, nativeEligible);
     }
 
-    public static float getFeedContentAspect(ResourceLocation displayId, ResourceLocation sourceId, boolean nativeEligible) {
-        if (displayId == null || sourceId == null) {
+    public static float getFeedContentAspect(Object displayKey, Object sourceKey, boolean nativeEligible) {
+        if (displayKey == null || sourceKey == null) {
             return (float) WIDTH / (float) HEIGHT;
         }
-        return getFeedContentAspectInternal(displayId, sourceId, nativeEligible);
-    }
-
-    private static float getFeedContentAspectInternal(Object displayKey, Object sourceKey, boolean nativeEligible) {
-        if (nativeEligible && !isShaderPackActive()) {
+        if (nativeEligible && !IrisCompat.isShaderPackInUse()) {
             FeedTarget f = FEEDS.get(displayKey);
             if (f != null && f.hasFrame && f.target != null && f.sourceAspect > 0.01f) {
                 return f.sourceAspect;
             }
         }
-        if (sourceKey instanceof Long longKey) {
-            return RemoteSceneRenderer.getTextureAspect(longKey);
-        }
-        if (sourceKey instanceof ResourceLocation rlKey) {
-            return RemoteSceneRenderer.getTextureAspect(rlKey);
-        }
-        return (float) WIDTH / (float) HEIGHT;
+        return RemoteSceneRenderer.getTextureAspect(sourceKey);
     }
 
     public static int getActiveFeedCount() {
@@ -376,7 +344,7 @@ public final class CoreFeedManager {
         long now = mc.level.getGameTime();
         if (now < disabledUntilTick || mc.getCameraEntity() != mc.player
                 || (mc.screen != null && mc.screen.isPauseScreen())
-                || isShaderPackActive()) {
+                || IrisCompat.isShaderPackInUse()) {
             return;
         }
 

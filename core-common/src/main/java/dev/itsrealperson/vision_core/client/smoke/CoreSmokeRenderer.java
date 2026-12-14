@@ -175,10 +175,10 @@ public final class CoreSmokeRenderer {
         float noise = 0.65f * n1 + 0.35f * n2;
 
         // Keep r <= 0.56 strictly unwarped and 100% opaque (a = 255) so background horizon never bleeds through
-        float edgeMask = smoothstep(0.56f, 0.96f, r);
+        float edgeMask = CoreSmokeSimulator.smoothstep(0.56f, 0.96f, r);
         float rWarped = r + (noise - 0.5f) * 0.14f * edgeMask;
 
-        float t = smoothstep(0.56f, 0.98f, rWarped);
+        float t = CoreSmokeSimulator.smoothstep(0.56f, 0.98f, rWarped);
         float alpha = (1.0f - t) * (1.0f - 0.15f * t);
         if (alpha <= 0.002f) {
             return 0;
@@ -218,37 +218,13 @@ public final class CoreSmokeRenderer {
         return (h & 0x7FFFFFFF) / (float) 0x7FFFFFFF;
     }
 
-    /**
-     * Emits world-anchored volumetric smoke puffs from a generic source using the active client level
-     * for solid-block wall clipping.
-     */
-    public static void emitSmokePuffs(int sourceId, double x, double y, double z,
-                                      boolean restingOnGround, float cloudScale,
-                                      float r, float g, float b) {
+    public static CoreSmokeSimulator getSimulator() {
+        return SIMULATOR;
+    }
+
+    public static CoreSmokeSimulator.SolidBlockTester solidTesterForCurrentLevel() {
         Minecraft mc = Minecraft.getInstance();
-        CoreSmokeSimulator.SolidBlockTester solidTester = buildSolidTester(mc != null ? mc.level : null);
-        SIMULATOR.emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale, r, g, b, solidTester);
-    }
-
-    /**
-     * Emits world-anchored volumetric smoke puffs from a timed smoke source (e.g., smoke grenade)
-     * with explicit age/max-duration tapering.
-     */
-    public static void emitSmokePuffs(int sourceId, double x, double y, double z,
-                                      boolean restingOnGround, int smokeAge, int maxSmokeTicks,
-                                      float cloudScale, float r, float g, float b) {
-        Minecraft mc = Minecraft.getInstance();
-        CoreSmokeSimulator.SolidBlockTester solidTester = buildSolidTester(mc != null ? mc.level : null);
-        SIMULATOR.emitSmokePuffs(sourceId, x, y, z, restingOnGround, smokeAge, maxSmokeTicks,
-                cloudScale, r, g, b, solidTester);
-    }
-
-    public static boolean isOccludedBySmoke(Vec3 from, Vec3 to) {
-        return SIMULATOR.isOccludedBySmoke(from, to);
-    }
-
-    public static float getSmokeImmersionAlpha(Vec3 eyePos) {
-        return SIMULATOR.getSmokeImmersionAlpha(eyePos);
+        return buildSolidTester(mc != null ? mc.level : null);
     }
 
     public static List<CoreSmokeSimulator.SmokePuff> getActivePuffs() {
@@ -421,7 +397,7 @@ public final class CoreSmokeRenderer {
 
             // Smooth near-camera fade to avoid hard near-plane clipping when walking inside the cloud
             float dist = (float) Math.sqrt(distSqD);
-            float nearFade = smoothstep(0.35f, 1.35f, dist);
+            float nearFade = CoreSmokeSimulator.smoothstep(0.35f, 1.35f, dist);
             float finalAlpha = alpha * nearFade;
             if (finalAlpha <= 0.01f) {
                 continue;
@@ -531,10 +507,5 @@ public final class CoreSmokeRenderer {
                 .uv(1.0f, 0.0f).color(r, g, b, alpha).uv2(packedLight).endVertex();
         builder.vertex(IDENTITY_MAT, cx - rx + ux, cy - ry + uy, cz - rz + uz)
                 .uv(0.0f, 0.0f).color(r, g, b, alpha).uv2(packedLight).endVertex();
-    }
-
-    private static float smoothstep(float edge0, float edge1, float x) {
-        float t = Mth.clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-        return t * t * (3.0f - 2.0f * t);
     }
 }

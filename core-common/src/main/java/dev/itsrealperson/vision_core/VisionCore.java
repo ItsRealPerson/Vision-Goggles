@@ -40,12 +40,4 @@ public final class VisionCore {
         clientInitialized = true;
         LOGGER.info("Initializing Vision Core client runtime ({})", MOD_ID);
     }
-
-    public static boolean isInitialized() {
-        return initialized;
-    }
-
-    public static boolean isClientInitialized() {
-        return clientInitialized;
-    }
 }

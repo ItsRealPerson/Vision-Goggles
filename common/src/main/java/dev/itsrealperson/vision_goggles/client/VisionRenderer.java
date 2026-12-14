@@ -110,7 +110,6 @@ public class VisionRenderer {
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             Minecraft mc = Minecraft.getInstance();
             dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.setExternalVisionOverride(null);
-            ClientSuppression.clearAll();
             lastHadExternalOverride = false;
             GogglesEquipAnimator.reset();
             StationWorkAnimator.reset();
@@ -478,7 +477,6 @@ public class VisionRenderer {
             new dev.itsrealperson.vision_core.client.lighting.BeamSway();
 
     // Render-thread only (MixinLevelRenderer)
-    private static final float[] SCRATCH_HIT_RANGES = new float[9];
     private static final org.joml.Quaternionf SCRATCH_HEAD_ROT = new org.joml.Quaternionf();
     private static final org.joml.Quaternionf SCRATCH_TORSO_ROT = new org.joml.Quaternionf();
     private static final org.joml.Quaternionf SCRATCH_BODY_ROT = new org.joml.Quaternionf();
@@ -804,9 +802,6 @@ public class VisionRenderer {
         currentZoomFactor = 1.0f;
         currentZoom = 1.0f;
         VisionShaderManager.disableShader(mc);
-        dev.itsrealperson.vision_core.client.lighting.FlashlightVisibility.setActiveFrustum(null);
-        dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms.beginUpdate(null);
-        dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.INSTANCE.clear();
         try {
             dev.itsrealperson.vision_goggles.client.audio.GogglesHumSoundInstance.updateHum(mc.player);
         } catch (Throwable ignored) {}

@@ -92,79 +92,68 @@ public class ModConfig {
     public static void applyCommonJson(String jsonStr, boolean allowBackup) {
         if (jsonStr == null || jsonStr.isEmpty()) return;
         try {
-            com.google.gson.JsonElement element = com.google.gson.JsonParser.parseString(jsonStr);
-            if (element == null || !element.isJsonObject()) return;
-            com.google.gson.JsonObject json = element.getAsJsonObject();
+            CommonConfig updated = GSON.fromJson(jsonStr, CommonConfig.class);
+            if (updated == null) return;
 
             if (allowBackup && localCommonBackup == null && common != null) {
                 localCommonBackup = GSON.fromJson(GSON.toJson(common), CommonConfig.class);
             }
 
-            CommonConfig updated = new CommonConfig();
-
-            if (json.has("nvgDurationTicks") && !json.get("nvgDurationTicks").isJsonNull())
-                updated.nvgDurationTicks = Math.max(20, Math.min(720000, json.get("nvgDurationTicks").getAsInt()));
-            if (json.has("thermalDurationTicks") && !json.get("thermalDurationTicks").isJsonNull())
-                updated.thermalDurationTicks = Math.max(20, Math.min(720000, json.get("thermalDurationTicks").getAsInt()));
-            if (json.has("hydroDurationTicks") && !json.get("hydroDurationTicks").isJsonNull())
-                updated.hydroDurationTicks = Math.max(20, Math.min(720000, json.get("hydroDurationTicks").getAsInt()));
-            if (json.has("biometricDurationTicks") && !json.get("biometricDurationTicks").isJsonNull())
-                updated.biometricDurationTicks = Math.max(20, Math.min(720000, json.get("biometricDurationTicks").getAsInt()));
-            if (json.has("modularDurationTicks") && !json.get("modularDurationTicks").isJsonNull())
-                updated.modularDurationTicks = Math.max(20, Math.min(720000, json.get("modularDurationTicks").getAsInt()));
-
-            if (json.has("batteryDrainMultiplier") && !json.get("batteryDrainMultiplier").isJsonNull())
-                updated.batteryDrainMultiplier = Math.max(0.1f, Math.min(100.0f, json.get("batteryDrainMultiplier").getAsFloat()));
-            if (json.has("batteryStandbyDrain") && !json.get("batteryStandbyDrain").isJsonNull())
-                updated.batteryStandbyDrain = Math.max(0.0f, Math.min(10.0f, json.get("batteryStandbyDrain").getAsFloat()));
-            if (json.has("batteryExpansionMultiplier") && !json.get("batteryExpansionMultiplier").isJsonNull())
-                updated.batteryExpansionMultiplier = Math.max(1.0f, Math.min(20.0f, json.get("batteryExpansionMultiplier").getAsFloat()));
-            if (json.has("solarChargeRate") && !json.get("solarChargeRate").isJsonNull())
-                updated.solarChargeRate = Math.max(0.1f, Math.min(100.0f, json.get("solarChargeRate").getAsFloat()));
-
-            if (json.has("extraBatteryItems") && !json.get("extraBatteryItems").isJsonNull() && json.get("extraBatteryItems").isJsonArray()) {
-                List<String> items = new ArrayList<>();
-                for (com.google.gson.JsonElement item : json.getAsJsonArray("extraBatteryItems")) {
-                    if (item != null && !item.isJsonNull()) {
-                        items.add(item.getAsString());
-                    }
-                }
-                updated.extraBatteryItems = items;
-            }
-
-            if (json.has("gogglesDurability") && !json.get("gogglesDurability").isJsonNull())
-                updated.gogglesDurability = Math.max(1, Math.min(100000, json.get("gogglesDurability").getAsInt()));
-            if (json.has("damageTransferRatio") && !json.get("damageTransferRatio").isJsonNull())
-                updated.damageTransferRatio = Math.max(0.0f, Math.min(1.0f, json.get("damageTransferRatio").getAsFloat()));
-
-            if (json.has("nvgGlareMaxRange") && !json.get("nvgGlareMaxRange").isJsonNull())
-                updated.nvgGlareMaxRange = Math.max(1, Math.min(256, json.get("nvgGlareMaxRange").getAsInt()));
-            if (json.has("nvgGlareBackFactor") && !json.get("nvgGlareBackFactor").isJsonNull())
-                updated.nvgGlareBackFactor = Math.max(0.0f, Math.min(1.0f, json.get("nvgGlareBackFactor").getAsFloat()));
-            if (json.has("nvgGenericLightIntensity") && !json.get("nvgGenericLightIntensity").isJsonNull())
-                updated.nvgGenericLightIntensity = Math.max(0.0f, Math.min(20.0f, json.get("nvgGenericLightIntensity").getAsFloat()));
-
-            if (json.has("modularMaxModules") && !json.get("modularMaxModules").isJsonNull()) {
-                updated.modularMaxModules = clampSlots(json.get("modularMaxModules").getAsInt());
-                if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomModularMax() > 0) {
-                    dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(updated.modularMaxModules);
-                }
-            }
-            if (json.has("proModularMaxModules") && !json.get("proModularMaxModules").isJsonNull()) {
-                updated.proModularMaxModules = clampSlots(json.get("proModularMaxModules").getAsInt());
-                if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomProMax() > 0) {
-                    dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(updated.proModularMaxModules);
-                }
-            }
-            if (json.has("luaAdminLevel") && !json.get("luaAdminLevel").isJsonNull()) {
-                updated.luaAdminLevel = Math.max(2, Math.min(4, json.get("luaAdminLevel").getAsInt()));
-            }
-
+            sanitizeCommon(updated);
             common = updated;
             updateBatteryMap();
         } catch (Exception e) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to apply synced config: {}", e.getMessage(), e);
         }
+    }
+
+    private static void sanitizeCommon(CommonConfig cfg) {
+        CommonConfig defaults = new CommonConfig();
+        cfg.nvgDurationTicks = clampInt(cfg.nvgDurationTicks, 20, 720000);
+        cfg.thermalDurationTicks = clampInt(cfg.thermalDurationTicks, 20, 720000);
+        cfg.hydroDurationTicks = clampInt(cfg.hydroDurationTicks, 20, 720000);
+        cfg.biometricDurationTicks = clampInt(cfg.biometricDurationTicks, 20, 720000);
+        cfg.modularDurationTicks = clampInt(cfg.modularDurationTicks, 20, 720000);
+
+        cfg.batteryDrainMultiplier = clampFloat(cfg.batteryDrainMultiplier, 0.1f, 100.0f, defaults.batteryDrainMultiplier);
+        cfg.batteryStandbyDrain = clampFloat(cfg.batteryStandbyDrain, 0.0f, 10.0f, defaults.batteryStandbyDrain);
+        cfg.batteryExpansionMultiplier = clampFloat(cfg.batteryExpansionMultiplier, 1.0f, 20.0f, defaults.batteryExpansionMultiplier);
+        cfg.solarChargeRate = clampFloat(cfg.solarChargeRate, 0.1f, 100.0f, defaults.solarChargeRate);
+
+        if (cfg.extraBatteryItems == null) {
+            cfg.extraBatteryItems = defaults.extraBatteryItems;
+        } else {
+            cfg.extraBatteryItems.removeIf(java.util.Objects::isNull);
+        }
+
+        cfg.gogglesDurability = clampInt(cfg.gogglesDurability, 1, 100000);
+        cfg.damageTransferRatio = clampFloat(cfg.damageTransferRatio, 0.0f, 1.0f, defaults.damageTransferRatio);
+
+        cfg.nvgGlareMaxRange = clampInt(cfg.nvgGlareMaxRange, 1, 256);
+        cfg.nvgGlareBackFactor = clampFloat(cfg.nvgGlareBackFactor, 0.0f, 1.0f, defaults.nvgGlareBackFactor);
+        cfg.nvgGenericLightIntensity = clampFloat(cfg.nvgGenericLightIntensity, 0.0f, 20.0f, defaults.nvgGenericLightIntensity);
+
+        cfg.modularMaxModules = clampSlots(cfg.modularMaxModules);
+        cfg.proModularMaxModules = clampSlots(cfg.proModularMaxModules);
+        try {
+            if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomModularMax() > 0) {
+                dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomModularMax(cfg.modularMaxModules);
+            }
+            if (dev.itsrealperson.vision_goggles.item.ModularGogglesItem.getCustomProMax() > 0) {
+                dev.itsrealperson.vision_goggles.item.ModularGogglesItem.setCustomProMax(cfg.proModularMaxModules);
+            }
+        } catch (LinkageError ignored) {
+            // Headless unit tests without full Minecraft/GeckoLib item bootstrap
+        }
+        cfg.luaAdminLevel = clampInt(cfg.luaAdminLevel, 2, 4);
+    }
+
+    private static int clampInt(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static float clampFloat(float v, float min, float max, float fallback) {
+        return Float.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
     }
 
     /** Restores the backed-up local CommonConfig when disconnecting from a multiplayer server. */

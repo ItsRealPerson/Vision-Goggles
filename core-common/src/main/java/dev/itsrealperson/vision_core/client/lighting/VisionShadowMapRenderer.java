@@ -17,16 +17,12 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
@@ -169,56 +165,13 @@ public final class VisionShadowMapRenderer {
 
     private final TileCacheState[] tileCache = new TileCacheState[MAX_SHADOW_LIGHTS];
 
-    // Lightweight unit-cube VAO/VBO for entity AABB shadow silhouettes
-    private int boxVao = 0;
-    private int boxVbo = 0;
-    private int boxProg = 0;
-    private int uBoxLightVP = -1;
-    private int uBoxMin = -1;
-    private int uBoxMax = -1;
-    private boolean boxInitFailed = false;
-
     private static final float[] WHITE_BORDER = new float[]{1.0f, 1.0f, 1.0f, 1.0f};
-
-    private static final String BOX_VERT =
-            "#version 150\n" +
-            "in vec3 Position;\n" +
-            "uniform mat4 u_LightVP;\n" +
-            "uniform vec3 u_BoxMin;\n" +
-            "uniform vec3 u_BoxMax;\n" +
-            "void main() {\n" +
-            "    vec3 p = mix(u_BoxMin, u_BoxMax, Position);\n" +
-            "    gl_Position = u_LightVP * vec4(p, 1.0);\n" +
-            "}\n";
-
-    private static final String BOX_FRAG =
-            "#version 150\n" +
-            "void main() {\n" +
-            "}\n";
-
-    // Unit cube [0,1]^3 (36 vertices, 12 triangles)
-    private static final float[] UNIT_CUBE_VERTS = {
-            // -Z
-            0,0,0, 1,1,0, 1,0,0,  0,0,0, 0,1,0, 1,1,0,
-            // +Z
-            0,0,1, 1,0,1, 1,1,1,  0,0,1, 1,1,1, 0,1,1,
-            // -X
-            0,0,0, 0,0,1, 0,1,1,  0,0,0, 0,1,1, 0,1,0,
-            // +X
-            1,0,0, 1,1,1, 1,0,1,  1,0,0, 1,1,0, 1,1,1,
-            // -Y
-            0,0,0, 1,0,0, 1,0,1,  0,0,0, 1,0,1, 0,0,1,
-            // +Y
-            0,1,0, 1,1,1, 1,1,0,  0,1,0, 0,1,1, 1,1,1
-    };
 
     private final Matrix4f scratchProj = new Matrix4f();
     private final Matrix4f scratchView = new Matrix4f();
     private final Matrix4f scratchViewAtLight = new Matrix4f();
     private final Matrix4f scratchVP = new Matrix4f();
-    private final float[] vpBuf = new float[16];
     private final Vector3f scratchDir = new Vector3f();
-    private final Vector3f scratchUp = new Vector3f();
     private final int[] selectedIdx = new int[MAX_SHADOW_LIGHTS];
     private final float[] selectedDistSq = new float[MAX_SHADOW_LIGHTS];
     private final int[] candToTile = new int[MAX_SHADOW_LIGHTS];
@@ -909,110 +862,6 @@ public final class VisionShadowMapRenderer {
         }
     }
 
-    private void renderEntitySilhouettes(Minecraft mc, float lx, float ly, float lz,
-                                         float dx, float dy, float dz, float range,
-                                         double camX, double camY, double camZ) {
-        ClientLevel level = mc.level;
-        if (level == null || !ensureBoxResources()) return;
-
-        // Render only back faces of entity shadow boxes into the depth map so the lit
-        // front side of players/mobs never self-shadows while still casting full shadows behind them.
-        boolean hadCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int prevCullMode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GL11.glCullFace(GL11.GL_FRONT);
-
-        try {
-            scratchVP.get(vpBuf);
-            GL20.glUseProgram(boxProg);
-            if (uBoxLightVP != -1) {
-                GL20.glUniformMatrix4fv(uBoxLightVP, false, vpBuf);
-            }
-            GL30.glBindVertexArray(boxVao);
-
-            float partialTick = mc.getFrameTime();
-            Entity camEntity = mc.getCameraEntity();
-            boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-            float maxRangeSq = range * range;
-
-            for (Entity entity : level.entitiesForRendering()) {
-                if (!(entity instanceof LivingEntity)) continue;
-                if (firstPerson && (entity == mc.player || entity == camEntity)) continue;
-
-                AABB bb = entity.getBoundingBox();
-                Vec3 lerpPos = entity.getPosition(partialTick);
-                double offX = lerpPos.x - entity.getX();
-                double offY = lerpPos.y - entity.getY();
-                double offZ = lerpPos.z - entity.getZ();
-
-                double minX = bb.minX + offX - camX;
-                double minY = bb.minY + offY - camY;
-                double minZ = bb.minZ + offZ - camZ;
-                double maxX = bb.maxX + offX - camX;
-                double maxY = bb.maxY + offY - camY;
-                double maxZ = bb.maxZ + offZ - camZ;
-
-                float cx = (float) ((minX + maxX) * 0.5);
-                float cy = (float) ((minY + maxY) * 0.5);
-                float cz = (float) ((minZ + maxZ) * 0.5);
-
-                float rx = cx - lx;
-                float ry = cy - ly;
-                float rz = cz - lz;
-                float distSq = rx * rx + ry * ry + rz * rz;
-                // Skip light bearer / entities overlapping the light origin
-                float minDistSq = (entity == mc.player || entity == camEntity) ? 0.45f : 0.25f;
-                if (distSq > maxRangeSq || distSq < minDistSq) continue;
-
-                // Frustum / forward check
-                if (rx * dx + ry * dy + rz * dz <= 0.1f) continue;
-
-                float wX = (float) (maxX - minX);
-                float h = (float) (maxY - minY);
-                float wZ = (float) (maxZ - minZ);
-                float baseY = (float) minY;
-
-                boolean humanoid = (entity instanceof Player) || (h >= 1.55f && wX <= 0.75f && wZ <= 0.75f);
-                if (humanoid && h > 0.6f) {
-                    // Proportioned 3-part humanoid silhouette (legs + torso + head)
-                    float legHalfX = wX * 0.34f;
-                    float legHalfZ = wZ * 0.34f;
-                    drawShadowBox(cx - legHalfX, baseY, cz - legHalfZ,
-                            cx + legHalfX, baseY + h * 0.43f, cz + legHalfZ);
-
-                    float torsoHalfX = wX * 0.38f;
-                    float torsoHalfZ = wZ * 0.38f;
-                    drawShadowBox(cx - torsoHalfX, baseY + h * 0.41f, cz - torsoHalfZ,
-                            cx + torsoHalfX, baseY + h * 0.77f, cz + torsoHalfZ);
-
-                    float headHalfX = wX * 0.33f;
-                    float headHalfZ = wZ * 0.33f;
-                    drawShadowBox(cx - headHalfX, baseY + h * 0.75f, cz - headHalfZ,
-                            cx + headHalfX, baseY + h * 0.98f, cz + headHalfZ);
-                } else {
-                    float insetX = wX * 0.12f;
-                    float insetZ = wZ * 0.12f;
-                    float topInset = h * 0.04f;
-                    drawShadowBox((float) minX + insetX, baseY, (float) minZ + insetZ,
-                            (float) maxX - insetX, (float) maxY - topInset, (float) maxZ - insetZ);
-                }
-            }
-        } finally {
-            GL11.glCullFace(prevCullMode);
-            if (!hadCull) GL11.glDisable(GL11.GL_CULL_FACE);
-        }
-    }
-
-    private void drawShadowBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
-        if (uBoxMin != -1) {
-            GL20.glUniform3f(uBoxMin, minX, minY, minZ);
-        }
-        if (uBoxMax != -1) {
-            GL20.glUniform3f(uBoxMax, maxX, maxY, maxZ);
-        }
-        GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 36);
-    }
-
     private int selectClosestLights(int budget) {
         int limit = Math.max(1, Math.min(budget, MAX_SHADOW_LIGHTS));
         int total = FlashlightUniforms.getActiveCount();
@@ -1153,24 +1002,11 @@ public final class VisionShadowMapRenderer {
             GL11.glDeleteTextures(dummyShadowTexId);
             dummyShadowTexId = 0;
         }
-        if (boxVbo != 0) {
-            GL15.glDeleteBuffers(boxVbo);
-            boxVbo = 0;
-        }
-        if (boxVao != 0) {
-            GL30.glDeleteVertexArrays(boxVao);
-            boxVao = 0;
-        }
-        if (boxProg != 0) {
-            GL20.glDeleteProgram(boxProg);
-            boxProg = 0;
-        }
         vanillaBackend.clearCache();
         for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
             tileCache[i].invalidate();
         }
         fboFailed = false;
-        boxInitFailed = false;
         active = false;
         shadowCount = 0;
     }
@@ -1219,62 +1055,6 @@ public final class VisionShadowMapRenderer {
         } finally {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
-        }
-    }
-
-    private boolean ensureBoxResources() {
-        if (boxProg != 0 && boxVao != 0 && boxVbo != 0) return true;
-        if (boxInitFailed) return false;
-        try {
-            int vs = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
-            GL20.glShaderSource(vs, BOX_VERT);
-            GL20.glCompileShader(vs);
-            if (GL20.glGetShaderi(vs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
-                GL20.glDeleteShader(vs);
-                boxInitFailed = true;
-                return false;
-            }
-            int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
-            GL20.glShaderSource(fs, BOX_FRAG);
-            GL20.glCompileShader(fs);
-            if (GL20.glGetShaderi(fs, GL20.GL_COMPILE_STATUS) == GL11.GL_FALSE) {
-                GL20.glDeleteShader(vs);
-                GL20.glDeleteShader(fs);
-                boxInitFailed = true;
-                return false;
-            }
-            boxProg = GL20.glCreateProgram();
-            GL20.glAttachShader(boxProg, vs);
-            GL20.glAttachShader(boxProg, fs);
-            GL20.glBindAttribLocation(boxProg, 0, "Position");
-            GL20.glLinkProgram(boxProg);
-            GL20.glDeleteShader(vs);
-            GL20.glDeleteShader(fs);
-            if (GL20.glGetProgrami(boxProg, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
-                GL20.glDeleteProgram(boxProg);
-                boxProg = 0;
-                boxInitFailed = true;
-                return false;
-            }
-            uBoxLightVP = GL20.glGetUniformLocation(boxProg, "u_LightVP");
-            uBoxMin = GL20.glGetUniformLocation(boxProg, "u_BoxMin");
-            uBoxMax = GL20.glGetUniformLocation(boxProg, "u_BoxMax");
-
-            boxVao = GL30.glGenVertexArrays();
-            boxVbo = GL15.glGenBuffers();
-            GL30.glBindVertexArray(boxVao);
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, boxVbo);
-            FloatBuffer fb = BufferUtils.createFloatBuffer(UNIT_CUBE_VERTS.length);
-            fb.put(UNIT_CUBE_VERTS).flip();
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, fb, GL15.GL_STATIC_DRAW);
-            GL20.glEnableVertexAttribArray(0);
-            GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0L);
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-            GL30.glBindVertexArray(0);
-            return true;
-        } catch (Throwable t) {
-            boxInitFailed = true;
-            return false;
         }
     }
 }

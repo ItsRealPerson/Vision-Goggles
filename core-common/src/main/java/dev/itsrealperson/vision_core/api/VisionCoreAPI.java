@@ -25,15 +25,6 @@ public final class VisionCoreAPI {
     }
 
     /**
-     * Returns {@code true} once Vision Core common initialization has completed.
-     *
-     * @return initialization state
-     */
-    public static boolean isReady() {
-        return VisionCore.isInitialized();
-    }
-
-    /**
      * Registers a global Lua table using standard Java types ({@link Map},
      * {@link java.util.function.Supplier}, {@link java.util.function.Function}) without exposing
      * relocated {@code org.luaj.vm2.*} classes across mod boundaries.

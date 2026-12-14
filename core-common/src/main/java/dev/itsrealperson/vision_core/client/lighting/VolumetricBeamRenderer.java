@@ -272,7 +272,7 @@ public final class VolumetricBeamRenderer {
         int activeLights = FlashlightUniforms.getActiveCount();
         if (activeLights <= 0) return;
         if (IrisCompat.isShaderPackInUse()) return;
-        if (VisionCoreClientAPI.isSuppressed(ClientSuppression.Layer.VISION_RENDER)) return;
+        if (ClientSuppression.isActive(ClientSuppression.Layer.VISION_RENDER)) return;
 
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;

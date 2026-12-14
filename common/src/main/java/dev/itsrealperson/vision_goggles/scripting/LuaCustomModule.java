@@ -239,7 +239,7 @@ public class LuaCustomModule {
             LuaValue result = onThermalColor.call(LuaValue.valueOf(entityType), LuaValue.valueOf(isHostile));
             recordCallbackSuccess();
             if (result.isstring()) {
-                return parseColor(result.tojstring());
+                return LuaSandboxRuntime.parseColor(result.tojstring());
             } else if (result.isnumber()) {
                 return result.toint();
             }
@@ -249,9 +249,5 @@ public class LuaCustomModule {
             LuaScriptEngine.LOCK.unlock();
         }
         return null;
-    }
-
-    public static int parseColor(String hex) {
-        return LuaSandboxRuntime.parseColor(hex);
     }
 }

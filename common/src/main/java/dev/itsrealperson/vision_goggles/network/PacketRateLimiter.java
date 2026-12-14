@@ -15,11 +15,6 @@ public final class PacketRateLimiter {
 
     private PacketRateLimiter() {}
 
-    @Deprecated
-    public static boolean allow(ServerPlayer player) {
-        return allow(player, "default");
-    }
-
     public static boolean allow(ServerPlayer player, String type) {
         if (player == null) {
             return false;

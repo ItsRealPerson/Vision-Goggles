@@ -200,11 +200,6 @@ public class VisionWorldRenderer {
         addV(matrix, builder, 0,0,0, r,g,b,a); addV(matrix, builder, 1,0,0, r,g,b,a); addV(matrix, builder, 1,0,1, r,g,b,a); addV(matrix, builder, 0,0,1, r,g,b,a);
     }
 
-    private static void renderLine(Matrix4f m, VertexConsumer b, float x1, float y1, float z1, float x2, float y2, float z2, float r, float g, float bl, float a) {
-        b.vertex(m, x1, y1, z1).color(r, g, bl, a).endVertex();
-        b.vertex(m, x2, y2, z2).color(r, g, bl, a).endVertex();
-    }
-
     private static void addV(Matrix4f m, VertexConsumer b, float x, float y, float z, float r, float g, float bl, float a) {
         b.vertex(m, x, y, z).color(r, g, bl, a).endVertex();
     }
