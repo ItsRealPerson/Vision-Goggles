@@ -53,7 +53,7 @@ public final class CoreFeedManager {
     public static final long INITIAL_FILL_GLOBAL_INTERVAL_NS = 25_000_000L;
     /** Per-feed budget: ~15 FPS (~66 ms) per unique feed. */
     public static final long MIN_PER_FEED_INTERVAL_NS = 66_000_000L;
-    /** If the player's own frame time exceeds 33ms (<30 FPS), throttle global captures to ~10 Hz. */
+    /** If the player's own frame time exceeds 33ms (under 30 FPS), throttle global captures to ~10 Hz. */
     public static final long LOW_FPS_FRAME_THRESHOLD_NS = 33_000_000L;
     public static final long LOW_FPS_GLOBAL_INTERVAL_NS = 100_000_000L;
     /** Grace period (500 ms) after exiting FPV so local chunk meshes rebuild without FBO stalls. */
