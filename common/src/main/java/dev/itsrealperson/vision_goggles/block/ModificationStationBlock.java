@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -15,6 +16,9 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -29,9 +33,33 @@ import net.minecraft.core.Direction;
 public class ModificationStationBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
+    private static final VoxelShape SHAPE_BASE = Shapes.or(
+            Block.box(1, 0, 1, 3, 13, 3),
+            Block.box(13, 0, 1, 15, 13, 3),
+            Block.box(1, 0, 13, 3, 13, 15),
+            Block.box(13, 0, 13, 15, 13, 15),
+            Block.box(2, 2, 2, 14, 3, 14),
+            Block.box(2, 8, 2, 14, 13, 14),
+            Block.box(0, 13, 0, 16, 15, 16)
+    );
+    private static final VoxelShape SHAPE_NORTH = Shapes.or(SHAPE_BASE, Block.box(0, 15, 14, 16, 16, 16));
+    private static final VoxelShape SHAPE_SOUTH = Shapes.or(SHAPE_BASE, Block.box(0, 15, 0, 16, 16, 2));
+    private static final VoxelShape SHAPE_EAST = Shapes.or(SHAPE_BASE, Block.box(0, 15, 0, 2, 16, 16));
+    private static final VoxelShape SHAPE_WEST = Shapes.or(SHAPE_BASE, Block.box(14, 15, 0, 16, 16, 16));
+
     public ModificationStationBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return switch (state.getValue(FACING)) {
+            case SOUTH -> SHAPE_SOUTH;
+            case EAST -> SHAPE_EAST;
+            case WEST -> SHAPE_WEST;
+            default -> SHAPE_NORTH;
+        };
     }
 
     @Nullable
