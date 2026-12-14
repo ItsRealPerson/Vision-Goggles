@@ -50,6 +50,9 @@ public final class FlashlightVisibility {
     public static volatile int maxShadowLights = DEFAULT_MAX_SHADOW_LIGHTS;
 
     private static volatile Frustum activeFrustum;
+    private static volatile double activeCamX = 0.0;
+    private static volatile double activeCamY = 0.0;
+    private static volatile double activeCamZ = 0.0;
 
     private static int currentTier = MAX_TIER;
     private static float emaFrameTimeMs = 16.0f;
@@ -58,6 +61,7 @@ public final class FlashlightVisibility {
 
     private static final float QUARTER_PI = (float) (Math.PI * 0.25);
     private static final float MAX_HALF_ANGLE = (float) (Math.PI * 0.48);
+    private static final double CONE_AABB_MARGIN = 0.25;
 
     private FlashlightVisibility() {
     }
@@ -137,7 +141,18 @@ public final class FlashlightVisibility {
      * so frame light emitters can frustum-cull spotlights before uploading them.
      */
     public static void setActiveFrustum(Frustum frustum) {
+        setActiveFrustum(frustum, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * Stores the camera frustum and world-space camera origin for centralized frustum culling
+     * of camera-relative spotlights (e.g. {@link FlashlightUniforms#addCustomSpot}).
+     */
+    public static void setActiveFrustum(Frustum frustum, double camX, double camY, double camZ) {
         activeFrustum = frustum;
+        activeCamX = camX;
+        activeCamY = camY;
+        activeCamZ = camZ;
     }
 
     /**
@@ -145,6 +160,18 @@ public final class FlashlightVisibility {
      */
     public static Frustum getActiveFrustum() {
         return activeFrustum;
+    }
+
+    public static double getActiveCamX() {
+        return activeCamX;
+    }
+
+    public static double getActiveCamY() {
+        return activeCamY;
+    }
+
+    public static double getActiveCamZ() {
+        return activeCamZ;
     }
 
     /**
@@ -181,16 +208,37 @@ public final class FlashlightVisibility {
     }
 
     /**
-     * Builds the world-space AABB enclosing the cone's bounding sphere.
+     * Builds the exact world-space AABB enclosing a spotlight cone (apex + base disk)
+     * with a small {@value #CONE_AABB_MARGIN}-block safety margin so lights behind the
+     * camera are culled accurately without popping visible cones.
      */
     public static AABB computeConeBounds(Vec3 origin, Vec3 dir, float range, float coneOuterRad) {
-        double[] sphere = computeConeBoundingSphere(
-                origin.x, origin.y, origin.z,
-                dir.x, dir.y, dir.z,
-                range, coneOuterRad
-        );
-        double cx = sphere[0], cy = sphere[1], cz = sphere[2], rad = sphere[3];
-        return new AABB(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad);
+        double r = Math.max(0.25, range);
+        double len = Math.sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+        double ndx = len > 1e-6 ? dir.x / len : 0.0;
+        double ndy = len > 1e-6 ? dir.y / len : 0.0;
+        double ndz = len > 1e-6 ? dir.z / len : 1.0;
+
+        float angle = Math.max(0.05f, Math.min(MAX_HALF_ANGLE, coneOuterRad));
+        double cosOuter = Math.cos(angle);
+        double tanOuter = Math.sqrt(Math.max(0.0, 1.0 - cosOuter * cosOuter)) / Math.max(cosOuter, 0.05);
+        double baseRadius = r * tanOuter;
+
+        double bx = origin.x + ndx * r;
+        double by = origin.y + ndy * r;
+        double bz = origin.z + ndz * r;
+
+        double extX = baseRadius * Math.sqrt(Math.max(0.0, 1.0 - ndx * ndx));
+        double extY = baseRadius * Math.sqrt(Math.max(0.0, 1.0 - ndy * ndy));
+        double extZ = baseRadius * Math.sqrt(Math.max(0.0, 1.0 - ndz * ndz));
+
+        double minX = Math.min(origin.x, bx - extX) - CONE_AABB_MARGIN;
+        double minY = Math.min(origin.y, by - extY) - CONE_AABB_MARGIN;
+        double minZ = Math.min(origin.z, bz - extZ) - CONE_AABB_MARGIN;
+        double maxX = Math.max(origin.x, bx + extX) + CONE_AABB_MARGIN;
+        double maxY = Math.max(origin.y, by + extY) + CONE_AABB_MARGIN;
+        double maxZ = Math.max(origin.z, bz + extZ) + CONE_AABB_MARGIN;
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     /**

@@ -300,7 +300,8 @@ class FlashlightLightingExtrasTest {
         assertEquals(4, VisionShadowMapRenderer.GRID_SIZE);
         assertEquals(512, VisionShadowMapRenderer.TILE_SIZE);
         assertEquals(2048, VisionShadowMapRenderer.ATLAS_SIZE);
-        assertEquals(3, VisionShadowMapRenderer.MAX_EXTRA_DIRTY_TILES_PER_FRAME);
+        assertEquals(2, VisionShadowMapRenderer.MAX_EXTRA_DIRTY_TILES_PER_FRAME);
+        assertEquals(60, VisionShadowMapRenderer.TILE_CACHE_REFRESH_TICKS);
 
         // GPU limit fallback: < 2048 falls back to 256 (1024x1024), >= 2048 uses 512 (2048x2048)
         assertEquals(256, VisionShadowMapRenderer.resolveTileSizeForGpuLimit(1024));
@@ -342,54 +343,67 @@ class FlashlightLightingExtrasTest {
 
     @Test
     void dynamicDirtyTileBudgetScalesWithFpsAndKeepsClosestTilesFluid() {
-        // High FPS (>55 FPS, ema <= 18.2ms, tier 4): all 16 dirty tiles refresh every frame
-        assertEquals(16, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(16.0f, 4));
-        assertEquals(0, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 4));
+        // High FPS (>55 FPS, ema <= 18.2ms, tier 4): balanced 2 priority + 4 extra = 6 tiles/frame
+        assertEquals(2, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(16.0f, 4));
+        assertEquals(4, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 4));
 
-        // Medium FPS (40-55 FPS, e.g. 20ms ~ 50 FPS, tier 4 or 2): 6 closest tiles every frame + 4 round-robin
-        assertEquals(6, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(20.0f, 4));
-        assertEquals(4, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(20.0f, 4));
-        assertEquals(6, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(24.0f, 2));
-        assertEquals(4, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(24.0f, 2));
+        // Medium FPS (40-55 FPS, e.g. 20ms ~ 50 FPS, tier 4 or 2): 2 priority + 2 extra = 4 tiles/frame
+        assertEquals(2, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(20.0f, 4));
+        assertEquals(2, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(20.0f, 4));
+        assertEquals(2, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(24.0f, 2));
+        assertEquals(2, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(24.0f, 2));
 
-        // Low FPS (<40 FPS, ema > 25ms or tier <= 1): fallback to tile 0 + 3 round-robin
+        // Low FPS (<40 FPS, ema > 25ms or tier <= 1): tile 0 (local) + 2 extra = 3 tiles/frame
         assertEquals(1, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(28.0f, 4));
-        assertEquals(3, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(28.0f, 4));
+        assertEquals(2, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(28.0f, 4));
         assertEquals(1, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(16.0f, 1));
-        assertEquals(3, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 1));
+        assertEquals(2, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 1));
 
         VisionShadowMapRenderer renderer = VisionShadowMapRenderer.INSTANCE;
         boolean[] allDirty = new boolean[16];
         java.util.Arrays.fill(allDirty, true);
         boolean[] outRender = new boolean[16];
 
-        // High FPS: all 16 tiles render in a single frame
+        // High FPS: 2 priority tiles (0..1) ALWAYS refresh + 4 round-robin from 2..15 = 6 tiles/frame
         renderer.resetRoundRobinCursorForTest();
-        assertEquals(16, renderer.selectDirtyTiles(16, allDirty, outRender, 16, 0));
-        for (int t = 0; t < 16; t++) {
-            assertTrue(outRender[t], "High FPS must refresh tile " + t + " immediately");
-        }
-
-        // Medium FPS: tiles 0..5 ALWAYS refresh every frame; tiles 6..15 rotate 4 per frame
-        renderer.resetRoundRobinCursorForTest();
-        boolean[] seenTail = new boolean[16];
-        for (int frame = 0; frame < 3; frame++) {
-            int rendered = renderer.selectDirtyTiles(16, allDirty, outRender, 6, 4);
-            assertEquals(10, rendered, "Expected 6 priority + 4 round-robin tiles on frame " + frame);
-            for (int t = 0; t < 6; t++) {
-                assertTrue(outRender[t], "Priority tile " + t + " must refresh every frame");
-            }
+        boolean[] seenHighTail = new boolean[16];
+        for (int frame = 0; frame < 4; frame++) {
+            int rendered = renderer.selectDirtyTiles(16, allDirty, outRender, 2, 4);
+            assertEquals(6, rendered, "Expected 2 priority + 4 round-robin tiles on frame " + frame);
+            assertTrue(outRender[0], "Priority tile 0 must refresh every frame");
+            assertTrue(outRender[1], "Priority tile 1 must refresh every frame");
             int tailCount = 0;
-            for (int t = 6; t < 16; t++) {
+            for (int t = 2; t < 16; t++) {
                 if (outRender[t]) {
-                    seenTail[t] = true;
+                    seenHighTail[t] = true;
                     tailCount++;
                 }
             }
             assertEquals(4, tailCount);
         }
-        for (int t = 6; t < 16; t++) {
-            assertTrue(seenTail[t], "Tail tile " + t + " was missed in medium-FPS round-robin");
+        for (int t = 2; t < 16; t++) {
+            assertTrue(seenHighTail[t], "Tail tile " + t + " was missed in high-FPS round-robin");
+        }
+
+        // Medium FPS: tiles 0..1 ALWAYS refresh + 2 round-robin from 2..15 = 4 tiles/frame
+        renderer.resetRoundRobinCursorForTest();
+        boolean[] seenMidTail = new boolean[16];
+        for (int frame = 0; frame < 7; frame++) {
+            int rendered = renderer.selectDirtyTiles(16, allDirty, outRender, 2, 2);
+            assertEquals(4, rendered, "Expected 2 priority + 2 round-robin tiles on frame " + frame);
+            assertTrue(outRender[0], "Priority tile 0 must refresh every frame");
+            assertTrue(outRender[1], "Priority tile 1 must refresh every frame");
+            int tailCount = 0;
+            for (int t = 2; t < 16; t++) {
+                if (outRender[t]) {
+                    seenMidTail[t] = true;
+                    tailCount++;
+                }
+            }
+            assertEquals(2, tailCount);
+        }
+        for (int t = 2; t < 16; t++) {
+            assertTrue(seenMidTail[t], "Tail tile " + t + " was missed in medium-FPS round-robin");
         }
 
         // Tile cache coherence: nearby moving light stays coherent, reassigned far light does not
@@ -398,6 +412,151 @@ class FlashlightLightingExtrasTest {
         assertTrue(cache.isCoherentWith(10.5, 64.0, 10.2, 0.05f, 0f, 0.9987f));
         assertFalse(cache.isCoherentWith(25.0, 64.0, 10.0, 0f, 0f, 1f));
         assertFalse(cache.isCoherentWith(10.0, 64.0, 10.0, 0f, 0f, -1f));
+    }
+
+    @Test
+    void exactConeAabbTighterThanSphereAndCentralizedAddCustomSpotCulls() {
+        // Downward-pointing grid spotlight at (0, 10, 5) with range 16 and narrow 20-deg half-angle (~0.35 rad)
+        // Old bounding sphere extended ~8.5m laterally (minZ ~ -3.5, leaking in front of camera at Z=0 looking -Z).
+        // Exact cone AABB has baseRadius = 16 * tan(0.35) ~ 5.84 and Y strictly in [10 - 16 - 0.25, 10 + 0.25].
+        Vec3 apex = new Vec3(0.0, 10.0, 5.0);
+        Vec3 down = new Vec3(0.0, -1.0, 0.0);
+        float range = 16.0f;
+        float halfAngle = 0.25f; // ~14.3 deg -> baseRadius ~ 4.08m vs bounding sphere radius ~ 8.76m
+        net.minecraft.world.phys.AABB exact = FlashlightVisibility.computeConeBounds(apex, down, range, halfAngle);
+        double[] sphere = FlashlightVisibility.computeConeBoundingSphere(apex.x, apex.y, apex.z, down.x, down.y, down.z, range, halfAngle);
+
+        // Exact AABB must NOT extend ~7-8m backward past Z=5 (stays around 5 - 4.08 - 0.25 = +0.67 > 0)
+        assertTrue(exact.minZ > 0.5, "Downward cone behind camera should not leak across Z=0, got minZ=" + exact.minZ);
+        assertTrue(sphere[2] - sphere[3] < -3.0, "Legacy sphere leaked far in front of Z=0");
+        assertEquals(apex.y + 0.25, exact.maxY, 1e-4, "Top of downward cone must stay tight at apex + 0.25");
+        assertEquals(apex.y - range - 0.25, exact.minY, 1e-4, "Bottom of downward cone must stay tight at base - 0.25");
+
+        // Camera at origin looking toward -Z: downward cone at Z=+5 is behind camera and must be culled
+        Matrix4f view = new Matrix4f().setLookAt(0f, 0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f);
+        Matrix4f proj = new Matrix4f().setPerspective((float) Math.toRadians(70.0), 16f / 9f, 0.05f, 128.0f);
+        Frustum frustum = new Frustum(view, proj);
+        frustum.prepare(0.0, 0.0, 0.0);
+
+        assertFalse(FlashlightVisibility.isConeVisible(frustum, apex, down, range, halfAngle),
+                "Downward cone 5m behind camera must be frustum-culled by exact cone AABB");
+
+        // Centralized frustum culling in FlashlightUniforms.addCustomSpot
+        FlashlightUniforms.clearCache();
+        try {
+            FlashlightVisibility.setActiveFrustum(frustum, 0.0, 0.0, 0.0);
+            FlashlightUniforms.beginUpdate(null);
+
+            float cosOuter = (float) Math.cos(halfAngle);
+            float cosInner = (float) Math.cos(halfAngle * 0.5f);
+            // Behind camera -> culled
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(0f, 10f, 5f),
+                    new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f),
+                    cosOuter, cosInner, 16f, 1.0f);
+            assertEquals(0, FlashlightUniforms.getActiveCount(), "Behind-camera custom spot must be culled");
+
+            // In front of camera -> kept
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(0f, 10f, -8f),
+                    new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f),
+                    cosOuter, cosInner, 16f, 1.0f);
+            assertEquals(1, FlashlightUniforms.getActiveCount(), "In-front custom spot must be kept");
+
+            // When activeFrustum == null (tests / headless), culling is bypassed
+            FlashlightVisibility.setActiveFrustum(null);
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(0f, 10f, 50f),
+                    new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f),
+                    cosOuter, cosInner, 16f, 1.0f);
+            assertEquals(2, FlashlightUniforms.getActiveCount(), "Null frustum must not cull custom spots");
+        } finally {
+            FlashlightVisibility.setActiveFrustum(null);
+            FlashlightUniforms.clearCache();
+        }
+    }
+
+    @Test
+    void stickyShadowTileAssignmentPreservesTilesOnReorderAndReservesTile0ForLocal() {
+        VisionShadowMapRenderer renderer = VisionShadowMapRenderer.INSTANCE;
+        FlashlightUniforms.clearCache();
+        for (int t = 0; t < VisionShadowMapRenderer.MAX_SHADOW_LIGHTS; t++) {
+            renderer.getTileCacheForTest(t).invalidate();
+        }
+        try {
+            double camX = 100.0, camY = 64.0, camZ = 100.0;
+            // Frame 1: two stationary lights A at (105,64,100) and B at (115,64,100)
+            FlashlightUniforms.beginUpdate(null);
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(5f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f);
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(15f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f);
+
+            int[] candsFrame1 = {0, 1};
+            int[] tilesFrame1 = new int[16];
+            renderer.assignStickyTiles(2, candsFrame1, 16, camX, camY, camZ, tilesFrame1);
+            int tileA = tilesFrame1[0];
+            int tileB = tilesFrame1[1];
+            assertNotEquals(tileA, tileB);
+
+            // Record both tiles in cache as rendered on tick 100
+            renderer.getTileCacheForTest(tileA).record(105.0, 64.0, 100.0, 0f, -1f, 0f, 18f, 0.85f, 100L);
+            renderer.getTileCacheForTest(tileB).record(115.0, 64.0, 100.0, 0f, -1f, 0f, 18f, 0.85f, 100L);
+
+            // Frame 2: player walks to camX=112 so Light B (115) is now closer than Light A (105) -> reordered [B, A]
+            double camX2 = 112.0;
+            FlashlightUniforms.beginUpdate(null);
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(3f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f); // Light B (world 115)
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(-7f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f); // Light A (world 105)
+
+            int[] candsFrame2 = {0, 1};
+            int[] tilesFrame2 = new int[16];
+            renderer.assignStickyTiles(2, candsFrame2, 16, camX2, camY, camZ, tilesFrame2);
+            assertEquals(tileB, tilesFrame2[0], "Reordered Light B must keep its sticky tile");
+            assertEquals(tileA, tilesFrame2[1], "Reordered Light A must keep its sticky tile");
+
+            // Neither cached tile needs an update 5 ticks later
+            assertFalse(renderer.getTileCacheForTest(tileB).needsUpdate(
+                    115.0, 64.0, 100.0, 0f, -1f, 0f, 18f, 0.85f, 105L, VisionShadowMapRenderer.TILE_CACHE_REFRESH_TICKS));
+            assertFalse(renderer.getTileCacheForTest(tileA).needsUpdate(
+                    105.0, 64.0, 100.0, 0f, -1f, 0f, 18f, 0.85f, 105L, VisionShadowMapRenderer.TILE_CACHE_REFRESH_TICKS));
+
+            // Frame 3: local player turns on flashlight -> always claims tile 0 while Light B keeps tileB
+            FlashlightUniforms.beginUpdate(null);
+            FlashlightUniforms.addFlashlight(
+                    new org.joml.Vector3f(0f, 0f, 0f), new org.joml.Vector3f(0f, 0f, -1f),
+                    new org.joml.Vector3f(0f, 1f, 0f), new org.joml.Vector3f(1f, 0f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), dev.itsrealperson.vision_goggles.util.FlashlightMode.FOCUSED,
+                    new float[]{16f}, true, false, 1.0f, false); // local player
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(3f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f); // Light B
+            FlashlightUniforms.addCustomSpot(
+                    new org.joml.Vector3f(-7f, 0f, 0f), new org.joml.Vector3f(0f, -1f, 0f),
+                    new org.joml.Vector3f(1f, 1f, 1f), 0.85f, 0.92f, 16f, 1.0f); // Light A
+
+            int[] candsFrame3 = {0, 1, 2};
+            int[] tilesFrame3 = new int[16];
+            renderer.assignStickyTiles(3, candsFrame3, 16, camX2, camY, camZ, tilesFrame3);
+            assertEquals(0, tilesFrame3[0], "Local player flashlight must always reserve tile 0");
+            assertEquals(tileB, tilesFrame3[1], "Light B must keep its sticky tile when local light turns on");
+            assertTrue(tilesFrame3[2] >= 1 && tilesFrame3[2] != tileB,
+                    "Displaced Light A must move cleanly to a free tile");
+        } finally {
+            for (int t = 0; t < VisionShadowMapRenderer.MAX_SHADOW_LIGHTS; t++) {
+                renderer.getTileCacheForTest(t).invalidate();
+            }
+            FlashlightUniforms.clearCache();
+        }
     }
 
     @Test

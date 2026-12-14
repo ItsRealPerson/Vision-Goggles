@@ -6,8 +6,10 @@ import dev.itsrealperson.vision_goggles.util.FlashlightMode;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -311,6 +313,22 @@ public class FlashlightUniforms {
         float cosOuter = coneInner;
         float cosInner = coneOuter;
         float physRange = Math.max(computePhysRange(cosOuter), range);
+
+        Frustum activeFrustum = FlashlightVisibility.getActiveFrustum();
+        if (activeFrustum != null) {
+            float clampedCos = Math.max(0.05f, Math.min(0.9999f, cosOuter));
+            float outerRad = (float) Math.acos(clampedCos);
+            Vec3 worldOrigin = new Vec3(
+                    FlashlightVisibility.getActiveCamX() + pos.x(),
+                    FlashlightVisibility.getActiveCamY() + pos.y(),
+                    FlashlightVisibility.getActiveCamZ() + pos.z()
+            );
+            Vec3 dirVec = new Vec3(normDir.x(), normDir.y(), normDir.z());
+            float cullRange = (range > 0.05f) ? range : physRange;
+            if (!FlashlightVisibility.isConeVisible(activeFrustum, worldOrigin, dirVec, cullRange, outerRad)) {
+                return;
+            }
+        }
 
         packLight(pos.x(), pos.y(), pos.z(), physRange,
                   normDir.x(), normDir.y(), normDir.z(), cosOuter,

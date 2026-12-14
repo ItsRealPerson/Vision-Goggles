@@ -47,13 +47,17 @@ public final class VisionShadowMapRenderer {
     public static final int ATLAS_SIZE = GRID_SIZE * TILE_SIZE; // 2048
     public static final int FALLBACK_TILE_SIZE = 256;
     public static final int FALLBACK_ATLAS_SIZE = GRID_SIZE * FALLBACK_TILE_SIZE; // 1024
-    public static final int MAX_EXTRA_DIRTY_TILES_PER_FRAME = 3;
-    /** Frame-time EMA threshold (~55 FPS) below which all dirty shadow tiles refresh every frame. */
+    public static final int MAX_EXTRA_DIRTY_TILES_PER_FRAME = 2;
+    /** Frame-time EMA threshold (~55 FPS) below which high-FPS balanced tile budget applies (2 priority + 4 extra = 6). */
     public static final float HIGH_FPS_FRAME_MS = 18.2f;
-    /** Frame-time EMA threshold (~40 FPS) below which the closest tiles refresh every frame + medium round-robin. */
+    public static final int HIGH_FPS_PRIORITY_TILES = 2;
+    public static final int HIGH_FPS_EXTRA_DIRTY_TILES = 4;
+    /** Frame-time EMA threshold (~40 FPS) below which medium-FPS balanced tile budget applies (2 priority + 2 extra = 4). */
     public static final float MID_FPS_FRAME_MS = 25.0f;
-    public static final int MID_FPS_PRIORITY_TILES = 6;
-    public static final int MID_FPS_EXTRA_DIRTY_TILES = 4;
+    public static final int MID_FPS_PRIORITY_TILES = 2;
+    public static final int MID_FPS_EXTRA_DIRTY_TILES = 2;
+    /** Squared world-space distance threshold (0.5 blocks) for sticky tile matching across frames. */
+    public static final double STICKY_MATCH_DIST_SQ = 0.25;
     public static final int SHADOW_TEX_UNIT = 13;
     public static final float SHADOW_NEAR_PLANE = 0.12f;
     public static final float POLYGON_OFFSET_FACTOR = 0.75f;
@@ -83,7 +87,7 @@ public final class VisionShadowMapRenderer {
     private final ReflectiveSodiumShadowBackend sodiumBackend = new ReflectiveSodiumShadowBackend();
     private MultiBufferSource.BufferSource entityShadowBuffers;
 
-    public static final int TILE_CACHE_REFRESH_TICKS = 10;
+    public static final int TILE_CACHE_REFRESH_TICKS = 60;
 
     /**
      * Per-tile temporal cache state so stationary lights reuse their already-rendered
@@ -217,6 +221,8 @@ public final class VisionShadowMapRenderer {
     private final Vector3f scratchUp = new Vector3f();
     private final int[] selectedIdx = new int[MAX_SHADOW_LIGHTS];
     private final float[] selectedDistSq = new float[MAX_SHADOW_LIGHTS];
+    private final int[] candToTile = new int[MAX_SHADOW_LIGHTS];
+    private final boolean[] tileUsed = new boolean[MAX_SHADOW_LIGHTS];
     private final boolean[] tileDirty = new boolean[MAX_SHADOW_LIGHTS];
     private final boolean[] tileShouldRender = new boolean[MAX_SHADOW_LIGHTS];
     private final int[] viewportBuf = new int[4];
@@ -269,7 +275,7 @@ public final class VisionShadowMapRenderer {
 
     static int resolvePriorityTilesPerFrame(float emaFrameTimeMs, int qualityTier) {
         if (qualityTier >= 4 && emaFrameTimeMs <= HIGH_FPS_FRAME_MS) {
-            return MAX_SHADOW_LIGHTS;
+            return HIGH_FPS_PRIORITY_TILES;
         }
         if (qualityTier >= 2 && emaFrameTimeMs <= MID_FPS_FRAME_MS) {
             return MID_FPS_PRIORITY_TILES;
@@ -279,12 +285,116 @@ public final class VisionShadowMapRenderer {
 
     static int resolveExtraDirtyTilesPerFrame(float emaFrameTimeMs, int qualityTier) {
         if (qualityTier >= 4 && emaFrameTimeMs <= HIGH_FPS_FRAME_MS) {
-            return 0;
+            return HIGH_FPS_EXTRA_DIRTY_TILES;
         }
         if (qualityTier >= 2 && emaFrameTimeMs <= MID_FPS_FRAME_MS) {
             return MID_FPS_EXTRA_DIRTY_TILES;
         }
         return MAX_EXTRA_DIRTY_TILES_PER_FRAME;
+    }
+
+    /**
+     * Assigns each candidate light (sorted closest-first, local player first) to a persistent
+     * atlas tile in {@code 0..limit-1}. Lights matching an existing cached tile within
+     * {@link #STICKY_MATCH_DIST_SQ} retain their exact tile index (avoiding chain invalidations
+     * when camera movement reorders lights); tile 0 is always reserved for the local player's
+     * primary flashlight if present. Only genuinely new lights take free or evicted tiles.
+     */
+    void assignStickyTiles(int candCount, int[] candidates, int budget,
+                           double camX, double camY, double camZ,
+                           int[] outCandToTile) {
+        int limit = Math.max(1, Math.min(budget, MAX_SHADOW_LIGHTS));
+        int count = Math.max(0, Math.min(candCount, limit));
+        for (int t = 0; t < MAX_SHADOW_LIGHTS; t++) {
+            tileUsed[t] = false;
+        }
+        for (int r = 0; r < count; r++) {
+            outCandToTile[r] = -1;
+        }
+        if (count == 0) {
+            return;
+        }
+
+        // Pass 1: Reserve tile 0 for the local player's primary flashlight if present
+        for (int r = 0; r < count; r++) {
+            if (FlashlightUniforms.isLocal(candidates[r])) {
+                outCandToTile[r] = 0;
+                tileUsed[0] = true;
+                break;
+            }
+        }
+
+        // Pass 2: Sticky match remaining candidates to previously cached tiles by world position (distSq < 0.25)
+        for (int r = 0; r < count; r++) {
+            if (outCandToTile[r] != -1) continue;
+            int lightIdx = candidates[r];
+            double wx = camX + FlashlightUniforms.getPosX(lightIdx);
+            double wy = camY + FlashlightUniforms.getPosY(lightIdx);
+            double wz = camZ + FlashlightUniforms.getPosZ(lightIdx);
+            float dx = FlashlightUniforms.getDirX(lightIdx);
+            float dy = FlashlightUniforms.getDirY(lightIdx);
+            float dz = FlashlightUniforms.getDirZ(lightIdx);
+
+            int bestTile = -1;
+            double bestDistSq = STICKY_MATCH_DIST_SQ;
+            float bestDot = -2.0f;
+            for (int t = 0; t < limit; t++) {
+                if (tileUsed[t]) continue;
+                TileCacheState c = tileCache[t];
+                if (!c.valid) continue;
+                double ox = wx - c.wx;
+                double oy = wy - c.wy;
+                double oz = wz - c.wz;
+                double distSq = ox * ox + oy * oy + oz * oz;
+                if (distSq < STICKY_MATCH_DIST_SQ) {
+                    float dot = dx * c.dx + dy * c.dy + dz * c.dz;
+                    if (bestTile == -1
+                            || distSq < bestDistSq - 1.0e-5
+                            || (Math.abs(distSq - bestDistSq) <= 1.0e-5 && dot > bestDot)) {
+                        bestTile = t;
+                        bestDistSq = distSq;
+                        bestDot = dot;
+                    }
+                }
+            }
+            if (bestTile != -1) {
+                outCandToTile[r] = bestTile;
+                tileUsed[bestTile] = true;
+            }
+        }
+
+        // Pass 3: Assign remaining (new) candidates to free (invalid) tiles first, then evict oldest unused tile
+        for (int r = 0; r < count; r++) {
+            if (outCandToTile[r] != -1) continue;
+            int chosen = -1;
+            for (int t = 0; t < limit; t++) {
+                if (!tileUsed[t] && !tileCache[t].valid) {
+                    chosen = t;
+                    break;
+                }
+            }
+            if (chosen == -1) {
+                long oldestTick = Long.MAX_VALUE;
+                for (int t = 0; t < limit; t++) {
+                    if (!tileUsed[t] && tileCache[t].lastRenderTick < oldestTick) {
+                        oldestTick = tileCache[t].lastRenderTick;
+                        chosen = t;
+                    }
+                }
+            }
+            if (chosen == -1) {
+                for (int t = 0; t < limit; t++) {
+                    if (!tileUsed[t]) {
+                        chosen = t;
+                        break;
+                    }
+                }
+            }
+            outCandToTile[r] = chosen;
+            if (chosen != -1) {
+                tileUsed[chosen] = true;
+            }
+        }
     }
 
     /**
@@ -432,9 +542,14 @@ public final class VisionShadowMapRenderer {
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GL11.glPolygonOffset(POLYGON_OFFSET_FACTOR, POLYGON_OFFSET_UNITS);
 
-            // Evaluate which tiles are dirty, then scale dirty-tile refresh budget dynamically with FPS
-            for (int tile = 0; tile < count; tile++) {
-                tileDirty[tile] = isTileDirty(mc, tile, selectedIdx[tile], camX, camY, camZ, currentTick);
+            // Assign persistent sticky tiles so walking past stationary lights never triggers chain invalidations
+            assignStickyTiles(count, selectedIdx, dynamicBudget, camX, camY, camZ, candToTile);
+
+            // Evaluate which assigned tiles are dirty (in closest-first candidate rank order),
+            // then scale dirty-tile refresh budget dynamically with FPS
+            for (int rank = 0; rank < count; rank++) {
+                int tile = candToTile[rank];
+                tileDirty[rank] = (tile >= 0) && isTileDirty(mc, tile, selectedIdx[rank], camX, camY, camZ, currentTick);
             }
             float emaMs = FlashlightVisibility.getEmaFrameTimeMs();
             int qualityTier = FlashlightVisibility.getQualityTier();
@@ -442,12 +557,19 @@ public final class VisionShadowMapRenderer {
             int extraDirtyTiles = resolveExtraDirtyTilesPerFrame(emaMs, qualityTier);
             selectDirtyTiles(count, tileDirty, tileShouldRender, priorityTiles, extraDirtyTiles);
 
-            for (int tile = 0; tile < count; tile++) {
-                int lightIdx = selectedIdx[tile];
-                renderOneTile(mc, backend, tile, lightIdx, tileShouldRender[tile], camX, camY, camZ, currentTick);
+            for (int rank = 0; rank < count; rank++) {
+                int tile = candToTile[rank];
+                if (tile < 0) continue;
+                int lightIdx = selectedIdx[rank];
+                renderOneTile(mc, backend, tile, lightIdx, tileShouldRender[rank], camX, camY, camZ, currentTick);
             }
-            for (int tile = count; tile < MAX_SHADOW_LIGHTS; tile++) {
-                tileCache[tile].invalidate();
+            for (int tile = 0; tile < MAX_SHADOW_LIGHTS; tile++) {
+                if (!tileUsed[tile]) {
+                    shadowLightIndices[tile] = -1;
+                    if (tile >= dynamicBudget) {
+                        tileCache[tile].invalidate();
+                    }
+                }
             }
 
             this.shadowCount = count;
@@ -887,8 +1009,8 @@ public final class VisionShadowMapRenderer {
             float py = FlashlightUniforms.getPosY(i);
             float pz = FlashlightUniforms.getPosZ(i);
             float distSq = px * px + py * py + pz * pz;
-            // Prioritize local player lights over distant remote lights
-            float priorityDistSq = FlashlightUniforms.isLocal(i) ? (distSq * 0.05f) : distSq;
+            // Prioritize local player lights strictly ahead of remote lights (guarantees rank 0 / tile 0)
+            float priorityDistSq = FlashlightUniforms.isLocal(i) ? (distSq * 0.05f - 1.0e6f) : distSq;
 
             if (count < limit) {
                 selectedIdx[count] = i;

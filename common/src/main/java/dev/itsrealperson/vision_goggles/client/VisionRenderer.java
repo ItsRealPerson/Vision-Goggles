@@ -503,12 +503,12 @@ public class VisionRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
 
+        net.minecraft.world.phys.Vec3 camPos = camera.getPosition();
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.recordFrame();
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(frustum);
+        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(frustum, camPos.x, camPos.y, camPos.z);
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(camera.rotation());
         dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.invokeFrameLightEmitters(partialTick);
         if (VisionShaderManager.isThermalShaderActive()) return;
-        net.minecraft.world.phys.Vec3 camPos = camera.getPosition();
 
         for (Player player : mc.level.players()) {
             List<ActiveFlashlightSource> sources = new java.util.ArrayList<>();
@@ -805,6 +805,7 @@ public class VisionRenderer {
         currentZoomFactor = 1.0f;
         currentZoom = 1.0f;
         VisionShaderManager.disableShader(mc);
+        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(null);
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(null);
         dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.clear();
         try {
