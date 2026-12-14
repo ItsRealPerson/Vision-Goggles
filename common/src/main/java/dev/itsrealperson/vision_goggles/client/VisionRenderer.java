@@ -504,6 +504,7 @@ public class VisionRenderer {
         if (mc.player == null || mc.level == null) return;
 
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.recordFrame();
+        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(frustum);
         dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(camera.rotation());
         dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.invokeFrameLightEmitters(partialTick);
         if (VisionShaderManager.isThermalShaderActive()) return;

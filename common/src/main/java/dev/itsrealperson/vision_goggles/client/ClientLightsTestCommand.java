@@ -5,7 +5,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.architectury.event.events.client.ClientCommandRegistrationEvent;
 import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
 import dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms;
+import dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -604,15 +606,27 @@ public final class ClientLightsTestCommand {
         PatternMode mode = activeMode;
         double elapsedSeconds = (System.nanoTime() - activationNanos) * 1.0e-9;
         Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+        Frustum frustum = FlashlightVisibility.getActiveFrustum();
 
         for (TestSpot spot : spots) {
             Vec3 worldPos = computePosition(spot, mode, elapsedSeconds);
+            Vector3f dir = computeDirection(spot, mode, elapsedSeconds);
+            if (frustum != null) {
+                float coneOuterRad = (float) Math.acos(Math.max(-1.0f, Math.min(1.0f, spot.cosOuter())));
+                if (!FlashlightVisibility.isConeVisible(
+                        frustum,
+                        worldPos,
+                        new Vec3(dir.x, dir.y, dir.z),
+                        spot.range(),
+                        coneOuterRad)) {
+                    continue;
+                }
+            }
             Vector3f relPos = new Vector3f(
                     (float) (worldPos.x - camPos.x),
                     (float) (worldPos.y - camPos.y),
                     (float) (worldPos.z - camPos.z)
             );
-            Vector3f dir = computeDirection(spot, mode, elapsedSeconds);
             FlashlightUniforms.addCustomSpot(
                     relPos,
                     dir,

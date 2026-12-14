@@ -304,33 +304,61 @@ class FlashlightLightingExtrasTest {
     void dynamicFpsBudgetScalerUsesEmaAndHysteresis() {
         FlashlightVisibility.resetDynamicBudget();
         try {
-            // Starts at maximum quality (128 / 24 / 16 / 16)
+            assertEquals(28.0f, FlashlightVisibility.SCALE_DOWN_FRAME_MS, 1e-5f);
+            assertEquals(18.5f, FlashlightVisibility.SCALE_UP_FRAME_MS, 1e-5f);
+
+            // Starts at maximum quality (tier 4: 128 / 24 / 16 / 16)
+            assertEquals(4, FlashlightVisibility.getQualityTier());
             assertEquals(128, FlashlightVisibility.maxActiveLights);
             assertEquals(24, FlashlightVisibility.maxVolumetricLights);
             assertEquals(16, FlashlightVisibility.volumetricSteps);
             assertEquals(16, FlashlightVisibility.maxShadowLights);
 
-            // Hysteresis band (19 ms ~ 52 FPS): must NOT step down
+            // 48-58 FPS band (20.5 ms ~ 49 FPS, below 28.0 ms scale-down threshold): must NOT step down
             for (int i = 0; i < 60; i++) {
-                FlashlightVisibility.recordFrameTimeMs(19.0f);
+                FlashlightVisibility.recordFrameTimeMs(20.5f);
             }
+            assertEquals(4, FlashlightVisibility.getQualityTier());
             assertEquals(128, FlashlightVisibility.maxActiveLights);
             assertEquals(24, FlashlightVisibility.maxVolumetricLights);
             assertEquals(16, FlashlightVisibility.maxShadowLights);
 
-            // Heavy load (30 ms ~ 33 FPS): steps down smoothly to minimum (32 / 8 / 8 / 4)
-            for (int i = 0; i < 80; i++) {
-                FlashlightVisibility.recordFrameTimeMs(30.0f);
+            // Heavy load (32 ms ~ 31 FPS > 28.0 ms): upper tiers (3 and 2) trim volumetrics/shadows
+            // first while keeping all 128 active lights intact.
+            boolean observedTier3 = false;
+            boolean observedTier2 = false;
+            for (int i = 0; i < 90; i++) {
+                FlashlightVisibility.recordFrameTimeMs(32.0f);
+                int tier = FlashlightVisibility.getQualityTier();
+                if (tier == 3) {
+                    observedTier3 = true;
+                    assertEquals(128, FlashlightVisibility.maxActiveLights);
+                    assertEquals(18, FlashlightVisibility.maxVolumetricLights);
+                    assertEquals(14, FlashlightVisibility.volumetricSteps);
+                    assertEquals(12, FlashlightVisibility.maxShadowLights);
+                } else if (tier == 2) {
+                    observedTier2 = true;
+                    assertEquals(128, FlashlightVisibility.maxActiveLights);
+                    assertEquals(14, FlashlightVisibility.maxVolumetricLights);
+                    assertEquals(12, FlashlightVisibility.volumetricSteps);
+                    assertEquals(8, FlashlightVisibility.maxShadowLights);
+                }
             }
-            assertEquals(32, FlashlightVisibility.maxActiveLights);
+            assertTrue(observedTier3, "Expected scaler to step through tier 3");
+            assertTrue(observedTier2, "Expected scaler to step through tier 2");
+
+            // Sustained heavy load reaches minimum tier 0 (64 / 8 / 8 / 4)
+            assertEquals(0, FlashlightVisibility.getQualityTier());
+            assertEquals(64, FlashlightVisibility.maxActiveLights);
             assertEquals(8, FlashlightVisibility.maxVolumetricLights);
             assertEquals(8, FlashlightVisibility.volumetricSteps);
             assertEquals(4, FlashlightVisibility.maxShadowLights);
 
-            // Recovery (12 ms ~ 83 FPS): steps smoothly back up to max (128 / 24 / 16 / 16)
-            for (int i = 0; i < 80; i++) {
-                FlashlightVisibility.recordFrameTimeMs(12.0f);
+            // Recovery at ~57 FPS (17.5 ms < 18.5 ms scale-up threshold): steps smoothly back up to max
+            for (int i = 0; i < 120; i++) {
+                FlashlightVisibility.recordFrameTimeMs(17.5f);
             }
+            assertEquals(4, FlashlightVisibility.getQualityTier());
             assertEquals(128, FlashlightVisibility.maxActiveLights);
             assertEquals(24, FlashlightVisibility.maxVolumetricLights);
             assertEquals(16, FlashlightVisibility.volumetricSteps);

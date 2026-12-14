@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
  * volumetric beams, and 4x4 shadow atlas tiles.
  */
 public final class FlashlightVisibility {
-    public static final int MIN_ACTIVE_LIGHTS = 32;
+    public static final int MIN_ACTIVE_LIGHTS = 64;
     public static final int MAX_ACTIVE_LIGHTS = 128;
     public static final int DEFAULT_MAX_ACTIVE_LIGHTS = MAX_ACTIVE_LIGHTS;
 
@@ -25,21 +25,22 @@ public final class FlashlightVisibility {
     public static final int MAX_SHADOW_LIGHTS = 16;
     public static final int DEFAULT_MAX_SHADOW_LIGHTS = MAX_SHADOW_LIGHTS;
 
-    /** Frame time EMA threshold above which quality steps down (below ~45 FPS). */
-    public static final float SCALE_DOWN_FRAME_MS = 22.0f;
-    /** Frame time EMA threshold below which quality steps up (above ~60 FPS). */
-    public static final float SCALE_UP_FRAME_MS = 16.5f;
+    /** Frame time EMA threshold above which quality steps down (below ~35 FPS). */
+    public static final float SCALE_DOWN_FRAME_MS = 28.0f;
+    /** Frame time EMA threshold below which quality steps up (above ~54 FPS). */
+    public static final float SCALE_UP_FRAME_MS = 18.5f;
     private static final float EMA_ALPHA = 0.12f;
     private static final int ADJUST_COOLDOWN_FRAMES = 10;
 
     // Discrete smooth quality tiers: 0 (min) -> 4 (max)
-    private static final int[] TIER_ACTIVE_LIGHTS = {32, 48, 64, 96, 128};
+    // Upper tiers reduce volumetric beams/steps and shadow tiles before trimming active lights.
+    private static final int[] TIER_ACTIVE_LIGHTS = {64, 96, 128, 128, 128};
     private static final int[] TIER_VOL_LIGHTS    = {8, 10, 14, 18, 24};
     private static final int[] TIER_VOL_STEPS     = {8, 10, 12, 14, 16};
     private static final int[] TIER_SHADOW_LIGHTS = {4, 6, 8, 12, 16};
     private static final int MAX_TIER = TIER_ACTIVE_LIGHTS.length - 1;
 
-    /** Dynamic GPU cap for simultaneous active lights uploaded to the RGBA32F light texture (32..128). */
+    /** Dynamic GPU cap for simultaneous active lights uploaded to the RGBA32F light texture (64..128). */
     public static volatile int maxActiveLights = DEFAULT_MAX_ACTIVE_LIGHTS;
     /** Dynamic GPU cap for simultaneous volumetric beams (8..24). */
     public static volatile int maxVolumetricLights = DEFAULT_MAX_VOLUMETRIC_LIGHTS;
@@ -47,6 +48,8 @@ public final class FlashlightVisibility {
     public static volatile int volumetricSteps = DEFAULT_VOLUMETRIC_STEPS;
     /** Dynamic GPU cap for simultaneous 4x4 shadow atlas tiles (4..16). */
     public static volatile int maxShadowLights = DEFAULT_MAX_SHADOW_LIGHTS;
+
+    private static volatile Frustum activeFrustum;
 
     private static int currentTier = MAX_TIER;
     private static float emaFrameTimeMs = 16.0f;
@@ -76,8 +79,8 @@ public final class FlashlightVisibility {
 
     /**
      * Feeds a measured frame duration (in milliseconds) into the EMA + hysteresis scaler.
-     * Steps down smoothly when EMA exceeds {@value #SCALE_DOWN_FRAME_MS} ms (below 45 FPS)
-     * and steps back up when EMA drops below {@value #SCALE_UP_FRAME_MS} ms (above 60 FPS).
+     * Steps down smoothly when EMA exceeds {@value #SCALE_DOWN_FRAME_MS} ms (below ~35 FPS)
+     * and steps back up when EMA drops below {@value #SCALE_UP_FRAME_MS} ms (above ~54 FPS).
      */
     public static void recordFrameTimeMs(float frameTimeMs) {
         if (!Float.isFinite(frameTimeMs) || frameTimeMs <= 0.0f) {
@@ -127,6 +130,21 @@ public final class FlashlightVisibility {
 
     public static int getQualityTier() {
         return currentTier;
+    }
+
+    /**
+     * Stores the camera frustum captured at the start of {@code LevelRenderer.renderLevel}
+     * so frame light emitters can frustum-cull spotlights before uploading them.
+     */
+    public static void setActiveFrustum(Frustum frustum) {
+        activeFrustum = frustum;
+    }
+
+    /**
+     * Returns the most recently captured camera frustum for the current render frame, or {@code null}.
+     */
+    public static Frustum getActiveFrustum() {
+        return activeFrustum;
     }
 
     /**
