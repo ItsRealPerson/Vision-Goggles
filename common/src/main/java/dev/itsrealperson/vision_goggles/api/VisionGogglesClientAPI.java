@@ -651,6 +651,13 @@ public final class VisionGogglesClientAPI {
         return VisionShaderManager.isThermalShaderActive();
     }
 
+    /** Maximum supported range (in blocks) for {@link #emitVehicleBeam}. */
+    public static final float MAX_VEHICLE_BEAM_RANGE = 64.0f;
+    /** Minimum supported outer cone half-angle (in degrees) for {@link #emitVehicleBeam}. */
+    public static final float MIN_VEHICLE_BEAM_OUTER_DEGREES = 5.0f;
+    /** Maximum supported outer cone half-angle (in degrees) for {@link #emitVehicleBeam} ({@code cos(65°) ≈ 0.4226 >= 0.42}). */
+    public static final float MAX_VEHICLE_BEAM_OUTER_DEGREES = 65.0f;
+
     /**
      * Emits a custom spotlight in camera-relative space on the client render thread.
      * Public API equivalent of {@code FlashlightUniforms.addCustomSpot(...)}.
@@ -672,6 +679,75 @@ public final class VisionGogglesClientAPI {
                                       float range,
                                       float intensity) {
         FlashlightUniforms.addCustomSpot(relPos, dir, color, coneInner, coneOuter, range, intensity);
+    }
+
+    /**
+     * Convenience helper for vehicle mods to emit a single wide, long-range headlight beam in one line.
+     *
+     * <p>Accepts world-space {@code pos} and {@code dir} (automatically converting to camera-relative
+     * coordinates when the Minecraft client camera is active) and computes {@code cosOuter} /
+     * {@code cosInner} from {@code outerDegrees}. Safely clamps {@code range} to {@code [1, 64]} blocks
+     * and {@code outerDegrees} to {@code [5°, 65°]} ({@code cosOuter >= 0.42}), consuming only 1 spotlight
+     * slot and 1 shadow atlas tile per vehicle.</p>
+     *
+     * @param pos          world-space origin of the headlight beam (e.g. interpolated vehicle front center)
+     * @param dir          world-space beam direction (automatically normalized)
+     * @param range        beam reach in blocks, clamped to {@code [1.0, 64.0]} (recommended {@code 50–55f})
+     * @param outerDegrees outer cone half-angle in degrees, clamped to {@code [5.0, 65.0]} (recommended {@code 45–52f})
+     * @param r            linear red component ({@code >= 0.0})
+     * @param g            linear green component ({@code >= 0.0})
+     * @param b            linear blue component ({@code >= 0.0})
+     * @param intensity    beam intensity multiplier ({@code > 0.0}, e.g. {@code 1.35f–1.6f})
+     * @since 2.0.0
+     */
+    public static void emitVehicleBeam(Vec3 pos,
+                                       Vec3 dir,
+                                       float range,
+                                       float outerDegrees,
+                                       float r,
+                                       float g,
+                                       float b,
+                                       float intensity) {
+        if (pos == null || dir == null || !Float.isFinite(range) || range <= 0.0f
+                || !Float.isFinite(intensity) || intensity <= 0.0f) {
+            return;
+        }
+        double camX = 0.0;
+        double camY = 0.0;
+        double camZ = 0.0;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
+            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+            camX = camPos.x;
+            camY = camPos.y;
+            camZ = camPos.z;
+        }
+        Vector3f relPos = new Vector3f(
+                (float) (pos.x - camX),
+                (float) (pos.y - camY),
+                (float) (pos.z - camZ)
+        );
+        Vector3f normDir = new Vector3f((float) dir.x, (float) dir.y, (float) dir.z);
+        if (normDir.lengthSquared() > 1.0e-6f) {
+            normDir.normalize();
+        } else {
+            normDir.set(0.0f, 0.0f, 1.0f);
+        }
+
+        float clampedRange = Math.max(1.0f, Math.min(MAX_VEHICLE_BEAM_RANGE, range));
+        float clampedOuterDeg = Float.isFinite(outerDegrees)
+                ? Math.max(MIN_VEHICLE_BEAM_OUTER_DEGREES, Math.min(MAX_VEHICLE_BEAM_OUTER_DEGREES, outerDegrees))
+                : 48.0f;
+        float outerRad = (float) Math.toRadians(clampedOuterDeg);
+        float innerRad = outerRad * 0.55f;
+        float cosOuter = Math.max(0.42f, (float) Math.cos(outerRad));
+        float cosInner = Math.max(cosOuter + 0.002f, (float) Math.cos(innerRad));
+
+        float cr = Float.isFinite(r) ? Math.max(0.0f, r) : 1.0f;
+        float cg = Float.isFinite(g) ? Math.max(0.0f, g) : 1.0f;
+        float cb = Float.isFinite(b) ? Math.max(0.0f, b) : 1.0f;
+
+        FlashlightUniforms.addCustomSpot(relPos, normDir, new Vector3f(cr, cg, cb), cosOuter, cosInner, clampedRange, intensity);
     }
 
     /**

@@ -622,6 +622,29 @@ public final class VisionShadowMapRenderer {
     }
 
     /**
+     * Returns the shadow frustum far plane covering the full physical range of either standard
+     * flashlights or long-range custom/vehicle spotlights (up to 64m + 2m margin = 66m).
+     */
+    static float computeShadowFarPlane(float cosOuter, float lightPhysRange) {
+        float baseFar = computeShadowFarPlane(cosOuter);
+        if (Float.isFinite(lightPhysRange) && lightPhysRange > 0.0f) {
+            return Math.max(baseFar, Math.min(66.0f, lightPhysRange + 2.0f));
+        }
+        return baseFar;
+    }
+
+    /**
+     * Computes the perspective shadow frustum FOV in radians for a spotlight with outer cosine
+     * {@code cosOuter}, capped safely at {@code 135°} so wide vehicle beams (up to 65° half-angle)
+     * cast undistorted shadows without clipping cone edges.
+     */
+    static float computeShadowFovRad(float cosOuter) {
+        float clampedCos = Math.max(0.15f, Math.min(0.995f, cosOuter));
+        float halfAngle = (float) Math.acos(clampedCos);
+        return Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(135.0), halfAngle * 2.15f));
+    }
+
+    /**
      * Builds a finite lookAt view matrix for a flashlight, switching the up vector when aiming
      * nearly straight up or down (|dy| > 0.96) so cross(dir, up) never degenerates to NaN.
      */
@@ -656,7 +679,7 @@ public final class VisionShadowMapRenderer {
         }
 
         float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.getCosOuter(lightIdx)));
-        float far = Math.max(4.0f, computeShadowFarPlane(cosOuter));
+        float far = Math.max(4.0f, computeShadowFarPlane(cosOuter, FlashlightUniforms.getPhysRange(lightIdx)));
         double wx = camX + px;
         double wy = camY + py;
         double wz = camZ + pz;
@@ -686,10 +709,9 @@ public final class VisionShadowMapRenderer {
         }
 
         float cosOuter = Math.max(0.15f, Math.min(0.995f, FlashlightUniforms.getCosOuter(lightIdx)));
-        float halfAngle = (float) Math.acos(cosOuter);
-        float fovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), halfAngle * 2.15f));
+        float fovRad = computeShadowFovRad(cosOuter);
 
-        float physRange = computeShadowFarPlane(cosOuter);
+        float physRange = computeShadowFarPlane(cosOuter, FlashlightUniforms.getPhysRange(lightIdx));
         float near = SHADOW_NEAR_PLANE;
         float far = Math.max(4.0f, physRange);
 
@@ -702,8 +724,7 @@ public final class VisionShadowMapRenderer {
 
         if (!shouldRedraw) {
             if (cache.valid && cache.isCoherentWith(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z)) {
-                float cachedHalfAngle = (float) Math.acos(Math.max(0.15f, Math.min(0.995f, cache.cosOuter)));
-                float cachedFovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), cachedHalfAngle * 2.15f));
+                float cachedFovRad = computeShadowFovRad(cache.cosOuter);
                 float cachedFar = Math.max(4.0f, cache.range);
                 scratchProj.setPerspective(cachedFovRad, 1.0f, near, cachedFar);
                 buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),

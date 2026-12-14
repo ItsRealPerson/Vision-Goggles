@@ -190,6 +190,7 @@ Permite que un mod externo active un modo óptico completo o recortado a una len
 | `registerFrameLightEmitter(Consumer<Float> emitter)` | `emitter`: callback que recibe `partialTick` | `void` | Registra un emisor por frame invocado justo después de `FlashlightUniforms.beginUpdate(...)`. Recomendado para interpolación exacta por frame. |
 | `emitInfraredSpot(Vector3f worldPos, Vector3f direction, Vector3f rgbColor, float beamAngleRad, float range, float intensity)` | `worldPos`: origen en mundo<br>`direction`: dirección<br>`rgbColor`: color RGB lineal<br>`beamAngleRad`: ángulo del haz en radianes<br>`range`: alcance en bloques<br>`intensity`: intensidad | `void` | Emite un haz infrarrojo colimado visible **solo cuando `isNightVisionActive()` es `true`**. Realiza raycast contra bloques sólidos para recortar el alcance. Si se llama fuera de `registerFrameLightEmitter`, se encola para el siguiente frame. |
 | `emitCustomSpot(Vector3f relPos, Vector3f dir, Vector3f color, float coneInner, float coneOuter, float range, float intensity)` | `relPos`: posición relativa a la cámara<br>`dir`: dirección normalizada<br>`color`: RGB lineal<br>`coneInner`: coseno del borde exterior de penumbra<br>`coneOuter`: coseno del núcleo interior<br>`range`: alcance<br>`intensity`: intensidad | `void` | Emite un foco personalizado visible directamente en `FlashlightUniforms` (equivalente público a `FlashlightUniforms.addCustomSpot`). |
+| `emitVehicleBeam(Vec3 pos, Vec3 dir, float range, float outerDegrees, float r, float g, float b, float intensity)` | `pos`: origen en coordenadas de mundo<br>`dir`: dirección en mundo (normalizada automáticamente)<br>`range`: alcance en bloques (`1–64m`)<br>`outerDegrees`: semiángulo exterior en grados (`5°–65°`)<br>`r, g, b`: RGB lineal<br>`intensity`: intensidad | `void` | Helper de 1 sola línea para faros de vehículos: convierte `pos` a espacio relativo a la cámara y calcula `cosOuter`/`cosInner` automáticamente. Ideal para **1 sola luz larga y ancha** (1 foco y 1 tile de sombra por vehículo). |
 | `pushFlashlightSuppression()` / `popFlashlightSuppression()` | — | `void` | Suprime temporalmente los uniforms de linterna (`VisionFlashlightCount = 0`) para pases offscreen aislados (ej. cámaras CCTV). Emparejar siempre en un bloque `try / finally`. |
 | `isFlashlightRenderingSuppressed()` | — | `boolean` | Devuelve `true` mientras exista una supresión de linterna activa. |
 
@@ -684,9 +685,79 @@ public final class CustomHudOverlayExample {
 }
 ```
 
-### 6.10. Faros de un Vehículo (2 Focos Simultáneos — Izquierdo y Derecho)
+### 6.10. Faros de Vehículos (1 Foco Largo y Ancho, 2 Focos y Presets)
 
-Registra un emisor por frame con `VisionGogglesClientAPI.registerFrameLightEmitter(partialTick -> ...)` y llama a `VisionGogglesClientAPI.emitCustomSpot(...)` dos veces por vehículo (faro izquierdo y faro derecho). Las posiciones se interpolan con `entity.getPosition(partialTick)` y se convierten a espacio relativo a la cámara (`worldPos - camPos`), inclinando ligeramente ambos haces hacia abajo para iluminar la carretera con tinte cálido/xenón.
+Registra un emisor por frame con `VisionGogglesClientAPI.registerFrameLightEmitter(partialTick -> ...)` e interpola la posición y rotación del vehículo con `entity.getPosition(partialTick)` y `entity.getViewYRot(partialTick)`.
+
+#### Opción A (Recomendada — 1 sola luz larga y ancha con `emitVehicleBeam`)
+
+Para autos, jeeps, motos o convoyes con muchos vehículos simultáneos, la opción más limpia y eficiente es emitir **1 solo foco centrado en el frente del vehículo** usando `VisionGogglesClientAPI.emitVehicleBeam(...)` (`range = 50–55m`, `outerDegrees = 45°–52°`). Recibe coordenadas de **mundo** (`Vec3`), calcula automáticamente `cosOuter`/`cosInner` a partir de grados y consume **solo 1 foco y 1 tile de sombra por vehículo**.
+
+```java
+package com.ejemplo.miaddon.client;
+
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Comparator;
+import java.util.List;
+
+public final class SingleBeamVehicleHeadlightExample {
+
+    private static final double MAX_SEARCH_RADIUS = 80.0;
+
+    public static void register() {
+        VisionGogglesClientAPI.registerFrameLightEmitter(SingleBeamVehicleHeadlightExample::emitNearbyVehicles);
+    }
+
+    private static void emitNearbyVehicles(float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
+            return;
+        }
+
+        Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+        AABB searchBox = new AABB(camPos, camPos).inflate(MAX_SEARCH_RADIUS);
+
+        List<Entity> vehicles = mc.level.getEntities((Entity) null, searchBox,
+                SingleBeamVehicleHeadlightExample::isVehicleWithHeadlightsOn);
+        vehicles.sort(Comparator.comparingDouble(e -> e.distanceToSqr(camPos)));
+
+        for (Entity vehicle : vehicles) {
+            Vec3 center = vehicle.getPosition(partialTick);
+            float yRot = vehicle.getViewYRot(partialTick);
+            float xRot = Mth.lerp(partialTick, vehicle.xRotO, vehicle.getXRot());
+
+            Vec3 forward = Vec3.directionFromRotation(xRot, yRot).normalize();
+            // Origen centrado en el parachoques delantero (+1.8m al frente, +0.9m de altura)
+            Vec3 frontCenter = center.add(forward.scale(1.8)).add(0.0, 0.9, 0.0);
+            // Inclinación ligera hacia abajo (+5° de pitch) para iluminar la carretera
+            Vec3 beamDir = Vec3.directionFromRotation(xRot + 5.0f, yRot);
+
+            // 1 sola línea: 52m de alcance, 48° de semiángulo exterior (cono total 96°), tinte cálido/xenón
+            VisionGogglesClientAPI.emitVehicleBeam(
+                    frontCenter, beamDir,
+                    52.0f, 48.0f,
+                    1.0f, 0.94f, 0.82f,
+                    1.45f
+            );
+        }
+    }
+
+    private static boolean isVehicleWithHeadlightsOn(Entity entity) {
+        // Ejemplo: return entity instanceof MyVehicleEntity v && v.areHeadlightsEnabled();
+        return false;
+    }
+}
+```
+
+#### Opción B (2 focos simultáneos — Izquierdo y Derecho para camiones / vehículos grandes)
+
+Cuando el vehículo es muy ancho (camiones, blindados, trenes) y necesitas dos orígenes separados físicamente, llama a `VisionGogglesClientAPI.emitCustomSpot(...)` (o dos veces a `emitVehicleBeam(...)`) para el faro izquierdo y derecho:
 
 ```java
 package com.ejemplo.miaddon.client;
@@ -782,5 +853,14 @@ public final class VehicleHeadlightsExample {
 }
 ```
 
-> **Nota sobre el pipeline dinámico `RGBA32F` y presupuestos de focos:** El pipeline de iluminación dinámica de Vision Goggles utiliza una textura de datos `GL_RGBA32F` (`6 × N` píxeles en `GL_TEXTURE14`) con capacidad dinámica en potencias de 2 y priorización automática por distancia (`FlashlightVisibility.maxActiveLights = 64` por defecto, compartidos entre la linterna del jugador, otros jugadores, focos IR y `emitCustomSpot`), con hasta **6 focos volumétricos** y **4 focos con sombras en tiempo real** (atlas 2×2). Ordenar los vehículos por distancia a la cámara y limitar el radio de búsqueda sigue siendo buena práctica para minimizar trabajo en CPU y asegurar prioridad de sombras/volumetría en escenas densas.
+#### Opción C — Tabla de Presets Recomendados para Vehículos
+
+| Modo de Faro | Método API | Alcance (`range`) | Semiángulo (`outerDegrees`) | Color RGB lineal | Intensidad | Uso recomendado |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Luces bajas (*Low Beam*)** | `emitVehicleBeam` | `38.0f` | `48.0f` | `(1.00, 0.94, 0.84)` | `1.30f` | Conducción urbana / estándar con amplio cubrimiento lateral. |
+| **Luces altas (*High Beam*)** | `emitVehicleBeam` | `58.0f` | `36.0f` | `(1.00, 0.98, 0.92)` | `1.65f` | Carretera abierta y largo alcance (hasta `64.0f` máx.). |
+| **Antiniebla ámbar (*Fog Lights*)** | `emitVehicleBeam` | `26.0f` | `56.0f` | `(1.00, 0.72, 0.25)` | `1.20f` | Cono muy ancho a baja altura para niebla/lluvia (hasta `65°` máx.). |
+| **Modo táctico IR (*Blackout IR*)** | `emitInfraredSpot` | `50.0f` | `42°` (`0.733f rad`) | `(0.65, 1.00, 0.65)` | `1.40f` | Conducción sigilosa nocturna: invisible a simple vista, solo visible con **NVG** activo. |
+
+> **Nota sobre límites, sombras y pipeline `RGBA32F`:** `emitVehicleBeam` admite de forma segura hasta **`64.0f` bloques de alcance** y **`65°` de semiángulo exterior** (`cosOuter >= 0.42`, con frustum de sombras de hasta `135°` de FOV y plano lejano de hasta `66m` sin deformación). El pipeline de iluminación dinámica utiliza una textura `GL_RGBA32F` (`10 × N` píxeles en `GL_TEXTURE14`) con hasta **128 luces activas**, **24 haces volumétricos** y **16 focos con sombras en tiempo real** (atlas 4×4 con caché sticky). Usar **1 sola luz larga y ancha** por vehículo duplica la cantidad de vehículos que pueden proyectar sombras simultáneamente en convoyes.
 

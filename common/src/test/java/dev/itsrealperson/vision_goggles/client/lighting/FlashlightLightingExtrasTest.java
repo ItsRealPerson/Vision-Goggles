@@ -708,4 +708,61 @@ class FlashlightLightingExtrasTest {
         assertFalse(volFrag.contains("uniform sampler2D u_VGShadowAtlas;"));
         assertTrue(volFrag.contains("texture(u_VGShadowAtlas, vec3(atlasUv, sampleZ - 0.0015))"));
     }
+
+    @Test
+    void emitVehicleBeamSupportsLongWideSingleSpotlightWithoutClipping() {
+        FlashlightUniforms.clearCache();
+        FlashlightVisibility.setActiveFrustum(null);
+        try {
+            FlashlightUniforms.beginUpdate(null);
+
+            dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.emitVehicleBeam(
+                    new Vec3(0.0, 1.0, -5.0),
+                    new Vec3(0.0, -0.1, -1.0),
+                    52.0f,
+                    48.0f,
+                    1.0f, 0.95f, 0.85f,
+                    1.45f
+            );
+
+            assertEquals(1, FlashlightUniforms.getActiveCount(), "Single vehicle beam should occupy exactly 1 spotlight slot");
+            assertEquals(52.0f, FlashlightUniforms.getPhysRange(0), 1e-4f, "Long vehicle range (52m) must not be clipped");
+            assertEquals(52.0f, FlashlightUniforms.getCenterRange(0), 1e-4f, "Center range (52m) must not be clipped");
+
+            float expectedCosOuter = (float) Math.cos(Math.toRadians(48.0));
+            float expectedCosInner = (float) Math.cos(Math.toRadians(48.0 * 0.55));
+            assertEquals(expectedCosOuter, FlashlightUniforms.getCosOuter(0), 1e-4f, "Wide outer angle (48 deg) must not be clipped");
+            assertEquals(expectedCosInner, FlashlightUniforms.getCosInner(0), 1e-4f, "Inner hotspot angle must match 55% of outer angle");
+            assertTrue(FlashlightUniforms.getCosInner(0) > FlashlightUniforms.getCosOuter(0), "cosInner must exceed cosOuter");
+            assertEquals(1.0f, FlashlightUniforms.getColorR(0), 1e-5f);
+            assertEquals(0.95f, FlashlightUniforms.getColorG(0), 1e-5f);
+            assertEquals(0.85f, FlashlightUniforms.getColorB(0), 1e-5f);
+            assertEquals(1.45f, FlashlightUniforms.getIntensity(0), 1e-5f);
+
+            // Shadow frustum must cover full 52m range (+2m margin) and keep FOV <= 135 deg
+            float shadowFar = VisionShadowMapRenderer.computeShadowFarPlane(
+                    FlashlightUniforms.getCosOuter(0), FlashlightUniforms.getPhysRange(0));
+            assertEquals(54.0f, shadowFar, 1e-4f);
+            float shadowFovDeg = (float) Math.toDegrees(VisionShadowMapRenderer.computeShadowFovRad(FlashlightUniforms.getCosOuter(0)));
+            assertTrue(shadowFovDeg >= 96.0f && shadowFovDeg <= 135.0f,
+                    "Shadow FOV for 48-deg wide beam should cover cone without exceeding 135 deg, got " + shadowFovDeg);
+
+            // Verify safe upper clamps (range -> 64m, outerDegrees -> 65 deg => cosOuter >= 0.42, shadow FOV <= 135 deg)
+            dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.emitVehicleBeam(
+                    new Vec3(2.0, 1.0, -6.0),
+                    new Vec3(0.0, 0.0, -1.0),
+                    120.0f,
+                    85.0f,
+                    1.0f, 1.0f, 1.0f,
+                    1.2f
+            );
+            assertEquals(2, FlashlightUniforms.getActiveCount());
+            assertEquals(64.0f, FlashlightUniforms.getPhysRange(1), 1e-4f);
+            assertTrue(FlashlightUniforms.getCosOuter(1) >= 0.42f, "cosOuter must stay >= 0.42");
+            float maxShadowFovDeg = (float) Math.toDegrees(VisionShadowMapRenderer.computeShadowFovRad(FlashlightUniforms.getCosOuter(1)));
+            assertTrue(maxShadowFovDeg <= 135.01f, "Shadow FOV must never exceed 135 deg, got " + maxShadowFovDeg);
+        } finally {
+            FlashlightUniforms.clearCache();
+        }
+    }
 }
