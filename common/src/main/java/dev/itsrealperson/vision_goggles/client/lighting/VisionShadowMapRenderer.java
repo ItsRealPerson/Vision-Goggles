@@ -55,6 +55,9 @@ public final class VisionShadowMapRenderer {
     public static final int MID_FPS_PRIORITY_TILES = 6;
     public static final int MID_FPS_EXTRA_DIRTY_TILES = 4;
     public static final int SHADOW_TEX_UNIT = 13;
+    public static final float SHADOW_NEAR_PLANE = 0.25f;
+    public static final float POLYGON_OFFSET_FACTOR = 1.0f;
+    public static final float POLYGON_OFFSET_UNITS = 1.5f;
 
     public static boolean enabled = true;
     public boolean active = false;
@@ -423,7 +426,7 @@ public final class VisionShadowMapRenderer {
             GlStateManager._depthFunc(GL11.GL_LEQUAL);
             GlStateManager._disableCull();
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-            GL11.glPolygonOffset(2.5f, 4.0f);
+            GL11.glPolygonOffset(POLYGON_OFFSET_FACTOR, POLYGON_OFFSET_UNITS);
 
             // Evaluate which tiles are dirty, then scale dirty-tile refresh budget dynamically with FPS
             for (int tile = 0; tile < count; tile++) {
@@ -561,7 +564,7 @@ public final class VisionShadowMapRenderer {
         float fovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), halfAngle * 2.15f));
 
         float physRange = computeShadowFarPlane(cosOuter);
-        float near = 0.10f;
+        float near = SHADOW_NEAR_PLANE;
         float far = Math.max(4.0f, physRange);
 
         scratchProj.setPerspective(fovRad, 1.0f, near, far);
@@ -610,7 +613,7 @@ public final class VisionShadowMapRenderer {
         GlStateManager._depthFunc(GL11.GL_LEQUAL);
         GlStateManager._disableCull();
         GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-        GL11.glPolygonOffset(2.5f, 4.0f);
+        GL11.glPolygonOffset(POLYGON_OFFSET_FACTOR, POLYGON_OFFSET_UNITS);
 
         // Scissor-clear ONLY this tile so neighboring cached tiles remain untouched
         GL11.glEnable(GL11.GL_SCISSOR_TEST);

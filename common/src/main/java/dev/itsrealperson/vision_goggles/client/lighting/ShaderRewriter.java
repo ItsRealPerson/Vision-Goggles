@@ -34,7 +34,12 @@ public class ShaderRewriter {
             "    vec2( 0.214680,  0.883210)\n" +
             ");\n" +
             "\n" +
-            "float sampleVGShadow(int lightIdx, int tile, vec3 worldPosRelCam) {\n" +
+            "float vgLinZ(float z, float nearP, float farP) {\n" +
+            "    float denom = farP - z * (farP - nearP);\n" +
+            "    return (nearP * farP) / max(denom, 1e-5);\n" +
+            "}\n" +
+            "\n" +
+            "float sampleVGShadow(int lightIdx, int tile, vec3 worldPosRelCam, vec3 fNormal, float rawLen, float ndotl, float physRange) {\n" +
             "    if (u_VGShadowCount <= 0 || tile < 0 || tile >= 16) return 1.0;\n" +
             "    mat4 lightVP = mat4(\n" +
             "        texelFetch(u_VGLightData, ivec2(6, lightIdx), 0),\n" +
@@ -42,36 +47,63 @@ public class ShaderRewriter {
             "        texelFetch(u_VGLightData, ivec2(8, lightIdx), 0),\n" +
             "        texelFetch(u_VGLightData, ivec2(9, lightIdx), 0)\n" +
             "    );\n" +
-            "    vec3 rawCross = cross(dFdx(worldPosRelCam), dFdy(worldPosRelCam));\n" +
-            "    float rawLen = length(rawCross);\n" +
-            "    vec3 normalBias = (rawLen > 1e-6) ? ((rawCross / rawLen) * 0.025) : vec3(0.0);\n" +
-            "    vec4 clip = lightVP * vec4(worldPosRelCam + normalBias, 1.0);\n" +
+            "    float normalOffset = (rawLen > 1e-6) ? mix(0.025, 0.012, clamp(ndotl, 0.0, 1.0)) : 0.0;\n" +
+            "    vec4 clip = lightVP * vec4(worldPosRelCam + fNormal * normalOffset, 1.0);\n" +
             "    if (clip.w <= 0.001) return 1.0;\n" +
             "    vec3 proj = (clip.xyz / clip.w) * 0.5 + 0.5;\n" +
             "    if (proj.x <= 0.01 || proj.x >= 0.99 || proj.y <= 0.01 || proj.y >= 0.99 || proj.z <= 0.0) return 1.0;\n" +
             "    float sampleZ = min(proj.z, 0.9999);\n" +
             "    int col = tile & 3;\n" +
             "    int row = tile >> 2;\n" +
-            "    float texel = 1.0 / float(max(textureSize(u_VGShadowAtlas, 0).x, 1));\n" +
+            "    float atlasSize = float(max(textureSize(u_VGShadowAtlas, 0).x, 1));\n" +
+            "    float texel = 1.0 / atlasSize;\n" +
             "    vec2 tileOrigin = vec2(float(col), float(row)) * 0.25;\n" +
             "    vec2 tileMin = tileOrigin + vec2(1.5 * texel);\n" +
             "    vec2 tileMax = tileOrigin + vec2(0.25 - 1.5 * texel);\n" +
             "    vec2 baseUv = clamp(tileOrigin + proj.xy * 0.25, tileMin, tileMax);\n" +
-            "    float slopeBias = max(abs(dFdx(sampleZ)), abs(dFdy(sampleZ))) * 1.5;\n" +
-            "    float bias = clamp(0.0005 + (1.0 - sampleZ) * 0.015 + slopeBias, 0.0005, 0.006);\n" +
-            "    float centerDepth = texture(u_VGShadowAtlas, baseUv).r;\n" +
-            "    float blockerDelta = max(0.0, sampleZ - centerDepth);\n" +
-            "    float filterRadius = mix(0.85, 2.4, clamp(blockerDelta * 25.0, 0.0, 1.0)) * texel;\n" +
+            "    vec3 dProjDx = dFdx(proj);\n" +
+            "    vec3 dProjDy = dFdy(proj);\n" +
+            "    float det = dProjDx.x * dProjDy.y - dProjDx.y * dProjDy.x;\n" +
+            "    vec2 rpdb = vec2(0.0);\n" +
+            "    if (abs(det) > 1e-10) {\n" +
+            "        vec2 dzDuv = vec2(\n" +
+            "            dProjDy.y * dProjDx.z - dProjDx.y * dProjDy.z,\n" +
+            "           -dProjDy.x * dProjDx.z + dProjDx.x * dProjDy.z\n" +
+            "        ) / det;\n" +
+            "        rpdb = clamp(dzDuv * (4.0 * texel), vec2(-0.004), vec2(0.004));\n" +
+            "    }\n" +
+            "    float baseBias = clamp(0.00025 + (1.0 - sampleZ) * 0.0025, 0.00025, 0.0018);\n" +
             "    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n" +
             "    float ang = ign * 6.2831853;\n" +
             "    float c = cos(ang);\n" +
             "    float s = sin(ang);\n" +
+            "    float nearP = 0.25;\n" +
+            "    float farP = max(4.0, physRange + 2.0);\n" +
+            "    float blockerRadius = 2.5 * texel;\n" +
+            "    float blockerLinSum = 0.0;\n" +
+            "    int blockers = 0;\n" +
+            "    for (int b = 0; b < 4; b++) {\n" +
+            "        vec2 bp = VG_POISSON[b];\n" +
+            "        vec2 bOffset = vec2(bp.x * c - bp.y * s, bp.x * s + bp.y * c) * blockerRadius;\n" +
+            "        vec2 bUv = clamp(baseUv + bOffset, tileMin, tileMax);\n" +
+            "        float bRpdb = clamp(dot((bUv - baseUv) * atlasSize, rpdb), -0.003, 0.003);\n" +
+            "        float d = texture(u_VGShadowAtlas, bUv).r;\n" +
+            "        if (d < sampleZ + bRpdb - baseBias) {\n" +
+            "            blockerLinSum += vgLinZ(d, nearP, farP);\n" +
+            "            blockers++;\n" +
+            "        }\n" +
+            "    }\n" +
+            "    if (blockers == 0) return 1.0;\n" +
+            "    float avgBlockerLinZ = blockerLinSum / float(blockers);\n" +
+            "    float receiverLinZ = vgLinZ(sampleZ, nearP, farP);\n" +
+            "    float penumbra = clamp((receiverLinZ - avgBlockerLinZ) / max(avgBlockerLinZ, 0.25) * 4.5, 0.65, 2.6) * texel;\n" +
             "    float lit = 0.0;\n" +
             "    for (int t = 0; t < 8; t++) {\n" +
             "        vec2 p = VG_POISSON[t];\n" +
-            "        vec2 offset = vec2(p.x * c - p.y * s, p.x * s + p.y * c) * filterRadius;\n" +
+            "        vec2 offset = vec2(p.x * c - p.y * s, p.x * s + p.y * c) * penumbra;\n" +
             "        vec2 sampleUv = clamp(baseUv + offset, tileMin, tileMax);\n" +
-            "        lit += (sampleZ - bias <= texture(u_VGShadowAtlas, sampleUv).r) ? 1.0 : 0.0;\n" +
+            "        float tapRpdb = clamp(dot((sampleUv - baseUv) * atlasSize, rpdb), -0.003, 0.003);\n" +
+            "        lit += (sampleZ + tapRpdb - baseBias <= texture(u_VGShadowAtlas, sampleUv).r) ? 1.0 : 0.0;\n" +
             "    }\n" +
             "    float edgeDist = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));\n" +
             "    float edgeFade = smoothstep(0.01, 0.05, edgeDist);\n" +
@@ -81,6 +113,9 @@ public class ShaderRewriter {
             "\n" +
             "vec3 getVisionFlashlight(vec3 vertexPos) {\n" +
             "    vec3 totalLight = vec3(0.0);\n" +
+            "    vec3 rawCross = cross(dFdx(vertexPos), dFdy(vertexPos));\n" +
+            "    float rawLen = length(rawCross);\n" +
+            "    vec3 fNormal = (rawLen > 1e-6) ? (rawCross / rawLen) : vec3(0.0, 1.0, 0.0);\n" +
             "    for (int i = 0; i < u_VGLightCount; i++) {\n" +
             "        vec4 d0 = texelFetch(u_VGLightData, ivec2(0, i), 0);\n" +
             "        vec3 toFragment = vertexPos - d0.xyz;\n" +
@@ -95,6 +130,9 @@ public class ShaderRewriter {
             "        float spotEffect = dot(lightDir, d1.xyz);\n" +
             "        float cosOuter = d1.w;\n" +
             "        if (spotEffect <= cosOuter) continue;\n" +
+            "        float ndotl = dot(fNormal, -lightDir);\n" +
+            "        float grazing = (rawLen > 1e-6) ? smoothstep(-0.06, 0.08, ndotl) : 1.0;\n" +
+            "        if (grazing <= 0.001) continue;\n" +
             "        vec4 d2 = texelFetch(u_VGLightData, ivec2(2, i), 0);\n" +
             "        vec4 d3 = texelFetch(u_VGLightData, ivec2(3, i), 0);\n" +
             "        vec4 d4 = texelFetch(u_VGLightData, ivec2(4, i), 0);\n" +
@@ -119,8 +157,8 @@ public class ShaderRewriter {
             "                vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
             "                falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
             "            }\n" +
-            "            float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos);\n" +
-            "            totalLight += col * attenuation * falloff * intensity * shadowFactor;\n" +
+            "            float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos, fNormal, rawLen, ndotl, physRange);\n" +
+            "            totalLight += col * attenuation * falloff * intensity * shadowFactor * grazing;\n" +
             "            continue;\n" +
             "        }\n" +
             "        float maxDepth = (!hasShadow && rCenter > 0.5 && rCenter < physRange) ? (rCenter + 0.6) : physRange;\n" +
@@ -137,8 +175,8 @@ public class ShaderRewriter {
             "            vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
             "            falloff *= texture(u_VGFlashlightCookie, cookieUv).r;\n" +
             "        }\n" +
-            "        float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos);\n" +
-            "        totalLight += col * attenuation * falloff * intensity * shadowFactor;\n" +
+            "        float shadowFactor = sampleVGShadow(i, shadowTile, vertexPos, fNormal, rawLen, ndotl, physRange);\n" +
+            "        totalLight += col * attenuation * falloff * intensity * shadowFactor * grazing;\n" +
             "    }\n" +
             "    return totalLight / (1.0 + totalLight * 0.35);\n" +
             "}";

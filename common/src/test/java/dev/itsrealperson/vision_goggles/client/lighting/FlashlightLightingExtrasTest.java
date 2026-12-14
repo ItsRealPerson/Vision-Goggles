@@ -169,7 +169,15 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedVanilla.contains("textureSize(u_VGShadowAtlas, 0)"));
         assertTrue(patchedVanilla.contains("VG_POISSON[8]"));
         assertTrue(patchedVanilla.contains("52.9829189"));
-        assertTrue(patchedVanilla.contains("blockerDelta"));
+        assertTrue(patchedVanilla.contains("vgLinZ("));
+        assertTrue(patchedVanilla.contains("dFdx(proj)"));
+        assertTrue(patchedVanilla.contains("dFdy(proj)"));
+        assertTrue(patchedVanilla.contains("abs(det) > 1e-10"));
+        assertTrue(patchedVanilla.contains("for (int b = 0; b < 4; b++)"));
+        assertTrue(patchedVanilla.contains("if (blockers == 0) return 1.0;"));
+        assertTrue(patchedVanilla.contains("avgBlockerLinZ"));
+        assertTrue(patchedVanilla.contains("mix(0.025, 0.012, clamp(ndotl, 0.0, 1.0))"));
+        assertTrue(patchedVanilla.contains("smoothstep(-0.06, 0.08, ndotl)"));
         assertTrue(patchedVanilla.contains("clamp(baseUv + offset, tileMin, tileMax)"));
         assertTrue(patchedVanilla.contains("mix(0.05, 1.0, rawShadow)"));
         assertTrue(patchedVanilla.contains("coneFade * coneFade * (3.0 - 2.0 * coneFade)"));
@@ -188,7 +196,15 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedSodium.contains("textureSize(u_VGShadowAtlas, 0)"));
         assertTrue(patchedSodium.contains("VG_POISSON[8]"));
         assertTrue(patchedSodium.contains("52.9829189"));
-        assertTrue(patchedSodium.contains("blockerDelta"));
+        assertTrue(patchedSodium.contains("vgLinZ("));
+        assertTrue(patchedSodium.contains("dFdx(proj)"));
+        assertTrue(patchedSodium.contains("dFdy(proj)"));
+        assertTrue(patchedSodium.contains("abs(det) > 1e-10"));
+        assertTrue(patchedSodium.contains("for (int b = 0; b < 4; b++)"));
+        assertTrue(patchedSodium.contains("if (blockers == 0) return 1.0;"));
+        assertTrue(patchedSodium.contains("avgBlockerLinZ"));
+        assertTrue(patchedSodium.contains("mix(0.025, 0.012, clamp(ndotl, 0.0, 1.0))"));
+        assertTrue(patchedSodium.contains("smoothstep(-0.06, 0.08, ndotl)"));
         assertTrue(patchedSodium.contains("clamp(baseUv + offset, tileMin, tileMax)"));
         assertTrue(patchedSodium.contains("mix(0.05, 1.0, rawShadow)"));
         assertTrue(patchedSodium.contains("coneFade * coneFade * (3.0 - 2.0 * coneFade)"));
@@ -483,6 +499,33 @@ class FlashlightLightingExtrasTest {
             assertEquals(0.5f, uvY, 1e-5f);
         } finally {
             FlashlightUniforms.clearCache();
+        }
+    }
+
+    @Test
+    void shadowNearPlanePolygonOffsetRpdbAndLinearPcssParity() {
+        assertEquals(0.25f, VisionShadowMapRenderer.SHADOW_NEAR_PLANE, 1e-6f);
+        assertEquals(1.0f, VisionShadowMapRenderer.POLYGON_OFFSET_FACTOR, 1e-6f);
+        assertEquals(1.5f, VisionShadowMapRenderer.POLYGON_OFFSET_UNITS, 1e-6f);
+
+        String vanillaFsh = "#version 150\nin vec4 lightMapColor;\nvoid main() { vec4 c = lightMapColor; }\n";
+        String sodiumFsh = "#version 330\nuniform sampler2D u_BlockTex;\nvoid main() {\n    vec4 diffuseColor = vec4(1.0);\n    diffuseColor.rgb *= v_Color.rgb;\n    fragColor = _linearFog(diffuseColor);\n}\n";
+        String patchedVanilla = ShaderRewriter.patchFsh(vanillaFsh);
+        String patchedSodium = SodiumShaderPatcher.patch(sodiumFsh);
+
+        for (String patched : new String[]{patchedVanilla, patchedSodium}) {
+            assertTrue(patched.contains("float normalOffset = (rawLen > 1e-6) ? mix(0.025, 0.012, clamp(ndotl, 0.0, 1.0)) : 0.0;"));
+            assertTrue(patched.contains("float grazing = (rawLen > 1e-6) ? smoothstep(-0.06, 0.08, ndotl) : 1.0;"));
+            assertTrue(patched.contains("vec3 dProjDx = dFdx(proj);"));
+            assertTrue(patched.contains("vec3 dProjDy = dFdy(proj);"));
+            assertTrue(patched.contains("rpdb = clamp(dzDuv * (4.0 * texel), vec2(-0.004), vec2(0.004));"));
+            assertTrue(patched.contains("clamp(dot((sampleUv - baseUv) * atlasSize, rpdb), -0.003, 0.003)"));
+            assertTrue(patched.contains("float nearP = 0.25;"));
+            assertTrue(patched.contains("float farP = max(4.0, physRange + 2.0);"));
+            assertTrue(patched.contains("float blockerRadius = 2.5 * texel;"));
+            assertTrue(patched.contains("blockerLinSum += vgLinZ(d, nearP, farP);"));
+            assertTrue(patched.contains("float penumbra = clamp((receiverLinZ - avgBlockerLinZ) / max(avgBlockerLinZ, 0.25) * 4.5, 0.65, 2.6) * texel;"));
+            assertTrue(patched.contains("shadowFactor * grazing"));
         }
     }
 }
