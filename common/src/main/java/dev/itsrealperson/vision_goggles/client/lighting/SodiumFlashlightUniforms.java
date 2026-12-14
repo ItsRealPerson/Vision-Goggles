@@ -31,9 +31,16 @@ public class SodiumFlashlightUniforms {
             return l;
         });
 
+        // Always assign u_VGShadowAtlas (sampler2DShadow) to unit 13 so it never collides with
+        // sampler2D on unit 0 (which causes GL_INVALID_OPERATION in OpenGL 3.3 Core).
+        if (locs[LOC_SHADOW_ATLAS] != -1) {
+            GL20.glUniform1i(locs[LOC_SHADOW_ATLAS], VisionShadowMapRenderer.SHADOW_TEX_UNIT);
+        }
+
         if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
             if (locs[LOC_COUNT] != -1) GL20.glUniform1i(locs[LOC_COUNT], 0);
             if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
+            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -42,12 +49,16 @@ public class SodiumFlashlightUniforms {
         if (locs[LOC_COUNT] == -1) return;
         if (effectiveCount == 0) {
             GL20.glUniform1i(locs[LOC_COUNT], 0);
+            if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
+            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
         boolean hasLightData = FlashlightUniforms.bindLightDataTexture();
         if (!hasLightData) {
             GL20.glUniform1i(locs[LOC_COUNT], 0);
+            if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
+            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -61,7 +72,6 @@ public class SodiumFlashlightUniforms {
         if (locs[LOC_HAS_COOKIE] != -1) GL20.glUniform1i(locs[LOC_HAS_COOKIE], hasCookie ? 1 : 0);
 
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
-        if (locs[LOC_SHADOW_ATLAS] != -1) GL20.glUniform1i(locs[LOC_SHADOW_ATLAS], VisionShadowMapRenderer.SHADOW_TEX_UNIT);
         if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
     }
 }

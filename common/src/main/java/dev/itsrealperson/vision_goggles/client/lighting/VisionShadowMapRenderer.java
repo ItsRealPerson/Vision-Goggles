@@ -55,9 +55,12 @@ public final class VisionShadowMapRenderer {
     public static final int MID_FPS_PRIORITY_TILES = 6;
     public static final int MID_FPS_EXTRA_DIRTY_TILES = 4;
     public static final int SHADOW_TEX_UNIT = 13;
-    public static final float SHADOW_NEAR_PLANE = 0.25f;
-    public static final float POLYGON_OFFSET_FACTOR = 1.0f;
-    public static final float POLYGON_OFFSET_UNITS = 1.5f;
+    public static final float SHADOW_NEAR_PLANE = 0.12f;
+    public static final float POLYGON_OFFSET_FACTOR = 0.75f;
+    public static final float POLYGON_OFFSET_UNITS = 1.25f;
+    public static final int SHADOW_TEX_FILTER = GL11.GL_LINEAR;
+    public static final int SHADOW_COMPARE_MODE = GL30.GL_COMPARE_REF_TO_TEXTURE;
+    public static final int SHADOW_COMPARE_FUNC = GL11.GL_LEQUAL;
 
     public static boolean enabled = true;
     public boolean active = false;
@@ -73,6 +76,7 @@ public final class VisionShadowMapRenderer {
 
     private int fboId = 0;
     private int depthTexId = 0;
+    private int dummyShadowTexId = 0;
     private boolean fboFailed = false;
 
     private final VanillaTerrainShadowBackend vanillaBackend = new VanillaTerrainShadowBackend();
@@ -919,21 +923,69 @@ public final class VisionShadowMapRenderer {
     }
 
     /**
-     * Binds the 2x2 shadow atlas depth texture to GL_TEXTURE13 and restores GL_TEXTURE0.
+     * Binds the 4x4 Hardware PCF shadow atlas depth texture to GL_TEXTURE13 and restores the previous
+     * active texture unit. When shadows are inactive or during the shadow pass, binds a 1x1 depth=1.0
+     * dummy texture configured with {@code GL_COMPARE_REF_TO_TEXTURE} + {@code GL_LINEAR} + {@code GL_LEQUAL}
+     * so {@code sampler2DShadow} reads remain 100% well-defined in OpenGL 3.3 Core.
      *
      * @return true if a valid shadow atlas is active for this frame.
      */
     public boolean bindShadowAtlas() {
-        if (renderingShadowPass || !active || shadowCount <= 0 || depthTexId <= 0) return false;
         int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         try {
-            GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
-            return true;
+            if (!renderingShadowPass && active && shadowCount > 0 && depthTexId > 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
+                return true;
+            }
+            int dummy = ensureDummyShadowTex();
+            if (dummy > 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, dummy);
+            }
+            return false;
         } catch (Throwable ignored) {
             return false;
         } finally {
             GL13.glActiveTexture(prevActive);
+        }
+    }
+
+    private int ensureDummyShadowTex() {
+        if (dummyShadowTexId != 0) return dummyShadowTexId;
+        int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int prevRowLen = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int prevSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int prevSkipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+        try {
+            dummyShadowTexId = GL11.glGenTextures();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, dummyShadowTexId);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+            FloatBuffer one = BufferUtils.createFloatBuffer(1);
+            one.put(1.0f).flip();
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
+                    1, 1, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, one);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, SHADOW_TEX_FILTER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, SHADOW_TEX_FILTER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
+            GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, WHITE_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, SHADOW_COMPARE_MODE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_FUNC, SHADOW_COMPARE_FUNC);
+            return dummyShadowTexId;
+        } catch (Throwable t) {
+            if (dummyShadowTexId != 0) {
+                GL11.glDeleteTextures(dummyShadowTexId);
+                dummyShadowTexId = 0;
+            }
+            return 0;
+        } finally {
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, prevRowLen);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, prevSkipRows);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
         }
     }
 
@@ -953,6 +1005,10 @@ public final class VisionShadowMapRenderer {
         if (depthTexId != 0) {
             GL11.glDeleteTextures(depthTexId);
             depthTexId = 0;
+        }
+        if (dummyShadowTexId != 0) {
+            GL11.glDeleteTextures(dummyShadowTexId);
+            dummyShadowTexId = 0;
         }
         if (boxVbo != 0) {
             GL15.glDeleteBuffers(boxVbo);
@@ -993,11 +1049,13 @@ public final class VisionShadowMapRenderer {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24,
                     activeAtlasSize, activeAtlasSize, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, (ByteBuffer) null);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, SHADOW_TEX_FILTER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, SHADOW_TEX_FILTER);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
             GL11.glTexParameterfv(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_BORDER_COLOR, WHITE_BORDER);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, SHADOW_COMPARE_MODE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_FUNC, SHADOW_COMPARE_FUNC);
 
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
             GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, depthTexId, 0);

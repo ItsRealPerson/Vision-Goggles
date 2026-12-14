@@ -69,7 +69,7 @@ public final class VolumetricBeamRenderer {
             "uniform int       u_VGVolSteps;\n" +
             "uniform sampler2D u_VGFlashlightCookie;\n" +
             "uniform int       u_VGHasCookie;\n" +
-            "uniform sampler2D u_VGShadowAtlas;\n" +
+            "uniform sampler2DShadow u_VGShadowAtlas;\n" +
             "uniform int       u_VGShadowCount;\n" +
             "\n" +
             "uniform mat4  u_InvProj;\n" +
@@ -98,9 +98,9 @@ public final class VolumetricBeamRenderer {
             "    if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) return 1.0;\n" +
             "    int col = tile & 3;\n" +
             "    int row = tile >> 2;\n" +
-            "    vec2 uv = clamp(proj.xy, 0.002, 0.998) * 0.25 + vec2(float(col), float(row)) * 0.25;\n" +
-            "    float mapDepth = texture(u_VGShadowAtlas, uv).r;\n" +
-            "    return (proj.z - 0.003 <= mapDepth) ? 1.0 : 0.0;\n" +
+            "    float sampleZ = min(proj.z, 0.9999);\n" +
+            "    vec2 atlasUv = clamp(proj.xy, 0.002, 0.998) * 0.25 + vec2(float(col), float(row)) * 0.25;\n" +
+            "    return texture(u_VGShadowAtlas, vec3(atlasUv, sampleZ - 0.0015));\n" +
             "}\n" +
             "\n" +
             "void main() {\n" +

@@ -660,11 +660,19 @@ public class FlashlightUniforms {
         int prog = shader.getId();
         int[] locs = getVanillaUniformLocations(prog);
 
+        int locShadowAtlas = locs[U_SHADOW_ATLAS];
+        int locShadowCount = locs[U_SHADOW_COUNT];
+        // Always assign u_VGShadowAtlas (sampler2DShadow) to unit 13 so it never collides with
+        // sampler2D on unit 0 (which causes GL_INVALID_OPERATION in OpenGL 3.3 Core).
+        if (locShadowAtlas != -1) {
+            GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
+        }
+
         if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
             int locCount = locs[U_LIGHT_COUNT];
             if (locCount != -1) GL20.glUniform1i(locCount, 0);
-            int locShadowCount = locs[U_SHADOW_COUNT];
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
+            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -674,12 +682,16 @@ public class FlashlightUniforms {
         if (locCount == -1) return;
         if (effectiveCount == 0) {
             GL20.glUniform1i(locCount, 0);
+            if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
+            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
         boolean hasLightData = bindLightDataTexture();
         if (!hasLightData) {
             GL20.glUniform1i(locCount, 0);
+            if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
+            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -702,9 +714,6 @@ public class FlashlightUniforms {
         if (locHasCookie != -1) GL20.glUniform1i(locHasCookie, hasCookie ? 1 : 0);
 
         boolean hasShadow = VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
-        int locShadowAtlas = locs[U_SHADOW_ATLAS];
-        int locShadowCount = locs[U_SHADOW_COUNT];
-        if (locShadowAtlas != -1) GL20.glUniform1i(locShadowAtlas, VisionShadowMapRenderer.SHADOW_TEX_UNIT);
         if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, hasShadow ? VisionShadowMapRenderer.INSTANCE.shadowCount : 0);
     }
 }
