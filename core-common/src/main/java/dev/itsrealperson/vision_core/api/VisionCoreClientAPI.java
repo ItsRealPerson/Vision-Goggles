@@ -2,6 +2,8 @@ package dev.itsrealperson.vision_core.api;
 
 import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms;
+import dev.itsrealperson.vision_core.client.smoke.CoreSmokeRenderer;
+import dev.itsrealperson.vision_core.client.smoke.CoreSmokeSimulator;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -304,5 +306,74 @@ public final class VisionCoreClientAPI {
      */
     public static boolean isFlashlightRenderingSuppressed() {
         return FLASHLIGHT_SUPPRESSION_DEPTH.get() > 0;
+    }
+
+    // --- 3D Volumetric Smoke Engine API ---
+
+    /**
+     * Emits world-anchored 3D volumetric smoke puffs from a generic emitter identified by
+     * {@code sourceId}, using the default neutral tactical smoke color.
+     */
+    public static void emitSmokePuffs(int sourceId,
+                                      double x,
+                                      double y,
+                                      double z,
+                                      boolean restingOnGround,
+                                      float cloudScale) {
+        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale,
+                CoreSmokeSimulator.DEFAULT_SMOKE_R,
+                CoreSmokeSimulator.DEFAULT_SMOKE_G,
+                CoreSmokeSimulator.DEFAULT_SMOKE_B);
+    }
+
+    /**
+     * Emits world-anchored 3D volumetric smoke puffs from a generic emitter identified by
+     * {@code sourceId}, with a custom RGB tint {@code (r, g, b)} in {@code [0..1]}.
+     */
+    public static void emitSmokePuffs(int sourceId,
+                                      double x,
+                                      double y,
+                                      double z,
+                                      boolean restingOnGround,
+                                      float cloudScale,
+                                      float r,
+                                      float g,
+                                      float b) {
+        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround, cloudScale, r, g, b);
+    }
+
+    /**
+     * Emits world-anchored 3D volumetric smoke puffs from a timed emitter (e.g. a smoke grenade)
+     * with explicit {@code smokeAge}/{@code maxSmokeTicks} tapering and custom RGB tint.
+     */
+    public static void emitSmokePuffs(int sourceId,
+                                      double x,
+                                      double y,
+                                      double z,
+                                      boolean restingOnGround,
+                                      int smokeAge,
+                                      int maxSmokeTicks,
+                                      float cloudScale,
+                                      float r,
+                                      float g,
+                                      float b) {
+        CoreSmokeRenderer.emitSmokePuffs(sourceId, x, y, z, restingOnGround,
+                smokeAge, maxSmokeTicks, cloudScale, r, g, b);
+    }
+
+    /**
+     * Returns {@code true} if the line of sight between {@code from} and {@code to} is optically
+     * occluded by active 3D volumetric smoke clouds (e.g. for thermal/IR target occlusion).
+     */
+    public static boolean isOccludedBySmoke(Vec3 from, Vec3 to) {
+        return CoreSmokeRenderer.isOccludedBySmoke(from, to);
+    }
+
+    /**
+     * Returns a smooth {@code [0..1]} immersion alpha indicating how deeply {@code eyePos} is
+     * enveloped inside active 3D volumetric smoke clouds.
+     */
+    public static float getSmokeImmersionAlpha(Vec3 eyePos) {
+        return CoreSmokeRenderer.getSmokeImmersionAlpha(eyePos);
     }
 }

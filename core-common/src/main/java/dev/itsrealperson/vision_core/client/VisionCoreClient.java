@@ -2,17 +2,20 @@ package dev.itsrealperson.vision_core.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.architectury.event.events.client.ClientPlayerEvent;
+import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.registry.ReloadListenerRegistry;
 import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.api.ClientSuppression;
 import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
 import dev.itsrealperson.vision_core.api.VisionCoreLightingConfig;
+import dev.itsrealperson.vision_core.client.cctv.CoreFeedManager;
 import dev.itsrealperson.vision_core.client.lighting.ClientLightsTestCommand;
 import dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms;
 import dev.itsrealperson.vision_core.client.lighting.FlashlightVisibility;
 import dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother;
 import dev.itsrealperson.vision_core.client.lighting.VisionShadowMapRenderer;
 import dev.itsrealperson.vision_core.client.lighting.VolumetricBeamRenderer;
+import dev.itsrealperson.vision_core.client.smoke.CoreSmokeRenderer;
 import dev.itsrealperson.vision_core.client.sodium.SodiumFlashlightUniforms;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -53,12 +56,19 @@ public final class VisionCoreClient {
 
         ClientLightsTestCommand.init();
 
+        ClientTickEvent.CLIENT_POST.register(mc -> {
+            CoreSmokeRenderer.tick(mc);
+            CoreFeedManager.clientTick(mc);
+        });
+
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             ClientSuppression.clearAll();
             ClientLightsTestCommand.clear();
             FlashlightVisibility.setActiveFrustum(null);
             FlashlightUniforms.beginUpdate(null);
             RemoteBeamSmoother.INSTANCE.clear();
+            CoreSmokeRenderer.clear();
+            CoreFeedManager.clear();
         });
 
         ReloadListenerRegistry.register(
@@ -68,6 +78,7 @@ public final class VisionCoreClient {
                     SodiumFlashlightUniforms.clearCache();
                     VolumetricBeamRenderer.clearCache();
                     VisionShadowMapRenderer.INSTANCE.clearCache();
+                    CoreSmokeRenderer.releaseSmokeTexture();
                 }
         );
     }
