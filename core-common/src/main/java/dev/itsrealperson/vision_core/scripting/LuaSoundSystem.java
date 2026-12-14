@@ -1,6 +1,7 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
-import dev.itsrealperson.vision_goggles.registry.ModSounds;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,9 +16,20 @@ import org.luaj.vm2.lib.OneArgFunction;
 import org.luaj.vm2.lib.VarArgFunction;
 import org.luaj.vm2.lib.ZeroArgFunction;
 
+import java.util.function.Supplier;
+
+@Environment(EnvType.CLIENT)
 public class LuaSoundSystem {
 
     public static void register(Globals globals) {
+        register(globals, () -> SoundEvents.NOTE_BLOCK_BELL.value());
+    }
+
+    public static void register(Globals globals, Supplier<SoundEvent> beepSoundSupplier) {
+        final Supplier<SoundEvent> resolvedBeep = beepSoundSupplier != null
+                ? beepSoundSupplier
+                : () -> SoundEvents.NOTE_BLOCK_BELL.value();
+
         LuaTable sound = new LuaTable();
 
         sound.set("play", new VarArgFunction() {
@@ -35,7 +47,8 @@ public class LuaSoundSystem {
                     if (evt != null) {
                         mc.getSoundManager().play(SimpleSoundInstance.forUI(evt, pitch, volume));
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 return LuaValue.NIL;
             }
         });
@@ -46,7 +59,10 @@ public class LuaSoundSystem {
                 LuaBudget.charge(5000);
                 float pitch = clampPitch(arg.isnumber() ? (float) arg.todouble() : 1.0f);
                 Minecraft mc = Minecraft.getInstance();
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), pitch, 0.7f));
+                SoundEvent evt = resolvedBeep.get();
+                if (evt != null) {
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(evt, pitch, 0.7f));
+                }
                 return LuaValue.NIL;
             }
         });
@@ -74,12 +90,12 @@ public class LuaSoundSystem {
         globals.set("sound", sound);
     }
 
-    private static float clampVolume(float volume) {
+    public static float clampVolume(float volume) {
         if (!Float.isFinite(volume)) return 1.0f;
         return Math.max(0.0f, Math.min(1.0f, volume));
     }
 
-    private static float clampPitch(float pitch) {
+    public static float clampPitch(float pitch) {
         if (!Float.isFinite(pitch)) return 1.0f;
         return Math.max(0.5f, Math.min(2.0f, pitch));
     }

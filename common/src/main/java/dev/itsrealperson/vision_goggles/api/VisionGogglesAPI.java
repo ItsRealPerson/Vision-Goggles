@@ -457,6 +457,6 @@ public final class VisionGogglesAPI {
      * @since 2.0.0
      */
     public static void registerLuaGlobalTable(String tableName, Map<String, Object> members) {
-        dev.itsrealperson.vision_goggles.scripting.LuaScriptEngine.registerGlobalTable(tableName, members);
+        dev.itsrealperson.vision_core.api.VisionCoreAPI.registerLuaGlobalTable(tableName, members);
     }
 }

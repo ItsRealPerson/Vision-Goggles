@@ -1,10 +1,12 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -17,9 +19,6 @@ import org.luaj.vm2.lib.VarArgFunction;
 import org.luaj.vm2.lib.ZeroArgFunction;
 
 import java.util.Arrays;
-
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 
 @Environment(EnvType.CLIENT)
 public class LuaHudCanvas {
@@ -199,7 +198,7 @@ public class LuaHudCanvas {
 
                 currentAlertText = text;
                 currentAlertColor = color;
-                alertEndTime = System.currentTimeMillis() + (long)(durationSec * 1000);
+                alertEndTime = System.currentTimeMillis() + (long) (durationSec * 1000);
 
                 return LuaValue.NIL;
             }
@@ -271,7 +270,8 @@ public class LuaHudCanvas {
             for (int i = 0; i < n; i++) {
                 try {
                     executePooledCommand(g, mc, FRAME_POOL, i);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
             FRAME_POOL.reset();
         }
@@ -451,11 +451,12 @@ public class LuaHudCanvas {
                 RenderSystem.enableCull();
                 RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             }
-            default -> {}
+            default -> {
+            }
         }
     }
 
     public static int parseColor(String hex) {
-        return LuaCustomModule.parseColor(hex);
+        return LuaSandboxRuntime.parseColor(hex);
     }
 }

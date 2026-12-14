@@ -5,7 +5,7 @@ import dev.architectury.event.events.client.ClientCommandRegistrationEvent;
 import dev.architectury.platform.Platform;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
 import dev.itsrealperson.vision_goggles.network.UploadLuaScriptPacket;
-import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
 import net.minecraft.network.chat.Component;
 
 import java.io.File;

@@ -2,9 +2,10 @@ package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager;
 import dev.architectury.platform.Platform;
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
+import dev.itsrealperson.vision_goggles.scripting.LuaCustomModule;
 import dev.itsrealperson.vision_goggles.scripting.LuaModuleManager;
-import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -79,7 +80,11 @@ public class UploadLuaScriptPacket {
             }
 
             // 4. Sandboxed syntax & module validation before writing to disk
-            String validationError = LuaSyncSecurity.validateLuaSyntaxSandboxed(fileName, luaSource);
+            String validationError = LuaSyncSecurity.validateLuaSyntaxSandboxed(
+                    fileName,
+                    luaSource,
+                    table -> LuaCustomModule.fromLuaTable(table, fileName, false)
+            );
             if (validationError != null) {
                 serverPlayer.sendSystemMessage(Component.literal("§c[Vision Goggles] Script rechazado por validación Lua: §f" + validationError));
                 return;

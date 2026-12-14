@@ -14,6 +14,9 @@ dependencies {
 
     modImplementation "dev.architectury:architectury:$rootProject.architectury_version"
 
+    // Lua Scripting Engine (Java 17 compatible, pure Java, exposed transitively to consumers)
+    api "org.luaj:luaj-jse:3.0.1"
+
     // Unit Tests (JUnit 5)
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }

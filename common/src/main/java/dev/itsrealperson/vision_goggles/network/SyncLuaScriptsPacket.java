@@ -2,8 +2,8 @@ package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
 import dev.itsrealperson.vision_goggles.scripting.LuaModuleManager;
-import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.fabricmc.api.EnvType;
 import net.minecraft.network.FriendlyByteBuf;

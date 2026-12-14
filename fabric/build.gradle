@@ -36,9 +36,8 @@ dependencies {
     // Geckolib
     modImplementation "software.bernie.geckolib:geckolib-fabric-${rootProject.minecraft_version}:${rootProject.geckolib_version}"
 
-    // Lua Scripting Engine
+    // Lua Scripting Engine (provided at runtime by vision_core, relocated to match)
     implementation "org.luaj:luaj-jse:3.0.1"
-    shadowBundle "org.luaj:luaj-jse:3.0.1"
 
     // JEI Fabric API (Compile only)
     modCompileOnly "mezz.jei:jei-${rootProject.minecraft_version}-fabric-api:${rootProject.jei_version}"
@@ -57,7 +56,7 @@ shadowJar {
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = 'dev-shadow'
 
-    relocate 'org.luaj', 'dev.itsrealperson.vision_goggles.shadow.org.luaj'
+    relocate 'org.luaj', 'dev.itsrealperson.vision_core.shadow.org.luaj'
 }
 
 remapJar {

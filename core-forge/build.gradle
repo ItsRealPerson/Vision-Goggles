@@ -34,6 +34,10 @@ dependencies {
 
     modImplementation "dev.architectury:architectury-forge:$rootProject.architectury_version"
 
+    // Lua Scripting Engine (shaded and relocated into vision_core)
+    implementation "org.luaj:luaj-jse:3.0.1"
+    shadowBundle "org.luaj:luaj-jse:3.0.1"
+
     common(project(path: ':core-common', configuration: 'namedElements')) { transitive false }
     shadowBundle project(path: ':core-common', configuration: 'transformProductionForge')
 }
@@ -53,6 +57,8 @@ shadowJar {
 
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = 'dev-shadow'
+
+    relocate 'org.luaj', 'dev.itsrealperson.vision_core.shadow.org.luaj'
 }
 
 remapJar {

@@ -1,4 +1,4 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaError;
@@ -38,7 +38,7 @@ public final class LuaLimits {
         }
         LuaTable strTable = strVal.checktable();
 
-        // P1-a: disable bytecode dumping
+        // Disable bytecode dumping
         strTable.set("dump", LuaValue.NIL);
 
         final LuaValue origRep = strTable.get("rep");

@@ -1,8 +1,8 @@
 package dev.itsrealperson.vision_goggles;
 
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
 import dev.itsrealperson.vision_goggles.scripting.LuaCustomModule;
 import dev.itsrealperson.vision_goggles.scripting.LuaModuleManager;
-import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

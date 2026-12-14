@@ -1,7 +1,10 @@
 package dev.itsrealperson.vision_goggles.client.scripting;
 
+import dev.itsrealperson.vision_core.scripting.LuaHudCanvas;
+import dev.itsrealperson.vision_core.scripting.LuaSoundSystem;
 import dev.itsrealperson.vision_goggles.client.VisionRenderer;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
+import dev.itsrealperson.vision_goggles.registry.ModSounds;
 import dev.itsrealperson.vision_goggles.scripting.*;
 import dev.itsrealperson.vision_goggles.util.PlatformMethods;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
@@ -22,7 +25,7 @@ public class LuaClientBridge {
     public static void registerClientApis(Globals globals) {
         LuaHudCanvas.register(globals);
         LuaWorldScanner.register(globals);
-        LuaSoundSystem.register(globals);
+        LuaSoundSystem.register(globals, ModSounds.BLIP);
     }
 
     public static double getClientTime() {

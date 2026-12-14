@@ -1,6 +1,9 @@
 package dev.itsrealperson.vision_core.api;
 
 import dev.itsrealperson.vision_core.VisionCore;
+import dev.itsrealperson.vision_core.scripting.LuaSandboxRuntime;
+
+import java.util.Map;
 
 /**
  * Common/server-safe public API for Vision Core ({@value #MOD_ID}).
@@ -8,8 +11,6 @@ import dev.itsrealperson.vision_core.VisionCore;
  * <p><b>Side:</b> Common (safe to reference on both physical client and dedicated server). Never
  * imports {@code net.minecraft.client.*}; use {@link VisionCoreClientAPI} for client-only optical,
  * shader, FBO, and lighting hooks.</p>
- *
- * <p>Phase 0 scaffold: shared registries and scripting bridges will be migrated here in Phases 1–2.</p>
  *
  * @since 2.0.0
  */
@@ -30,5 +31,20 @@ public final class VisionCoreAPI {
      */
     public static boolean isReady() {
         return VisionCore.isInitialized();
+    }
+
+    /**
+     * Registers a global Lua table using standard Java types ({@link Map},
+     * {@link java.util.function.Supplier}, {@link java.util.function.Function}) without exposing
+     * relocated {@code org.luaj.vm2.*} classes across mod boundaries.
+     *
+     * <p>Thread-safe; call during mod initialization before Lua scripts execute.</p>
+     *
+     * @param tableName global Lua variable name to bind
+     * @param members   map of member names to Java values/callbacks
+     * @since 2.0.0
+     */
+    public static void registerLuaGlobalTable(String tableName, Map<String, Object> members) {
+        LuaSandboxRuntime.registerGlobalTable(tableName, members);
     }
 }

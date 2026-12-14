@@ -1,12 +1,12 @@
 package dev.itsrealperson.vision_goggles;
 
+import dev.itsrealperson.vision_core.scripting.LuaBudget;
+import dev.itsrealperson.vision_core.scripting.LuaLimits;
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
+import dev.itsrealperson.vision_core.scripting.SandboxedDebugLib;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.network.PacketRateLimiter;
-import dev.itsrealperson.vision_goggles.scripting.LuaBudget;
-import dev.itsrealperson.vision_goggles.scripting.LuaLimits;
 import dev.itsrealperson.vision_goggles.scripting.LuaScriptEngine;
-import dev.itsrealperson.vision_goggles.scripting.LuaSyncSecurity;
-import dev.itsrealperson.vision_goggles.scripting.SandboxedDebugLib;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

@@ -1,5 +1,6 @@
 package dev.itsrealperson.vision_goggles.scripting;
 
+import dev.itsrealperson.vision_core.scripting.LuaBudget;
 import net.minecraft.client.Minecraft;
 import dev.itsrealperson.vision_goggles.mixin.client.GameRendererAccessor;
 import net.minecraft.core.BlockPos;

@@ -1,5 +1,7 @@
 package dev.itsrealperson.vision_goggles.scripting;
 
+import dev.itsrealperson.vision_core.scripting.LuaSandboxRuntime;
+import dev.itsrealperson.vision_core.scripting.SandboxedDebugLib;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import net.minecraft.resources.ResourceLocation;
 import org.luaj.vm2.LuaTable;
@@ -250,17 +252,6 @@ public class LuaCustomModule {
     }
 
     public static int parseColor(String hex) {
-        if (hex == null || hex.isEmpty()) return 0xFFFFFFFF;
-        try {
-            if (hex.startsWith("#")) {
-                hex = hex.substring(1);
-            }
-            if (hex.length() == 6) {
-                return (int) (0xFF000000L | Long.parseLong(hex, 16));
-            } else if (hex.length() == 8) {
-                return (int) Long.parseLong(hex, 16);
-            }
-        } catch (Exception ignored) {}
-        return 0xFFFFFFFF;
+        return LuaSandboxRuntime.parseColor(hex);
     }
 }

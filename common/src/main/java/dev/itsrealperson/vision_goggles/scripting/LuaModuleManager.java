@@ -1,6 +1,8 @@
 package dev.itsrealperson.vision_goggles.scripting;
 
 import dev.architectury.platform.Platform;
+import dev.itsrealperson.vision_core.scripting.LuaSyncSecurity;
+import dev.itsrealperson.vision_core.scripting.SandboxedDebugLib;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import net.minecraft.resources.ResourceLocation;
 import org.luaj.vm2.LuaError;

@@ -1,4 +1,4 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
 import org.luaj.vm2.Varargs;
 import org.luaj.vm2.lib.DebugLib;

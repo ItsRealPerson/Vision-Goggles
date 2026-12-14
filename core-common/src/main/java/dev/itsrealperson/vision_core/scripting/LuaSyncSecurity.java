@@ -1,5 +1,6 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
+import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaError;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -35,7 +37,7 @@ public final class LuaSyncSecurity {
     /** Maximum number of scripts allowed in a single sync payload. */
     public static final int MAX_SYNC_SCRIPT_COUNT = 256;
 
-    /** Strict allowlist regex for uploaded/synced Lua script filenames. */
+    /** Strict allowlist regex for uploaded/synced Lua script filenames (up to 65 chars total). */
     public static final Pattern SAFE_FILENAME_PATTERN = Pattern.compile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,60}\\.lua$");
 
     /** Windows reserved device names (case-insensitive, disallowed as base filename). */
@@ -47,10 +49,11 @@ public final class LuaSyncSecurity {
     }
 
     /**
-     * Validates a Lua script filename against path traversal and strict naming rules.
+     * Validates a Lua script filename against path traversal, OS reserved names, and strict naming rules.
      *
      * @throws IllegalArgumentException if the filename is null, blank, contains path separators,
-     *                                  contains {@code ..}, or does not match {@link #SAFE_FILENAME_PATTERN}.
+     *                                  contains {@code ..}, is a Windows reserved name, or does not
+     *                                  match {@link #SAFE_FILENAME_PATTERN}.
      */
     public static String validateFileName(String fileName) {
         if (fileName == null || fileName.isBlank()) {
@@ -204,11 +207,25 @@ public final class LuaSyncSecurity {
     }
 
     /**
-     * Validates a Lua script in the sandboxed {@link LuaScriptEngine} before writing it to disk.
+     * Validates a Lua script in a disposable sandboxed {@link LuaSandboxRuntime} before writing it to disk.
      *
-     * @return {@code null} if valid, or a human-readable error message if compilation/execution/schema fails.
+     * @return {@code null} if valid, or a human-readable error message if compilation/execution fails.
      */
     public static synchronized String validateLuaSyntaxSandboxed(String fileName, String luaSource) {
+        return validateLuaSyntaxSandboxed(fileName, luaSource, null);
+    }
+
+    /**
+     * Validates a Lua script in a disposable sandboxed {@link LuaSandboxRuntime} and optionally runs
+     * a domain-specific schema validator against the resulting global {@code module} table.
+     *
+     * @param fileName        script filename used as chunk name
+     * @param luaSource       raw Lua source code
+     * @param moduleValidator optional consumer validating the parsed {@code module} {@link LuaTable};
+     *                        may throw any exception to reject the script
+     * @return {@code null} if valid, or a human-readable error message if compilation/execution/schema fails.
+     */
+    public static synchronized String validateLuaSyntaxSandboxed(String fileName, String luaSource, Consumer<LuaTable> moduleValidator) {
         if (luaSource == null) {
             return "El contenido del script es nulo.";
         }
@@ -218,7 +235,7 @@ public final class LuaSyncSecurity {
         }
         String content = luaSource.startsWith("\uFEFF") ? luaSource.substring(1) : luaSource;
         try {
-            org.luaj.vm2.Globals disposable = LuaScriptEngine.createSandboxedGlobals();
+            Globals disposable = LuaSandboxRuntime.createSandboxedGlobals();
             SandboxedDebugLib.resetInstructionCount(SandboxedDebugLib.LOAD_TIMEOUT_MS);
             disposable.set("module", LuaValue.NIL);
             LuaValue chunk = disposable.load(content, fileName);
@@ -228,7 +245,9 @@ public final class LuaSyncSecurity {
             if (!moduleObj.istable()) {
                 return "El script debe definir una tabla global 'module = { ... }'.";
             }
-            LuaCustomModule.fromLuaTable((LuaTable) moduleObj, fileName, false);
+            if (moduleValidator != null) {
+                moduleValidator.accept((LuaTable) moduleObj);
+            }
             return null;
         } catch (LuaError error) {
             return "Error Lua: " + error.getMessage();

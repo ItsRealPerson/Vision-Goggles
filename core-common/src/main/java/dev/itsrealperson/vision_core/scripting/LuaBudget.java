@@ -1,4 +1,4 @@
-package dev.itsrealperson.vision_goggles.scripting;
+package dev.itsrealperson.vision_core.scripting;
 
 /**
  * Per-callback native API cost budget for Lua scripts to prevent expensive host-side
