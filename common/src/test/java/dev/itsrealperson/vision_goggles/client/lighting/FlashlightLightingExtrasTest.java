@@ -301,6 +301,66 @@ class FlashlightLightingExtrasTest {
     }
 
     @Test
+    void dynamicDirtyTileBudgetScalesWithFpsAndKeepsClosestTilesFluid() {
+        // High FPS (>55 FPS, ema <= 18.2ms, tier 4): all 16 dirty tiles refresh every frame
+        assertEquals(16, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(16.0f, 4));
+        assertEquals(0, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 4));
+
+        // Medium FPS (40-55 FPS, e.g. 20ms ~ 50 FPS, tier 4 or 2): 6 closest tiles every frame + 4 round-robin
+        assertEquals(6, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(20.0f, 4));
+        assertEquals(4, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(20.0f, 4));
+        assertEquals(6, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(24.0f, 2));
+        assertEquals(4, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(24.0f, 2));
+
+        // Low FPS (<40 FPS, ema > 25ms or tier <= 1): fallback to tile 0 + 3 round-robin
+        assertEquals(1, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(28.0f, 4));
+        assertEquals(3, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(28.0f, 4));
+        assertEquals(1, VisionShadowMapRenderer.resolvePriorityTilesPerFrame(16.0f, 1));
+        assertEquals(3, VisionShadowMapRenderer.resolveExtraDirtyTilesPerFrame(16.0f, 1));
+
+        VisionShadowMapRenderer renderer = VisionShadowMapRenderer.INSTANCE;
+        boolean[] allDirty = new boolean[16];
+        java.util.Arrays.fill(allDirty, true);
+        boolean[] outRender = new boolean[16];
+
+        // High FPS: all 16 tiles render in a single frame
+        renderer.resetRoundRobinCursorForTest();
+        assertEquals(16, renderer.selectDirtyTiles(16, allDirty, outRender, 16, 0));
+        for (int t = 0; t < 16; t++) {
+            assertTrue(outRender[t], "High FPS must refresh tile " + t + " immediately");
+        }
+
+        // Medium FPS: tiles 0..5 ALWAYS refresh every frame; tiles 6..15 rotate 4 per frame
+        renderer.resetRoundRobinCursorForTest();
+        boolean[] seenTail = new boolean[16];
+        for (int frame = 0; frame < 3; frame++) {
+            int rendered = renderer.selectDirtyTiles(16, allDirty, outRender, 6, 4);
+            assertEquals(10, rendered, "Expected 6 priority + 4 round-robin tiles on frame " + frame);
+            for (int t = 0; t < 6; t++) {
+                assertTrue(outRender[t], "Priority tile " + t + " must refresh every frame");
+            }
+            int tailCount = 0;
+            for (int t = 6; t < 16; t++) {
+                if (outRender[t]) {
+                    seenTail[t] = true;
+                    tailCount++;
+                }
+            }
+            assertEquals(4, tailCount);
+        }
+        for (int t = 6; t < 16; t++) {
+            assertTrue(seenTail[t], "Tail tile " + t + " was missed in medium-FPS round-robin");
+        }
+
+        // Tile cache coherence: nearby moving light stays coherent, reassigned far light does not
+        VisionShadowMapRenderer.TileCacheState cache = new VisionShadowMapRenderer.TileCacheState();
+        cache.record(10.0, 64.0, 10.0, 0f, 0f, 1f, 18f, 0.85f, 100L);
+        assertTrue(cache.isCoherentWith(10.5, 64.0, 10.2, 0.05f, 0f, 0.9987f));
+        assertFalse(cache.isCoherentWith(25.0, 64.0, 10.0, 0f, 0f, 1f));
+        assertFalse(cache.isCoherentWith(10.0, 64.0, 10.0, 0f, 0f, -1f));
+    }
+
+    @Test
     void dynamicFpsBudgetScalerUsesEmaAndHysteresis() {
         FlashlightVisibility.resetDynamicBudget();
         try {

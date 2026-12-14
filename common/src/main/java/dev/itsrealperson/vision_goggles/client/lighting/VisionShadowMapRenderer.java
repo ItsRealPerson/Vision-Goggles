@@ -48,6 +48,12 @@ public final class VisionShadowMapRenderer {
     public static final int FALLBACK_TILE_SIZE = 256;
     public static final int FALLBACK_ATLAS_SIZE = GRID_SIZE * FALLBACK_TILE_SIZE; // 1024
     public static final int MAX_EXTRA_DIRTY_TILES_PER_FRAME = 3;
+    /** Frame-time EMA threshold (~55 FPS) below which all dirty shadow tiles refresh every frame. */
+    public static final float HIGH_FPS_FRAME_MS = 18.2f;
+    /** Frame-time EMA threshold (~40 FPS) below which the closest tiles refresh every frame + medium round-robin. */
+    public static final float MID_FPS_FRAME_MS = 25.0f;
+    public static final int MID_FPS_PRIORITY_TILES = 6;
+    public static final int MID_FPS_EXTRA_DIRTY_TILES = 4;
     public static final int SHADOW_TEX_UNIT = 13;
 
     public static boolean enabled = true;
@@ -121,6 +127,16 @@ public final class VisionShadowMapRenderer {
 
         void invalidate() {
             this.valid = false;
+        }
+
+        boolean isCoherentWith(double wx, double wy, double wz, float dx, float dy, float dz) {
+            if (!valid) return false;
+            double ox = wx - this.wx;
+            double oy = wy - this.wy;
+            double oz = wz - this.wz;
+            if (ox * ox + oy * oy + oz * oz > 4.0) return false;
+            float dot = dx * this.dx + dy * this.dy + dz * this.dz;
+            return dot >= 0.85f;
         }
 
         boolean invalidateIfNearSection(int secX, int secY, int secZ) {
@@ -244,35 +260,66 @@ public final class VisionShadowMapRenderer {
         roundRobinCursor = 1;
     }
 
+    static int resolvePriorityTilesPerFrame(float emaFrameTimeMs, int qualityTier) {
+        if (qualityTier >= 4 && emaFrameTimeMs <= HIGH_FPS_FRAME_MS) {
+            return MAX_SHADOW_LIGHTS;
+        }
+        if (qualityTier >= 2 && emaFrameTimeMs <= MID_FPS_FRAME_MS) {
+            return MID_FPS_PRIORITY_TILES;
+        }
+        return 1;
+    }
+
+    static int resolveExtraDirtyTilesPerFrame(float emaFrameTimeMs, int qualityTier) {
+        if (qualityTier >= 4 && emaFrameTimeMs <= HIGH_FPS_FRAME_MS) {
+            return 0;
+        }
+        if (qualityTier >= 2 && emaFrameTimeMs <= MID_FPS_FRAME_MS) {
+            return MID_FPS_EXTRA_DIRTY_TILES;
+        }
+        return MAX_EXTRA_DIRTY_TILES_PER_FRAME;
+    }
+
     /**
-     * Staggered round-robin anti-stutter tile selector:
-     * Tile 0 (local player light) ALWAYS updates immediately when dirty;
-     * remaining dirty tiles in {@code 1..count-1} are capped at {@code maxExtraDirty} per frame
-     * starting at {@link #roundRobinCursor}.
+     * Staggered round-robin anti-stutter tile selector (tile 0 priority + {@code maxExtraDirty} round-robin).
      */
     int selectDirtyTiles(int count, boolean[] dirtyFlags, boolean[] outRender, int maxExtraDirty) {
+        return selectDirtyTiles(count, dirtyFlags, outRender, 1, maxExtraDirty);
+    }
+
+    /**
+     * Dynamic priority + staggered round-robin tile selector:
+     * Tiles {@code 0..priorityTiles-1} (sorted closest to local player/camera) ALWAYS update immediately
+     * when dirty; remaining dirty tiles in {@code priorityTiles..count-1} are capped at
+     * {@code maxExtraDirty} per frame starting at {@link #roundRobinCursor}.
+     */
+    int selectDirtyTiles(int count, boolean[] dirtyFlags, boolean[] outRender, int priorityTiles, int maxExtraDirty) {
         int rendered = 0;
         for (int i = 0; i < count; i++) {
             outRender[i] = false;
         }
         if (count <= 0) return 0;
 
-        if (dirtyFlags[0]) {
-            outRender[0] = true;
-            rendered++;
+        int priorityCount = Math.max(1, Math.min(priorityTiles, count));
+        for (int i = 0; i < priorityCount; i++) {
+            if (dirtyFlags[i]) {
+                outRender[i] = true;
+                rendered++;
+            }
         }
 
-        int extraSlots = count - 1;
+        int extraSlots = count - priorityCount;
         if (extraSlots <= 0 || maxExtraDirty <= 0) {
             return rendered;
         }
 
-        int start = 1 + Math.floorMod(roundRobinCursor - 1, extraSlots);
+        int startOffset = Math.floorMod(roundRobinCursor - priorityCount, extraSlots);
         int extraRendered = 0;
-        int lastAdvanced = start;
+        int lastOffset = startOffset;
         for (int step = 0; step < extraSlots; step++) {
-            int tile = 1 + ((start - 1 + step) % extraSlots);
-            lastAdvanced = tile;
+            int offset = (startOffset + step) % extraSlots;
+            int tile = priorityCount + offset;
+            lastOffset = offset;
             if (dirtyFlags[tile] && extraRendered < maxExtraDirty) {
                 outRender[tile] = true;
                 extraRendered++;
@@ -282,7 +329,7 @@ public final class VisionShadowMapRenderer {
                 }
             }
         }
-        roundRobinCursor = 1 + (lastAdvanced % extraSlots);
+        roundRobinCursor = priorityCount + ((lastOffset + 1) % extraSlots);
         return rendered;
     }
 
@@ -378,11 +425,15 @@ public final class VisionShadowMapRenderer {
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GL11.glPolygonOffset(2.5f, 4.0f);
 
-            // Evaluate which tiles are dirty, then throttle non-local tile refreshes via round-robin
+            // Evaluate which tiles are dirty, then scale dirty-tile refresh budget dynamically with FPS
             for (int tile = 0; tile < count; tile++) {
                 tileDirty[tile] = isTileDirty(mc, tile, selectedIdx[tile], camX, camY, camZ, currentTick);
             }
-            selectDirtyTiles(count, tileDirty, tileShouldRender, MAX_EXTRA_DIRTY_TILES_PER_FRAME);
+            float emaMs = FlashlightVisibility.getEmaFrameTimeMs();
+            int qualityTier = FlashlightVisibility.getQualityTier();
+            int priorityTiles = resolvePriorityTilesPerFrame(emaMs, qualityTier);
+            int extraDirtyTiles = resolveExtraDirtyTilesPerFrame(emaMs, qualityTier);
+            selectDirtyTiles(count, tileDirty, tileShouldRender, priorityTiles, extraDirtyTiles);
 
             for (int tile = 0; tile < count; tile++) {
                 int lightIdx = selectedIdx[tile];
@@ -521,7 +572,11 @@ public final class VisionShadowMapRenderer {
         TileCacheState cache = tileCache[tile];
 
         if (!shouldRedraw) {
-            if (cache.valid) {
+            if (cache.valid && cache.isCoherentWith(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z)) {
+                float cachedHalfAngle = (float) Math.acos(Math.max(0.15f, Math.min(0.995f, cache.cosOuter)));
+                float cachedFovRad = Math.max((float) Math.toRadians(22.0), Math.min((float) Math.toRadians(130.0), cachedHalfAngle * 2.15f));
+                float cachedFar = Math.max(4.0f, cache.range);
+                scratchProj.setPerspective(cachedFovRad, 1.0f, near, cachedFar);
                 buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
                         cache.dx, cache.dy, cache.dz, scratchView);
                 scratchVP.set(scratchProj).mul(scratchView);
@@ -529,7 +584,7 @@ public final class VisionShadowMapRenderer {
                 shadowLightIndices[tile] = lightIdx;
                 FlashlightUniforms.setShadowData(lightIdx, tile, scratchVP);
             } else {
-                // Deferred initial render: keep shadowTile = -1 until its round-robin turn
+                // Deferred initial/reassigned render: keep shadowTile = -1 until its round-robin turn
                 shadowLightIndices[tile] = -1;
             }
             return;
