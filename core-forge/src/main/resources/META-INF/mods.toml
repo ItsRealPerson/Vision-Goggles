@@ -1,11 +1,13 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
 license = "GNU GPL 3.0"
+issueTrackerURL = "https://github.com/ItsRealPerson/Vision-Goggles/issues"
 
 [[mods]]
 modId = "vision_core"
 version = "${version}"
 displayName = "Vision Core"
+displayURL = "https://github.com/ItsRealPerson/Vision-Goggles"
 authors = "ItsRealPerson"
 description = '''
 Shared optical, shader, dynamic lighting, and scripting runtime library for Vision Goggles and satellite addons.

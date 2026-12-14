@@ -1,6 +1,6 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
-#issueTrackerURL = ""
+issueTrackerURL = "https://github.com/ItsRealPerson/Vision-Goggles/issues"
 license = "GNU GPL 3.0"
 
 [[mixins]]
@@ -13,9 +13,10 @@ config = "vision_goggles.forge.mixins.json"
 modId = "vision_goggles"
 version = "${version}"
 displayName = "Vision Goggles"
+displayURL = "https://github.com/ItsRealPerson/Vision-Goggles"
 authors = "ItsRealPerson"
 description = '''
-
+Tactical Night Vision, Thermal, Biometric, and Hydro goggles with modular upgrades, dynamic flashlights, and programmable Lua HUD scripts.
 '''
 logoFile = "icon.png"
 

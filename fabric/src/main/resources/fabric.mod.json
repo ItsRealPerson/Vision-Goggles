@@ -8,7 +8,9 @@
     "ItsRealPerson"
   ],
   "contact": {
-    "homepage": "https://github.com/ItsRealPerson/Vision-Goggles"
+    "homepage": "https://github.com/ItsRealPerson/Vision-Goggles",
+    "sources": "https://github.com/ItsRealPerson/Vision-Goggles",
+    "issues": "https://github.com/ItsRealPerson/Vision-Goggles/issues"
   },
   "license": "GPL-3.0",
   "icon": "icon.png",
