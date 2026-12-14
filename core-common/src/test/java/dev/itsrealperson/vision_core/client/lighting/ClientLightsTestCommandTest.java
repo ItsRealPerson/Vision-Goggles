@@ -133,4 +133,20 @@ class ClientLightsTestCommandTest {
         assertTrue(minDot < -0.7f, "Convoy 64 must include opposing vehicle headings (minDot=" + minDot + ")");
         assertTrue(distinctColors.size() >= 3, "Convoy should include multiple realistic headlight tints");
     }
+
+    @Test
+    void concertModeMountsElevatedTrussesAimingDownwardOntoStage() {
+        List<TestSpot> spots = ClientLightsTestCommand.generateSpots(PatternMode.CONCERT, 64, 0.0, 64.0, 0.0, 30.0f);
+        assertEquals(64, spots.size());
+        double[] sampleTimes = { 0.0, 0.7, 1.8, 3.1 };
+        for (TestSpot spot : spots) {
+            assertTrue(spot.wy() >= 71.0, "Concert truss lights should mount elevated above stage (wy=" + spot.wy() + ")");
+            assertTrue(spot.intensity() >= 3.0f, "Concert spots should have vivid intensity");
+            for (double t : sampleTimes) {
+                Vector3f dir = ClientLightsTestCommand.computeDirection(spot, PatternMode.CONCERT, t);
+                assertTrue(dir.y() < -0.25f,
+                        "Concert beams must aim downward onto the stage floor, not into empty sky (dir.y=" + dir.y() + ")");
+            }
+        }
+    }
 }

@@ -45,10 +45,10 @@ public final class ClientLightsTestCommand {
     private static final float SWEEP_RANGE = 32.0f;
     private static final float SWEEP_INTENSITY = 2.20f;
 
-    private static final float CONCERT_COS_OUTER = (float) Math.cos(Math.toRadians(14.0));
-    private static final float CONCERT_COS_INNER = (float) Math.cos(Math.toRadians(6.0));
-    private static final float CONCERT_RANGE = 28.0f;
-    private static final float CONCERT_INTENSITY = 2.15f;
+    private static final float CONCERT_COS_OUTER = (float) Math.cos(Math.toRadians(18.0));
+    private static final float CONCERT_COS_INNER = (float) Math.cos(Math.toRadians(9.0));
+    private static final float CONCERT_RANGE = 32.0f;
+    private static final float CONCERT_INTENSITY = 3.20f;
 
     private static final float CONVOY_COS_OUTER = (float) Math.cos(Math.toRadians(26.0));
     private static final float CONVOY_COS_INNER = (float) Math.cos(Math.toRadians(11.0));
@@ -399,7 +399,7 @@ public final class ClientLightsTestCommand {
         double rightX = -Math.cos(yawRad);
         double rightZ = -Math.sin(yawRad);
 
-        // Ground-level stage rows/arcs arranged around the arena facing inward and diagonally upward
+        // Elevated concert truss rings around the stage sweeping downward across the floor
         int ringCount = count <= 16 ? 1 : (count <= 48 ? 2 : 3);
         float[] neonHues = { 0.86f, 0.52f, 0.31f, 0.74f, 0.06f, 0.95f };
 
@@ -408,27 +408,27 @@ public final class ClientLightsTestCommand {
             int idxInRing = i / ringCount;
             int lightsInRing = (count - ringIdx + ringCount - 1) / ringCount;
 
-            double radius = 5.5 + ringIdx * 3.8;
+            double radius = 5.5 + ringIdx * 4.0;
             double localAngle = (2.0 * Math.PI * idxInRing) / Math.max(1, lightsInRing) + ringIdx * 0.35;
             double localFwd = Math.cos(localAngle) * radius;
             double localRight = Math.sin(localAngle) * radius;
 
             double wx = centerX + fwdX * localFwd + rightX * localRight;
-            double wy = centerY + 0.35;
+            double wy = centerY + 7.2 + ringIdx * 1.5 + (i % 2) * 0.8;
             double wz = centerZ + fwdZ * localFwd + rightZ * localRight;
 
-            // Aim inward and diagonally upward so beams cross overhead like a concert rig
+            // Aim inward and downward from overhead trusses so beams illuminate the stage and cross in mid-air
             double toCenterX = centerX - wx;
             double toCenterZ = centerZ - wz;
             float inwardYaw = (float) Math.atan2(toCenterZ, toCenterX);
-            float crossOffset = ((i % 2 == 0) ? 1.0f : -1.0f) * (float) Math.toRadians(18.0);
+            float crossOffset = ((i % 2 == 0) ? 1.0f : -1.0f) * (float) Math.toRadians(16.0);
             float yawBase = inwardYaw + crossOffset;
             float yawSpeed = 0.85f + 0.22f * (i % 4);
             float yawAmp = (float) Math.toRadians(34.0);
 
-            float pitchBase = (float) Math.toRadians(44.0 + (i % 3) * 6.0);
+            float pitchBase = (float) Math.toRadians(-46.0 + ringIdx * 5.0 - (i % 3) * 3.0);
             float pitchSpeed = 1.15f + 0.25f * (i % 3);
-            float pitchAmp = (float) Math.toRadians(18.0);
+            float pitchAmp = (float) Math.toRadians(16.0);
             float phase = (float) (i * 0.72);
 
             Vector3f baseDir = directionFromYawPitch(yawBase, pitchBase);
