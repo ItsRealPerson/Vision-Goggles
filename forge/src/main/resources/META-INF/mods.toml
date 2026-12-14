@@ -41,6 +41,13 @@ ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.vision_goggles]]
+modId = "vision_core"
+mandatory = true
+versionRange = "[2.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.vision_goggles]]
 modId = "cloth_config"
 mandatory = true
 versionRange = "[11.1.118,)"

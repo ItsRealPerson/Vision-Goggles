@@ -45,6 +45,10 @@ dependencies {
 
     common(project(path: ":common", configuration: "namedElements")) { transitive = false }
     shadowBundle(project(path: ":common", configuration: "transformProductionFabric")) { transitive = false }
+
+    // Vision Core library modules (loaded as a separate mod at runtime)
+    implementation(project(path: ":core-common", configuration: "namedElements")) { transitive = false }
+    implementation(project(path: ":core-fabric", configuration: "namedElements")) { transitive = false }
 }
 
 shadowJar {
