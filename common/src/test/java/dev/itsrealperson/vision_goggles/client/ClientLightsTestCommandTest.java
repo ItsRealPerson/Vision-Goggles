@@ -2,10 +2,13 @@ package dev.itsrealperson.vision_goggles.client;
 
 import dev.itsrealperson.vision_goggles.client.ClientLightsTestCommand.PatternMode;
 import dev.itsrealperson.vision_goggles.client.ClientLightsTestCommand.TestSpot;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,14 +80,57 @@ class ClientLightsTestCommandTest {
     }
 
     @Test
-    void convoyPlacesPairedHeadlightsInFrontOfPlayer() {
-        // Yaw = 0 faces +Z
-        List<TestSpot> spots = ClientLightsTestCommand.generateSpots(PatternMode.CONVOY, 6, 0.0, 64.0, 0.0, 0.0f);
-        assertEquals(6, spots.size());
-        for (TestSpot spot : spots) {
-            assertTrue(spot.wz() > 0.0, "Convoy headlights should be in front (+Z) when yaw=0");
-            assertTrue(spot.baseDir().z() > 0.9f, "Convoy headlights should point forward (+Z)");
-            assertTrue(spot.baseDir().y() < 0.0f, "Convoy headlights should angle downward toward the road");
+    void convoy64FormsMovingMultiDirectionalCircuitWithPairedHeadlights() {
+        List<TestSpot> spots = ClientLightsTestCommand.generateSpots(PatternMode.CONVOY, 64, 0.0, 64.0, 0.0, 0.0f);
+        assertEquals(64, spots.size());
+
+        boolean hasPosX = false;
+        boolean hasNegX = false;
+        boolean hasPosZ = false;
+        boolean hasNegZ = false;
+        float minDot = 1.0f;
+        Set<Vector3f> distinctColors = new HashSet<>();
+
+        for (int i = 0; i < spots.size(); i++) {
+            TestSpot spot = spots.get(i);
+            Vector3f d0 = ClientLightsTestCommand.computeDirection(spot, PatternMode.CONVOY, 0.0);
+            Vec3 p0 = ClientLightsTestCommand.computePosition(spot, PatternMode.CONVOY, 0.0);
+            Vec3 pStep = ClientLightsTestCommand.computePosition(spot, PatternMode.CONVOY, 0.016);
+            Vec3 pLater = ClientLightsTestCommand.computePosition(spot, PatternMode.CONVOY, 0.80);
+
+            assertTrue(d0.y() < -0.14f && d0.y() > -0.22f, "Convoy headlights should pitch ~ -10 deg downward");
+            if (d0.x() > 0.5f) hasPosX = true;
+            if (d0.x() < -0.5f) hasNegX = true;
+            if (d0.z() > 0.5f) hasPosZ = true;
+            if (d0.z() < -0.5f) hasNegZ = true;
+            distinctColors.add(spot.color());
+
+            // Continuous smooth motion along the oval circuit
+            double stepDist = p0.distanceTo(pStep);
+            double laterDist = p0.distanceTo(pLater);
+            assertTrue(stepDist > 0.01 && stepDist < 0.35, "Small dt step should move smoothly without jumps");
+            assertTrue(laterDist > stepDist * 5.0, "Vehicles should advance continuously along the circuit");
+            assertEquals(p0.y, pLater.y, 1e-6, "Vehicles should stay level at road height");
+
+            for (int j = i + 2; j < spots.size(); j += 2) {
+                float dot = d0.dot(ClientLightsTestCommand.computeDirection(spots.get(j), PatternMode.CONVOY, 0.0));
+                if (dot < minDot) {
+                    minDot = dot;
+                }
+            }
         }
+
+        // Verify paired headlights (left + right = 1.50m apart)
+        for (int v = 0; v < spots.size(); v += 2) {
+            Vec3 left = ClientLightsTestCommand.computePosition(spots.get(v), PatternMode.CONVOY, 0.45);
+            Vec3 right = ClientLightsTestCommand.computePosition(spots.get(v + 1), PatternMode.CONVOY, 0.45);
+            assertEquals(1.50, left.distanceTo(right), 1e-3, "Each vehicle's headlights should stay 1.5m (+/-0.75m) apart");
+            assertEquals(spots.get(v).color(), spots.get(v + 1).color(), "Paired headlights on a vehicle must match color");
+        }
+
+        assertTrue(hasPosX && hasNegX && hasPosZ && hasNegZ,
+                "Convoy 64 vehicles must aim across all four cardinal directions, not all forward");
+        assertTrue(minDot < -0.7f, "Convoy 64 must include opposing vehicle headings (minDot=" + minDot + ")");
+        assertTrue(distinctColors.size() >= 3, "Convoy should include multiple realistic headlight tints");
     }
 }

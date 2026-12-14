@@ -52,6 +52,9 @@ public final class ClientLightsTestCommand {
     private static final float CONVOY_COS_INNER = (float) Math.cos(Math.toRadians(11.0));
     private static final float CONVOY_RANGE = 24.0f;
     private static final float CONVOY_INTENSITY = 1.85f;
+    private static final double CONVOY_HEADLIGHT_HALF_TRACK = 0.75;
+    private static final double CONVOY_PITCH_RAD = Math.toRadians(-10.0);
+    private static final double CONVOY_SIDE_FLARE = 0.03;
 
     private static final long RANDOM_BASE_SEED = 0x5647_4C49_4748_5453L;
 
@@ -97,6 +100,72 @@ public final class ClientLightsTestCommand {
         }
     }
 
+    record ConvoyOrbit(
+            double centerX,
+            double centerY,
+            double centerZ,
+            double fwdX,
+            double fwdZ,
+            double rightX,
+            double rightZ,
+            double radiusX,
+            double radiusZ,
+            double baseAngle,
+            double angularSpeed,
+            double sideOffset,
+            double sideFlare
+    ) {
+        Vec3 positionAt(double elapsedSeconds) {
+            double theta = baseAngle + angularSpeed * elapsedSeconds;
+            double cosT = Math.cos(theta);
+            double sinT = Math.sin(theta);
+
+            double localU = radiusX * cosT;
+            double localW = radiusZ * sinT;
+
+            double vx = centerX + fwdX * localU + rightX * localW;
+            double vy = centerY + 0.95;
+            double vz = centerZ + fwdZ * localU + rightZ * localW;
+
+            double dirSign = angularSpeed >= 0.0 ? 1.0 : -1.0;
+            double rawTx = (fwdX * (-radiusX * sinT) + rightX * (radiusZ * cosT)) * dirSign;
+            double rawTz = (fwdZ * (-radiusX * sinT) + rightZ * (radiusZ * cosT)) * dirSign;
+            double tLen = Math.hypot(rawTx, rawTz);
+            double utx = tLen > 1.0e-6 ? rawTx / tLen : fwdX;
+            double utz = tLen > 1.0e-6 ? rawTz / tLen : fwdZ;
+
+            // Right-hand vehicle axis: vFwd x (0, 1, 0) = (-utz, 0, utx)
+            double vrx = -utz;
+            double vrz = utx;
+
+            return new Vec3(vx + vrx * sideOffset, vy, vz + vrz * sideOffset);
+        }
+
+        Vector3f directionAt(double elapsedSeconds) {
+            double theta = baseAngle + angularSpeed * elapsedSeconds;
+            double cosT = Math.cos(theta);
+            double sinT = Math.sin(theta);
+
+            double dirSign = angularSpeed >= 0.0 ? 1.0 : -1.0;
+            double rawTx = (fwdX * (-radiusX * sinT) + rightX * (radiusZ * cosT)) * dirSign;
+            double rawTz = (fwdZ * (-radiusX * sinT) + rightZ * (radiusZ * cosT)) * dirSign;
+            double tLen = Math.hypot(rawTx, rawTz);
+            double utx = tLen > 1.0e-6 ? rawTx / tLen : fwdX;
+            double utz = tLen > 1.0e-6 ? rawTz / tLen : fwdZ;
+
+            double vrx = -utz;
+            double vrz = utx;
+
+            double cosP = Math.cos(CONVOY_PITCH_RAD);
+            double sinP = Math.sin(CONVOY_PITCH_RAD);
+            return normalizeSafe(new Vector3f(
+                    (float) (cosP * (utx + vrx * sideFlare)),
+                    (float) sinP,
+                    (float) (cosP * (utz + vrz * sideFlare))
+            ));
+        }
+    }
+
     record TestSpot(
             double wx,
             double wy,
@@ -113,14 +182,16 @@ public final class ClientLightsTestCommand {
             float animPitchBase,
             float animPitchSpeed,
             float animPitchAmp,
-            float animPhase
+            float animPhase,
+            ConvoyOrbit convoyOrbit
     ) {
         static TestSpot fixed(double wx, double wy, double wz, Vector3f dir, Vector3f color,
                               float cosOuter, float cosInner, float range, float intensity) {
             return new TestSpot(
                     wx, wy, wz, normalizeSafe(dir), color,
                     cosOuter, cosInner, range, intensity,
-                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f
+                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                    null
             );
         }
     }
@@ -310,7 +381,8 @@ public final class ClientLightsTestCommand {
             spots.add(new TestSpot(
                     wx, wy, wz, baseDir, color,
                     SWEEP_COS_OUTER, SWEEP_COS_INNER, SWEEP_RANGE, SWEEP_INTENSITY,
-                    yawBase, yawSpeed, 0.0f, pitchBase, pitchSpeed, pitchAmp, phase
+                    yawBase, yawSpeed, 0.0f, pitchBase, pitchSpeed, pitchAmp, phase,
+                    null
             ));
         }
         return spots;
@@ -364,7 +436,8 @@ public final class ClientLightsTestCommand {
             spots.add(new TestSpot(
                     wx, wy, wz, baseDir, color,
                     CONCERT_COS_OUTER, CONCERT_COS_INNER, CONCERT_RANGE, CONCERT_INTENSITY,
-                    yawBase, yawSpeed, yawAmp, pitchBase, pitchSpeed, pitchAmp, phase
+                    yawBase, yawSpeed, yawAmp, pitchBase, pitchSpeed, pitchAmp, phase,
+                    null
             ));
         }
         return spots;
@@ -380,45 +453,56 @@ public final class ClientLightsTestCommand {
         double rightZ = -Math.sin(yawRad);
 
         int vehicleCount = (count + 1) / 2;
-        int lanes = vehicleCount <= 2 ? 1 : (vehicleCount <= 8 ? 2 : (vehicleCount <= 24 ? 3 : 4));
-        double laneSpacing = 4.8;
-        double rowSpacing = 7.5;
-        double headlightHalfTrack = 0.85;
-        double startForward = 5.0;
+        int lanes = vehicleCount <= 6 ? 1 : (vehicleCount <= 20 ? 2 : 3);
 
         for (int v = 0; v < vehicleCount && spots.size() < count; v++) {
-            int lane = v % lanes;
-            int row = v / lanes;
+            int laneIdx = v % lanes;
+            int idxInLane = v / lanes;
+            int vehiclesInLane = (vehicleCount - laneIdx + lanes - 1) / lanes;
 
-            double lateralCenter = (lane - (lanes - 1) * 0.5) * laneSpacing;
-            double forwardDist = startForward + row * rowSpacing + (lane % 2) * 1.6;
+            // Scale circuit radius with vehicle density so 16/32/64+ headlights stay well-spaced around 360 deg
+            double baseRadius = Math.max(9.0, (vehiclesInLane * 5.8) / (2.0 * Math.PI));
+            double laneRadius = baseRadius + laneIdx * 4.2;
+            double radiusX = laneRadius * 1.25;
+            double radiusZ = laneRadius * 0.85;
 
-            // Alternate warm halogen, neutral white, and cool xenon tints per vehicle
-            Vector3f color = switch (v % 3) {
-                case 0 -> new Vector3f(1.00f, 0.90f, 0.72f); // Warm halogen
-                case 1 -> new Vector3f(0.98f, 0.98f, 0.95f); // Neutral LED
-                default -> new Vector3f(0.76f, 0.90f, 1.00f); // Cool xenon
+            double baseAngle = (2.0 * Math.PI * idxInLane) / Math.max(1, vehiclesInLane) + laneIdx * 0.55;
+            double dirSign = (laneIdx % 2 == 0) ? 1.0 : -1.0;
+            double linearSpeed = 4.6 + laneIdx * 0.75;
+            double avgRadius = 0.5 * (radiusX + radiusZ);
+            double angularSpeed = dirSign * (linearSpeed / avgRadius);
+
+            // Realistic vehicle headlight tints: cool white xenon, warm halogen, amber off-road, crisp LED
+            Vector3f color = switch (v % 4) {
+                case 0 -> new Vector3f(0.80f, 0.92f, 1.00f); // Cool white xenon
+                case 1 -> new Vector3f(1.00f, 0.88f, 0.68f); // Warm halogen
+                case 2 -> new Vector3f(1.00f, 0.72f, 0.28f); // Amber off-road
+                default -> new Vector3f(0.96f, 0.98f, 1.00f); // Crisp neutral LED
             };
 
             int remaining = count - spots.size();
             int lampsForVehicle = Math.min(2, remaining);
             for (int lamp = 0; lamp < lampsForVehicle; lamp++) {
-                double sideOffset = (lampsForVehicle == 1) ? 0.0 : (lamp == 0 ? -headlightHalfTrack : headlightHalfTrack);
-                double lateral = lateralCenter + sideOffset;
+                double sideOffset = (lampsForVehicle == 1) ? 0.0 : (lamp == 0 ? -CONVOY_HEADLIGHT_HALF_TRACK : CONVOY_HEADLIGHT_HALF_TRACK);
+                double sideFlare = (lampsForVehicle == 1) ? 0.0 : (lamp == 0 ? -CONVOY_SIDE_FLARE : CONVOY_SIDE_FLARE);
 
-                double wx = centerX + fwdX * forwardDist + rightX * lateral;
-                double wy = centerY + 0.95;
-                double wz = centerZ + fwdZ * forwardDist + rightZ * lateral;
+                ConvoyOrbit orbit = new ConvoyOrbit(
+                        centerX, centerY, centerZ,
+                        fwdX, fwdZ, rightX, rightZ,
+                        radiusX, radiusZ,
+                        baseAngle, angularSpeed,
+                        sideOffset, sideFlare
+                );
+                Vec3 initialPos = orbit.positionAt(0.0);
+                Vector3f initialDir = orbit.directionAt(0.0);
 
-                // Slight downward road aim (-11 deg) with subtle outward flare per lamp
-                double sideFlare = (lampsForVehicle == 1) ? 0.0 : (lamp == 0 ? -0.035 : 0.035);
-                Vector3f dir = normalizeSafe(new Vector3f(
-                        (float) (fwdX + rightX * sideFlare),
-                        -0.19f,
-                        (float) (fwdZ + rightZ * sideFlare)
+                spots.add(new TestSpot(
+                        initialPos.x, initialPos.y, initialPos.z,
+                        initialDir, color,
+                        CONVOY_COS_OUTER, CONVOY_COS_INNER, CONVOY_RANGE, CONVOY_INTENSITY,
+                        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                        orbit
                 ));
-
-                spots.add(TestSpot.fixed(wx, wy, wz, dir, color, CONVOY_COS_OUTER, CONVOY_COS_INNER, CONVOY_RANGE, CONVOY_INTENSITY));
             }
         }
         return spots;
@@ -484,6 +568,13 @@ public final class ClientLightsTestCommand {
         return spots;
     }
 
+    static Vec3 computePosition(TestSpot spot, PatternMode mode, double elapsedSeconds) {
+        if (mode == PatternMode.CONVOY && spot.convoyOrbit() != null) {
+            return spot.convoyOrbit().positionAt(elapsedSeconds);
+        }
+        return new Vec3(spot.wx(), spot.wy(), spot.wz());
+    }
+
     static Vector3f computeDirection(TestSpot spot, PatternMode mode, double elapsedSeconds) {
         if (mode == PatternMode.SWEEP) {
             float yaw = spot.animYawBase() + (float) (elapsedSeconds * spot.animYawSpeed());
@@ -494,6 +585,9 @@ public final class ClientLightsTestCommand {
             float yaw = spot.animYawBase() + (float) Math.sin(elapsedSeconds * spot.animYawSpeed() + spot.animPhase()) * spot.animYawAmp();
             float pitch = spot.animPitchBase() + (float) Math.cos(elapsedSeconds * spot.animPitchSpeed() + spot.animPhase()) * spot.animPitchAmp();
             return directionFromYawPitch(yaw, pitch);
+        }
+        if (mode == PatternMode.CONVOY && spot.convoyOrbit() != null) {
+            return spot.convoyOrbit().directionAt(elapsedSeconds);
         }
         return spot.baseDir();
     }
@@ -512,10 +606,11 @@ public final class ClientLightsTestCommand {
         Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
 
         for (TestSpot spot : spots) {
+            Vec3 worldPos = computePosition(spot, mode, elapsedSeconds);
             Vector3f relPos = new Vector3f(
-                    (float) (spot.wx() - camPos.x),
-                    (float) (spot.wy() - camPos.y),
-                    (float) (spot.wz() - camPos.z)
+                    (float) (worldPos.x - camPos.x),
+                    (float) (worldPos.y - camPos.y),
+                    (float) (worldPos.z - camPos.z)
             );
             Vector3f dir = computeDirection(spot, mode, elapsedSeconds);
             FlashlightUniforms.addCustomSpot(
