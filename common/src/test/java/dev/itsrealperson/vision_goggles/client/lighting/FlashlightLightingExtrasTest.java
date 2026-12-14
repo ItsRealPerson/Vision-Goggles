@@ -167,6 +167,12 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedVanilla.contains("tile & 3"));
         assertTrue(patchedVanilla.contains("tile >> 2"));
         assertTrue(patchedVanilla.contains("textureSize(u_VGShadowAtlas, 0)"));
+        assertTrue(patchedVanilla.contains("VG_POISSON[8]"));
+        assertTrue(patchedVanilla.contains("52.9829189"));
+        assertTrue(patchedVanilla.contains("blockerDelta"));
+        assertTrue(patchedVanilla.contains("clamp(baseUv + offset, tileMin, tileMax)"));
+        assertTrue(patchedVanilla.contains("mix(0.05, 1.0, rawShadow)"));
+        assertTrue(patchedVanilla.contains("coneFade * coneFade * (3.0 - 2.0 * coneFade)"));
         assertFalse(patchedVanilla.contains("u_VGShadowVP"));
         assertFalse(patchedVanilla.contains("MAX_VISION_FLASHLIGHTS"));
 
@@ -180,6 +186,12 @@ class FlashlightLightingExtrasTest {
         assertTrue(patchedSodium.contains("tile & 3"));
         assertTrue(patchedSodium.contains("tile >> 2"));
         assertTrue(patchedSodium.contains("textureSize(u_VGShadowAtlas, 0)"));
+        assertTrue(patchedSodium.contains("VG_POISSON[8]"));
+        assertTrue(patchedSodium.contains("52.9829189"));
+        assertTrue(patchedSodium.contains("blockerDelta"));
+        assertTrue(patchedSodium.contains("clamp(baseUv + offset, tileMin, tileMax)"));
+        assertTrue(patchedSodium.contains("mix(0.05, 1.0, rawShadow)"));
+        assertTrue(patchedSodium.contains("coneFade * coneFade * (3.0 - 2.0 * coneFade)"));
         assertFalse(patchedSodium.contains("u_VGShadowVP"));
         assertFalse(patchedSodium.contains("MAX_VISION_FLASHLIGHTS"));
 
@@ -190,6 +202,9 @@ class FlashlightLightingExtrasTest {
         assertTrue(volFrag.contains("texelFetch(u_VGLightData, ivec2(6, lightIdx), 0)"));
         assertTrue(volFrag.contains("tile & 3"));
         assertTrue(volFrag.contains("tile >> 2"));
+        assertTrue(volFrag.contains("52.9829189"));
+        assertTrue(volFrag.contains("float stepOffset = ign;"));
+        assertTrue(volFrag.contains("coneFade * coneFade * (3.0 - 2.0 * coneFade)"));
         assertFalse(volFrag.contains("u_VGShadowVP"));
     }
 

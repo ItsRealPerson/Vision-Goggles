@@ -1,13 +1,16 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 
 /**
@@ -30,9 +33,33 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
             "void main() {\n" +
             "}\n";
 
+    private static final String CUTOUT_DEPTH_VERT =
+            "#version 150\n" +
+            "in vec3 Position;\n" +
+            "in vec2 UV0;\n" +
+            "uniform mat4 u_LightVP;\n" +
+            "uniform vec3 u_ChunkOffset;\n" +
+            "out vec2 v_Uv;\n" +
+            "void main() {\n" +
+            "    v_Uv = UV0;\n" +
+            "    gl_Position = u_LightVP * vec4(Position + u_ChunkOffset, 1.0);\n" +
+            "}\n";
+
+    private static final String CUTOUT_DEPTH_FRAG =
+            "#version 150\n" +
+            "in vec2 v_Uv;\n" +
+            "uniform sampler2D u_BlockTex;\n" +
+            "void main() {\n" +
+            "    if (texture(u_BlockTex, v_Uv).a < 0.5) discard;\n" +
+            "}\n";
+
     private int depthProgram = 0;
     private int uLightVP = -1;
     private int uChunkOffset = -1;
+    private int cutoutDepthProgram = 0;
+    private int uCutoutLightVP = -1;
+    private int uCutoutChunkOffset = -1;
+    private int uCutoutBlockTex = -1;
     private boolean initFailed = false;
 
     private final Matrix4f scratchVP = new Matrix4f();
@@ -55,6 +82,20 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
         scratchVP.set(lightProj).mul(lightView);
         scratchVP.get(vpBuf);
 
+        int blockAtlasTexId = resolveBlockAtlasTextureId(mc);
+        boolean useCutoutAlpha = (cutoutDepthProgram != 0 && blockAtlasTexId > 0);
+        if (useCutoutAlpha) {
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(blockAtlasTexId);
+            GL20.glUseProgram(cutoutDepthProgram);
+            if (uCutoutLightVP != -1) {
+                GL20.glUniformMatrix4fv(uCutoutLightVP, false, vpBuf);
+            }
+            if (uCutoutBlockTex != -1) {
+                GL20.glUniform1i(uCutoutBlockTex, 0);
+            }
+        }
+
         GL20.glUseProgram(depthProgram);
         if (uLightVP != -1) {
             GL20.glUniformMatrix4fv(uLightVP, false, vpBuf);
@@ -63,6 +104,7 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
         RenderType solid = RenderType.solid();
         RenderType cutout = RenderType.cutout();
         RenderType cutoutMipped = RenderType.cutoutMipped();
+        final int[] activeProg = {depthProgram};
 
         provider.vision_goggles$forEachVisibleChunk(chunk -> {
             if (chunk == null) return;
@@ -82,16 +124,42 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
             // Distance cull chunks beyond 48 blocks from camera
             if (ox * ox + oy * oy + oz * oz > 48.0f * 48.0f) return;
 
-            if (uChunkOffset != -1) {
-                GL20.glUniform3f(uChunkOffset, ox, oy, oz);
+            if (hasSolid) {
+                if (activeProg[0] != depthProgram) {
+                    GL20.glUseProgram(depthProgram);
+                    activeProg[0] = depthProgram;
+                }
+                if (uChunkOffset != -1) {
+                    GL20.glUniform3f(uChunkOffset, ox, oy, oz);
+                }
+                drawLayer(chunk, solid);
             }
-
-            if (hasSolid) drawLayer(chunk, solid);
-            if (hasCutout) drawLayer(chunk, cutout);
-            if (hasCutoutMipped) drawLayer(chunk, cutoutMipped);
+            if (hasCutout || hasCutoutMipped) {
+                int targetProg = useCutoutAlpha ? cutoutDepthProgram : depthProgram;
+                int offsetLoc = useCutoutAlpha ? uCutoutChunkOffset : uChunkOffset;
+                if (activeProg[0] != targetProg) {
+                    GL20.glUseProgram(targetProg);
+                    activeProg[0] = targetProg;
+                }
+                if (offsetLoc != -1) {
+                    GL20.glUniform3f(offsetLoc, ox, oy, oz);
+                }
+                if (hasCutout) drawLayer(chunk, cutout);
+                if (hasCutoutMipped) drawLayer(chunk, cutoutMipped);
+            }
         });
 
         VertexBuffer.unbind();
+    }
+
+    private static int resolveBlockAtlasTextureId(Minecraft mc) {
+        try {
+            if (mc.getTextureManager() == null) return 0;
+            AbstractTexture tex = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+            return (tex != null) ? tex.getId() : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private static void drawLayer(ChunkRenderDispatcher.RenderChunk chunk, RenderType rt) {
@@ -133,11 +201,44 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
             depthProgram = prog;
             uLightVP = GL20.glGetUniformLocation(prog, "u_LightVP");
             uChunkOffset = GL20.glGetUniformLocation(prog, "u_ChunkOffset");
+            initCutoutShader();
             return true;
         } catch (Throwable t) {
             Vision_goggles.LOGGER.error("[Vision Goggles] Failed to compile shadow depth shader", t);
             initFailed = true;
             return false;
+        }
+    }
+
+    private void initCutoutShader() {
+        try {
+            int vs = compileShader(GL20.GL_VERTEX_SHADER, CUTOUT_DEPTH_VERT, "vg_shadow_cutout.vsh");
+            if (vs == 0) return;
+            int fs = compileShader(GL20.GL_FRAGMENT_SHADER, CUTOUT_DEPTH_FRAG, "vg_shadow_cutout.fsh");
+            if (fs == 0) {
+                GL20.glDeleteShader(vs);
+                return;
+            }
+            int prog = GL20.glCreateProgram();
+            GL20.glAttachShader(prog, vs);
+            GL20.glAttachShader(prog, fs);
+            // DefaultVertexFormat.BLOCK: 0=Position, 1=Color, 2=UV0
+            GL20.glBindAttribLocation(prog, 0, "Position");
+            GL20.glBindAttribLocation(prog, 2, "UV0");
+            GL20.glLinkProgram(prog);
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+            if (GL20.glGetProgrami(prog, GL20.GL_LINK_STATUS) == GL20.GL_FALSE) {
+                Vision_goggles.LOGGER.warn("[Vision Goggles] Cutout shadow depth shader link failed: {}", GL20.glGetProgramInfoLog(prog));
+                GL20.glDeleteProgram(prog);
+                return;
+            }
+            cutoutDepthProgram = prog;
+            uCutoutLightVP = GL20.glGetUniformLocation(prog, "u_LightVP");
+            uCutoutChunkOffset = GL20.glGetUniformLocation(prog, "u_ChunkOffset");
+            uCutoutBlockTex = GL20.glGetUniformLocation(prog, "u_BlockTex");
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.warn("[Vision Goggles] Cutout shadow shader init failed, falling back to opaque depth: {}", t.getMessage());
         }
     }
 
@@ -158,8 +259,15 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
             GL20.glDeleteProgram(depthProgram);
             depthProgram = 0;
         }
+        if (cutoutDepthProgram != 0) {
+            GL20.glDeleteProgram(cutoutDepthProgram);
+            cutoutDepthProgram = 0;
+        }
         uLightVP = -1;
         uChunkOffset = -1;
+        uCutoutLightVP = -1;
+        uCutoutChunkOffset = -1;
+        uCutoutBlockTex = -1;
         initFailed = false;
     }
 

@@ -128,14 +128,15 @@ public final class VolumetricBeamRenderer {
             "\n" +
             "    int steps = clamp(u_VGVolSteps, 8, 16);\n" +
             "    vec3 rayDir = normalize(u_InvViewRot * normalize(viewPos.xyz));\n" +
-            "    float jitter = texture(u_NoiseTex, gl_FragCoord.xy / 64.0 + u_NoiseOffset).r;\n" +
+            "    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n" +
+            "    float stepOffset = ign;\n" +
             "    float stepSize = maxDist / float(steps);\n" +
             "\n" +
             "    vec3 accum = vec3(0.0);\n" +
             "    float g = (u_Underwater > 0) ? 0.55 : 0.42;\n" +
             "\n" +
             "    for (int s = 0; s < steps; s++) {\n" +
-            "        float t = (float(s) + jitter) * stepSize;\n" +
+            "        float t = (float(s) + stepOffset) * stepSize;\n" +
             "        vec3 samplePos = rayDir * t;\n" +
             "\n" +
             "        for (int i = 0; i < lightLimit; i++) {\n" +
@@ -170,7 +171,8 @@ public final class VolumetricBeamRenderer {
             "            if (depthAlongAxis >= range) continue;\n" +
             "\n" +
             "            float cosInner = d2.w;\n" +
-            "            float falloff = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "            float coneFade = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "            float falloff = coneFade * coneFade * (3.0 - 2.0 * coneFade);\n" +
             "            if (u_VGHasCookie > 0) {\n" +
             "                float tanOuter = d5.z;\n" +
             "                float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +

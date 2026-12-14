@@ -23,6 +23,17 @@ public class ShaderRewriter {
             "uniform sampler2D u_VGShadowAtlas;\n" +
             "uniform int       u_VGShadowCount;\n" +
             "\n" +
+            "const vec2 VG_POISSON[8] = vec2[8](\n" +
+            "    vec2(-0.613392,  0.617481),\n" +
+            "    vec2( 0.751946,  0.453352),\n" +
+            "    vec2( 0.170019, -0.040254),\n" +
+            "    vec2(-0.299417, -0.791925),\n" +
+            "    vec2( 0.645680, -0.493210),\n" +
+            "    vec2(-0.781784, -0.187887),\n" +
+            "    vec2(-0.153864,  0.391925),\n" +
+            "    vec2( 0.214680,  0.883210)\n" +
+            ");\n" +
+            "\n" +
             "float sampleVGShadow(int lightIdx, int tile, vec3 worldPosRelCam) {\n" +
             "    if (u_VGShadowCount <= 0 || tile < 0 || tile >= 16) return 1.0;\n" +
             "    mat4 lightVP = mat4(\n" +
@@ -41,18 +52,31 @@ public class ShaderRewriter {
             "    float sampleZ = min(proj.z, 0.9999);\n" +
             "    int col = tile & 3;\n" +
             "    int row = tile >> 2;\n" +
-            "    vec2 baseUv = clamp(proj.xy, 0.004, 0.996) * 0.25 + vec2(float(col), float(row)) * 0.25;\n" +
             "    float texel = 1.0 / float(max(textureSize(u_VGShadowAtlas, 0).x, 1));\n" +
+            "    vec2 tileOrigin = vec2(float(col), float(row)) * 0.25;\n" +
+            "    vec2 tileMin = tileOrigin + vec2(1.5 * texel);\n" +
+            "    vec2 tileMax = tileOrigin + vec2(0.25 - 1.5 * texel);\n" +
+            "    vec2 baseUv = clamp(tileOrigin + proj.xy * 0.25, tileMin, tileMax);\n" +
             "    float slopeBias = max(abs(dFdx(sampleZ)), abs(dFdy(sampleZ))) * 1.5;\n" +
             "    float bias = clamp(0.0005 + (1.0 - sampleZ) * 0.015 + slopeBias, 0.0005, 0.006);\n" +
+            "    float centerDepth = texture(u_VGShadowAtlas, baseUv).r;\n" +
+            "    float blockerDelta = max(0.0, sampleZ - centerDepth);\n" +
+            "    float filterRadius = mix(0.85, 2.4, clamp(blockerDelta * 25.0, 0.0, 1.0)) * texel;\n" +
+            "    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n" +
+            "    float ang = ign * 6.2831853;\n" +
+            "    float c = cos(ang);\n" +
+            "    float s = sin(ang);\n" +
             "    float lit = 0.0;\n" +
-            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
-            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5, -0.5) * texel).r) ? 1.0 : 0.0;\n" +
-            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2(-0.5,  0.5) * texel).r) ? 1.0 : 0.0;\n" +
-            "    lit += (sampleZ - bias <= texture(u_VGShadowAtlas, baseUv + vec2( 0.5,  0.5) * texel).r) ? 1.0 : 0.0;\n" +
+            "    for (int t = 0; t < 8; t++) {\n" +
+            "        vec2 p = VG_POISSON[t];\n" +
+            "        vec2 offset = vec2(p.x * c - p.y * s, p.x * s + p.y * c) * filterRadius;\n" +
+            "        vec2 sampleUv = clamp(baseUv + offset, tileMin, tileMax);\n" +
+            "        lit += (sampleZ - bias <= texture(u_VGShadowAtlas, sampleUv).r) ? 1.0 : 0.0;\n" +
+            "    }\n" +
             "    float edgeDist = min(min(proj.x, 1.0 - proj.x), min(proj.y, 1.0 - proj.y));\n" +
             "    float edgeFade = smoothstep(0.01, 0.05, edgeDist);\n" +
-            "    return mix(1.0, lit * 0.25, edgeFade);\n" +
+            "    float rawShadow = mix(1.0, lit * 0.125, edgeFade);\n" +
+            "    return mix(0.05, 1.0, rawShadow);\n" +
             "}\n" +
             "\n" +
             "vec3 getVisionFlashlight(vec3 vertexPos) {\n" +
@@ -88,7 +112,8 @@ public class ShaderRewriter {
             "            if (depthAlongAxis > physRange || dist < 0.3) continue;\n" +
             "            float attenuation = 1.0 / (1.0 + 0.05 * dist + 0.02 * dist * dist);\n" +
             "            attenuation *= 1.0 - smoothstep(physRange * 0.8, physRange, dist);\n" +
-            "            float falloff = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "            float coneFade = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "            float falloff = coneFade * coneFade * (3.0 - 2.0 * coneFade);\n" +
             "            if (u_VGHasCookie > 0) {\n" +
             "                float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +
             "                vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
@@ -105,7 +130,8 @@ public class ShaderRewriter {
             "        if (!hasShadow && rCenter > 0.5 && rCenter < physRange) {\n" +
             "            attenuation *= 1.0 - smoothstep(rCenter - 0.2, maxDepth, depthAlongAxis);\n" +
             "        }\n" +
-            "        float falloff = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "        float coneFade = smoothstep(cosOuter, cosInner, spotEffect);\n" +
+            "        float falloff = coneFade * coneFade * (3.0 - 2.0 * coneFade);\n" +
             "        if (u_VGHasCookie > 0) {\n" +
             "            float coneRadius = max(depthAlongAxis * tanOuter, 0.001);\n" +
             "            vec2 cookieUv = vec2(dot(toFragment, d2.xyz), dot(toFragment, d3.xyz)) / coneRadius * 0.5 + 0.5;\n" +
