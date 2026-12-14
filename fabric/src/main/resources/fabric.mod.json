@@ -40,7 +40,6 @@
   },
   "mixins": [
     "vision_goggles.mixins.json",
-    "vision_goggles.sodium.mixins.json",
     "vision_goggles-fabric.mixins.json"
   ]
 }

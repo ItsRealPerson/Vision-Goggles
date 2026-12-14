@@ -26,5 +26,9 @@
     "java": ">=17",
     "architectury": ">=9.2.14",
     "fabric-api": "*"
-  }
+  },
+  "mixins": [
+    "vision_core.mixins.json",
+    "vision_core.sodium.mixins.json"
+  ]
 }

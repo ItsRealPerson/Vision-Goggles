@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_core.fabric;
 
 import dev.itsrealperson.vision_core.VisionCore;
+import dev.itsrealperson.vision_core.client.VisionCoreClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.ModInitializer;
 
@@ -15,6 +16,6 @@ public final class VisionCoreFabric implements ModInitializer, ClientModInitiali
 
     @Override
     public void onInitializeClient() {
-        VisionCore.initClient();
+        VisionCoreClient.init();
     }
 }

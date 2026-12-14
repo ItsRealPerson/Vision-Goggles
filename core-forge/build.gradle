@@ -2,6 +2,13 @@ plugins {
     id 'com.github.johnrengelman.shadow'
 }
 
+loom {
+    forge {
+        mixinConfig "vision_core.mixins.json"
+        mixinConfig "vision_core.sodium.mixins.json"
+    }
+}
+
 architectury {
     platformSetupLoomIde()
     forge()

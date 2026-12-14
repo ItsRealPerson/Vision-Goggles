@@ -16,8 +16,9 @@ public class ModClient {
         BlockEntityRendererRegistry.register(ModBlockEntities.MODIFICATION_STATION_BE.get(), ModificationStationRenderer::new);
         MenuRegistry.registerScreenFactory(ModMenus.MODIFICATION_STATION_MENU.get(), ModificationStationScreen::new);
         ModKeyMappings.init();
+        dev.itsrealperson.vision_core.api.VisionCoreClientAPI.registerNightVisionProvider(
+                dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI::isNightVisionActive);
         VisionRenderer.init();
-        ClientLightsTestCommand.init();
         ClientLuaUploadCommand.init();
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts();
@@ -30,10 +31,6 @@ public class ModClient {
                 (net.minecraft.server.packs.resources.ResourceManagerReloadListener) resourceManager -> {
                     VisionShaderManager.clearCache();
                     ThermalEntityPainter.clearThermalCache();
-                    dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.clearCache();
-                    dev.itsrealperson.vision_goggles.client.lighting.SodiumFlashlightUniforms.clearCache();
-                    dev.itsrealperson.vision_goggles.client.lighting.VolumetricBeamRenderer.clearCache();
-                    dev.itsrealperson.vision_goggles.client.lighting.VisionShadowMapRenderer.INSTANCE.clearCache();
                 }
         );
 

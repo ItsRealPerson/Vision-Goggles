@@ -2,7 +2,10 @@ package dev.itsrealperson.vision_core.forge;
 
 import dev.architectury.platform.forge.EventBuses;
 import dev.itsrealperson.vision_core.VisionCore;
+import dev.itsrealperson.vision_core.client.VisionCoreClient;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -21,6 +24,6 @@ public final class VisionCoreForge {
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(VisionCore::initClient);
+        event.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> VisionCoreClient::init));
     }
 }

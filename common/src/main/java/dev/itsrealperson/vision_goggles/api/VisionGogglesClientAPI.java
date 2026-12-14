@@ -1,15 +1,14 @@
 package dev.itsrealperson.vision_goggles.api;
 
+import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
 import dev.itsrealperson.vision_goggles.client.ThermalEntityPainter;
 import dev.itsrealperson.vision_goggles.client.VisionHUDOverlay;
 import dev.itsrealperson.vision_goggles.client.VisionRenderer;
 import dev.itsrealperson.vision_goggles.client.VisionShaderManager;
 import dev.itsrealperson.vision_goggles.client.hud.IHudModule;
-import dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -52,16 +51,12 @@ import java.util.function.ToIntFunction;
 public final class VisionGogglesClientAPI {
 
     private record ThermalColorOverride(Predicate<LivingEntity> matcher, ToIntFunction<LivingEntity> colorProvider) {}
-    private record QueuedIrSpot(Vector3f worldPos, Vector3f direction, Vector3f rgbColor, float beamAngleRad, float range, float intensity) {}
 
     private static final List<BiFunction<LivingEntity, Float, Float>> THERMAL_ENTITY_MODIFIERS = new CopyOnWriteArrayList<>();
     private static final List<Predicate<LivingEntity>> THERMAL_EXCLUDED_ENTITIES = new CopyOnWriteArrayList<>();
     private static final List<ThermalColorOverride> THERMAL_COLOR_OVERRIDES = new CopyOnWriteArrayList<>();
     private static final List<Function<LivingEntity, Integer>> THERMAL_COLOR_FUNCTIONS = new CopyOnWriteArrayList<>();
-    private static final List<Consumer<Float>> FRAME_LIGHT_EMITTERS = new CopyOnWriteArrayList<>();
-    private static final List<QueuedIrSpot> QUEUED_IR_SPOTS = new CopyOnWriteArrayList<>();
     private static final List<BiConsumer<GuiGraphics, Float>> HUD_OVERLAY_LAYERS = new CopyOnWriteArrayList<>();
-    private static volatile boolean insideFrameLightCallback = false;
     private static volatile VisionMode externalVisionOverride = null;
     private static volatile float externalVisionScopeRadius = 0.0f;
     private static volatile float externalScopeCenterU = 0.5f;
@@ -69,7 +64,6 @@ public final class VisionGogglesClientAPI {
     private static volatile float externalScopeRadiusU = 0.0f;
     private static volatile float externalScopeRadiusV = 0.0f;
     private static volatile float externalShortCircuitIntensity = 0.0f;
-    private static final java.util.concurrent.atomic.AtomicInteger FLASHLIGHT_SUPPRESSION_DEPTH = new java.util.concurrent.atomic.AtomicInteger(0);
 
     private VisionGogglesClientAPI() {
     }
@@ -293,106 +287,26 @@ public final class VisionGogglesClientAPI {
     }
 
     /**
-     * Registers a per-frame callback invoked inside {@link VisionRenderer#updateFlashlightEveryFrame}
-     * immediately after {@link FlashlightUniforms#beginUpdate}, receiving the frame {@code partialTick}.
+     * Registers a per-frame callback invoked inside Vision Core's lighting frame hook,
+     * receiving the frame {@code partialTick}. Delegates to {@link VisionCoreClientAPI#registerFrameLightEmitter}.
      */
     public static void registerFrameLightEmitter(Consumer<Float> emitter) {
-        if (emitter != null && !FRAME_LIGHT_EMITTERS.contains(emitter)) {
-            FRAME_LIGHT_EMITTERS.add(emitter);
-        }
+        VisionCoreClientAPI.registerFrameLightEmitter(emitter);
     }
 
     /**
-     * Emits a collimated infrared beam or IR floodlight into {@link FlashlightUniforms} when
-     * {@link #isNightVisionActive()} is true. Can be called either inside a {@link #registerFrameLightEmitter}
-     * callback (recommended for frame-exact interpolation) or during client tick/render hooks.
+     * Emits a collimated infrared beam or IR floodlight when Night Vision is active.
+     * Delegates to {@link VisionCoreClientAPI#emitInfraredSpot}.
      */
     public static void emitInfraredSpot(Vector3f worldPos, Vector3f direction, Vector3f rgbColor, float beamAngleRad, float range, float intensity) {
-        if (!isNightVisionActive() || worldPos == null || direction == null || rgbColor == null || range <= 0.0f || intensity <= 0.0f) {
-            return;
-        }
-        if (!insideFrameLightCallback) {
-            if (QUEUED_IR_SPOTS.size() < 256) {
-                QUEUED_IR_SPOTS.add(new QueuedIrSpot(
-                        new Vector3f(worldPos),
-                        new Vector3f(direction),
-                        new Vector3f(rgbColor),
-                        beamAngleRad,
-                        range,
-                        intensity
-                ));
-            }
-            return;
-        }
-        submitInfraredSpotImmediate(worldPos, direction, rgbColor, beamAngleRad, range, intensity);
-    }
-
-    private static void submitInfraredSpotImmediate(Vector3f worldPos, Vector3f direction, Vector3f rgbColor, float beamAngleRad, float range, float intensity) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.getMainCamera() == null) {
-            return;
-        }
-        Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-        Vector3f relPos = new Vector3f(
-                worldPos.x() - (float) camPos.x,
-                worldPos.y() - (float) camPos.y,
-                worldPos.z() - (float) camPos.z
-        );
-        Vector3f dir = new Vector3f(direction);
-        if (dir.lengthSquared() > 1.0e-6f) {
-            dir.normalize();
-        } else {
-            dir.set(0.0f, 0.0f, 1.0f);
-        }
-
-        float clampedAngle = Math.max(0.005f, Math.min(1.45f, beamAngleRad));
-        float outerEdgeCos = (float) Math.cos(clampedAngle);
-        float innerCoreCos = (float) Math.cos(clampedAngle * 0.45f);
-        float coneInner = Math.min(outerEdgeCos, innerCoreCos - 0.002f);
-        float coneOuter = Math.max(innerCoreCos, coneInner + 0.002f);
-
-        float actualRange = range;
-        if (mc.player != null && mc.level != null) {
-            Vec3 startVec = new Vec3(worldPos.x(), worldPos.y(), worldPos.z());
-            Vec3 endVec = startVec.add(dir.x() * range, dir.y() * range, dir.z() * range);
-            var hitResult = mc.level.clip(new net.minecraft.world.level.ClipContext(
-                    startVec,
-                    endVec,
-                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                    net.minecraft.world.level.ClipContext.Fluid.NONE,
-                    mc.player
-            ));
-            if (hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
-                actualRange = (float) Math.min(range, hitResult.getLocation().distanceTo(startVec) + 1.0);
-            }
-        }
-
-        FlashlightUniforms.addCustomSpot(relPos, dir, rgbColor, coneInner, coneOuter, actualRange, intensity);
+        VisionCoreClientAPI.emitInfraredSpot(worldPos, direction, rgbColor, beamAngleRad, range, intensity);
     }
 
     /**
-     * Internal hook called by {@link VisionRenderer#updateFlashlightEveryFrame} right after {@code FlashlightUniforms.beginUpdate(...)}.
+     * Delegates to {@link VisionCoreClientAPI#invokeFrameLightEmitters(float)}.
      */
     public static void invokeFrameLightEmitters(float partialTick) {
-        insideFrameLightCallback = true;
-        try {
-            for (Consumer<Float> emitter : FRAME_LIGHT_EMITTERS) {
-                try {
-                    emitter.accept(partialTick);
-                } catch (Throwable ignored) {
-                }
-            }
-            if (!QUEUED_IR_SPOTS.isEmpty()) {
-                if (isNightVisionActive()) {
-                    for (QueuedIrSpot spot : QUEUED_IR_SPOTS) {
-                        submitInfraredSpotImmediate(spot.worldPos(), spot.direction(), spot.rgbColor(), spot.beamAngleRad(), spot.range(), spot.intensity());
-                    }
-                }
-                QUEUED_IR_SPOTS.clear();
-            }
-        } finally {
-            insideFrameLightCallback = false;
-        }
+        VisionCoreClientAPI.invokeFrameLightEmitters(partialTick);
     }
 
     /**
@@ -652,24 +566,15 @@ public final class VisionGogglesClientAPI {
     }
 
     /** Maximum supported range (in blocks) for {@link #emitVehicleBeam}. */
-    public static final float MAX_VEHICLE_BEAM_RANGE = 64.0f;
+    public static final float MAX_VEHICLE_BEAM_RANGE = VisionCoreClientAPI.MAX_VEHICLE_BEAM_RANGE;
     /** Minimum supported outer cone half-angle (in degrees) for {@link #emitVehicleBeam}. */
-    public static final float MIN_VEHICLE_BEAM_OUTER_DEGREES = 5.0f;
+    public static final float MIN_VEHICLE_BEAM_OUTER_DEGREES = VisionCoreClientAPI.MIN_VEHICLE_BEAM_OUTER_DEGREES;
     /** Maximum supported outer cone half-angle (in degrees) for {@link #emitVehicleBeam} ({@code cos(65°) ≈ 0.4226 >= 0.42}). */
-    public static final float MAX_VEHICLE_BEAM_OUTER_DEGREES = 65.0f;
+    public static final float MAX_VEHICLE_BEAM_OUTER_DEGREES = VisionCoreClientAPI.MAX_VEHICLE_BEAM_OUTER_DEGREES;
 
     /**
      * Emits a custom spotlight in camera-relative space on the client render thread.
-     * Public API equivalent of {@code FlashlightUniforms.addCustomSpot(...)}.
-     *
-     * @param relPos    camera-relative spotlight origin
-     * @param dir       normalized world-space beam direction
-     * @param color     linear RGB beam color
-     * @param coneInner cosine of outer penumbra edge
-     * @param coneOuter cosine of inner core edge
-     * @param range     maximum beam range in blocks
-     * @param intensity beam intensity multiplier
-     * @since 2.0.0
+     * Delegates to {@link VisionCoreClientAPI#emitCustomSpot}.
      */
     public static void emitCustomSpot(Vector3f relPos,
                                       Vector3f dir,
@@ -678,27 +583,12 @@ public final class VisionGogglesClientAPI {
                                       float coneOuter,
                                       float range,
                                       float intensity) {
-        FlashlightUniforms.addCustomSpot(relPos, dir, color, coneInner, coneOuter, range, intensity);
+        VisionCoreClientAPI.emitCustomSpot(relPos, dir, color, coneInner, coneOuter, range, intensity);
     }
 
     /**
      * Convenience helper for vehicle mods to emit a single wide, long-range headlight beam in one line.
-     *
-     * <p>Accepts world-space {@code pos} and {@code dir} (automatically converting to camera-relative
-     * coordinates when the Minecraft client camera is active) and computes {@code cosOuter} /
-     * {@code cosInner} from {@code outerDegrees}. Safely clamps {@code range} to {@code [1, 64]} blocks
-     * and {@code outerDegrees} to {@code [5°, 65°]} ({@code cosOuter >= 0.42}), consuming only 1 spotlight
-     * slot and 1 shadow atlas tile per vehicle.</p>
-     *
-     * @param pos          world-space origin of the headlight beam (e.g. interpolated vehicle front center)
-     * @param dir          world-space beam direction (automatically normalized)
-     * @param range        beam reach in blocks, clamped to {@code [1.0, 64.0]} (recommended {@code 50–55f})
-     * @param outerDegrees outer cone half-angle in degrees, clamped to {@code [5.0, 65.0]} (recommended {@code 45–52f})
-     * @param r            linear red component ({@code >= 0.0})
-     * @param g            linear green component ({@code >= 0.0})
-     * @param b            linear blue component ({@code >= 0.0})
-     * @param intensity    beam intensity multiplier ({@code > 0.0}, e.g. {@code 1.35f–1.6f})
-     * @since 2.0.0
+     * Delegates to {@link VisionCoreClientAPI#emitVehicleBeam}.
      */
     public static void emitVehicleBeam(Vec3 pos,
                                        Vec3 dir,
@@ -708,68 +598,30 @@ public final class VisionGogglesClientAPI {
                                        float g,
                                        float b,
                                        float intensity) {
-        if (pos == null || dir == null || !Float.isFinite(range) || range <= 0.0f
-                || !Float.isFinite(intensity) || intensity <= 0.0f) {
-            return;
-        }
-        double camX = 0.0;
-        double camY = 0.0;
-        double camZ = 0.0;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && mc.gameRenderer != null && mc.gameRenderer.getMainCamera() != null) {
-            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-            camX = camPos.x;
-            camY = camPos.y;
-            camZ = camPos.z;
-        }
-        Vector3f relPos = new Vector3f(
-                (float) (pos.x - camX),
-                (float) (pos.y - camY),
-                (float) (pos.z - camZ)
-        );
-        Vector3f normDir = new Vector3f((float) dir.x, (float) dir.y, (float) dir.z);
-        if (normDir.lengthSquared() > 1.0e-6f) {
-            normDir.normalize();
-        } else {
-            normDir.set(0.0f, 0.0f, 1.0f);
-        }
-
-        float clampedRange = Math.max(1.0f, Math.min(MAX_VEHICLE_BEAM_RANGE, range));
-        float clampedOuterDeg = Float.isFinite(outerDegrees)
-                ? Math.max(MIN_VEHICLE_BEAM_OUTER_DEGREES, Math.min(MAX_VEHICLE_BEAM_OUTER_DEGREES, outerDegrees))
-                : 48.0f;
-        float outerRad = (float) Math.toRadians(clampedOuterDeg);
-        float innerRad = outerRad * 0.55f;
-        float cosOuter = Math.max(0.42f, (float) Math.cos(outerRad));
-        float cosInner = Math.max(cosOuter + 0.002f, (float) Math.cos(innerRad));
-
-        float cr = Float.isFinite(r) ? Math.max(0.0f, r) : 1.0f;
-        float cg = Float.isFinite(g) ? Math.max(0.0f, g) : 1.0f;
-        float cb = Float.isFinite(b) ? Math.max(0.0f, b) : 1.0f;
-
-        FlashlightUniforms.addCustomSpot(relPos, normDir, new Vector3f(cr, cg, cb), cosOuter, cosInner, clampedRange, intensity);
+        VisionCoreClientAPI.emitVehicleBeam(pos, dir, range, outerDegrees, r, g, b, intensity);
     }
 
     /**
-     * Temporarily suppresses flashlight shader uniform application (forces {@code u_VGLightCount = 0})
-     * for isolated offscreen render passes such as remote 1000-block CCTV scenes.
-     * Must always be paired with {@link #popFlashlightSuppression()} in a {@code finally} block.
+     * Temporarily suppresses flashlight shader uniform application (forces {@code u_VGLightCount = 0}).
+     * Delegates to {@link VisionCoreClientAPI#pushFlashlightSuppression()}.
      */
     public static void pushFlashlightSuppression() {
-        FLASHLIGHT_SUPPRESSION_DEPTH.incrementAndGet();
+        VisionCoreClientAPI.pushFlashlightSuppression();
     }
 
     /**
-     * Releases one level of flashlight shader suppression pushed by {@link #pushFlashlightSuppression()}.
+     * Releases one level of flashlight shader suppression.
+     * Delegates to {@link VisionCoreClientAPI#popFlashlightSuppression()}.
      */
     public static void popFlashlightSuppression() {
-        FLASHLIGHT_SUPPRESSION_DEPTH.updateAndGet(v -> v > 0 ? v - 1 : 0);
+        VisionCoreClientAPI.popFlashlightSuppression();
     }
 
     /**
      * Returns {@code true} while an isolated offscreen render pass has suppressed flashlight uniforms.
+     * Delegates to {@link VisionCoreClientAPI#isFlashlightRenderingSuppressed()}.
      */
     public static boolean isFlashlightRenderingSuppressed() {
-        return FLASHLIGHT_SUPPRESSION_DEPTH.get() > 0;
+        return VisionCoreClientAPI.isFlashlightRenderingSuppressed();
     }
 }

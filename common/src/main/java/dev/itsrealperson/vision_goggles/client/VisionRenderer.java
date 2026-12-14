@@ -105,12 +105,12 @@ public class VisionRenderer {
         ClientGuiEvent.RENDER_HUD.register((guiGraphics, partialTicks) -> {
             renderHUD(guiGraphics, partialTicks);
         });
+        dev.itsrealperson.vision_core.api.VisionCoreClientAPI.registerFrameLightEmitter(VisionRenderer::emitGogglesFlashlights);
 
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             Minecraft mc = Minecraft.getInstance();
             dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.setExternalVisionOverride(null);
             ClientSuppression.clearAll();
-            ClientLightsTestCommand.clear();
             lastHadExternalOverride = false;
             GogglesEquipAnimator.reset();
             StationWorkAnimator.reset();
@@ -474,8 +474,8 @@ public class VisionRenderer {
         }
     }
 
-    private static final dev.itsrealperson.vision_goggles.client.lighting.BeamSway LOCAL_BEAM_SWAY =
-            new dev.itsrealperson.vision_goggles.client.lighting.BeamSway();
+    private static final dev.itsrealperson.vision_core.client.lighting.BeamSway LOCAL_BEAM_SWAY =
+            new dev.itsrealperson.vision_core.client.lighting.BeamSway();
 
     // Render-thread only (MixinLevelRenderer)
     private static final float[] SCRATCH_HIT_RANGES = new float[9];
@@ -494,21 +494,16 @@ public class VisionRenderer {
     private static final org.joml.Vector3f SCRATCH_ARM_LOOK = new org.joml.Vector3f();
     private static final org.joml.Vector3f FLASHLIGHT_COLOR = new org.joml.Vector3f(1.0f, 0.95f, 0.85f);
 
-    public static void updateFlashlightEveryFrame(net.minecraft.client.Camera camera, float partialTick) {
-        updateFlashlightEveryFrame(camera, partialTick, null);
-    }
-
-    public static void updateFlashlightEveryFrame(net.minecraft.client.Camera camera, float partialTick,
-                                                  net.minecraft.client.renderer.culling.Frustum frustum) {
+    private static void emitGogglesFlashlights(float partialTick) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
+        if (mc.player == null || mc.level == null || mc.gameRenderer == null) return;
+        net.minecraft.client.Camera camera = mc.gameRenderer.getMainCamera();
+        if (camera == null) return;
+        if (VisionShaderManager.isThermalShaderActive()) return;
 
         net.minecraft.world.phys.Vec3 camPos = camera.getPosition();
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.recordFrame();
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(frustum, camPos.x, camPos.y, camPos.z);
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(camera.rotation());
-        dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI.invokeFrameLightEmitters(partialTick);
-        if (VisionShaderManager.isThermalShaderActive()) return;
+        net.minecraft.client.renderer.culling.Frustum frustum =
+                dev.itsrealperson.vision_core.client.lighting.FlashlightVisibility.getActiveFrustum();
 
         for (Player player : mc.level.players()) {
             List<ActiveFlashlightSource> sources = new java.util.ArrayList<>();
@@ -687,14 +682,14 @@ public class VisionRenderer {
 
                 long nowNanos = System.nanoTime();
                 if (!isLocalPlayer) {
-                    java.util.UUID key = dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.slotKey(player.getUUID(), src.slot.ordinal());
-                    dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.SmoothedPose smoothed =
-                            dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.smooth(
+                    java.util.UUID key = dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.slotKey(player.getUUID(), src.slot.ordinal());
+                    dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.SmoothedPose smoothed =
+                            dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.INSTANCE.smooth(
                                     key, originWorld.x, originWorld.y, originWorld.z,
                                     dir.x, dir.y, dir.z, nowNanos);
                     originWorld = new net.minecraft.world.phys.Vec3(smoothed.x, smoothed.y, smoothed.z);
                     dir.set(smoothed.dx, smoothed.dy, smoothed.dz);
-                    dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.buildBasis(dir, up, right);
+                    dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.buildBasis(dir, up, right);
                 }
 
                 org.joml.Vector3f pos = SCRATCH_POS.set(
@@ -711,7 +706,7 @@ public class VisionRenderer {
                     } else {
                         LOCAL_BEAM_SWAY.getCurrentDir(dir);
                     }
-                    dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.orthonormalizeBasis(dir, up, right, up);
+                    dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms.orthonormalizeBasis(dir, up, right, up);
                 }
 
                 FlashlightMode fMode = FlashlightMode.byId(src.modeId);
@@ -722,25 +717,29 @@ public class VisionRenderer {
                 if (!isLocalPlayer && frustum != null) {
                     double outerRad = Math.acos(Math.max(-1.0, Math.min(1.0, fMode.coneInner)));
                     if (inWater) outerRad = Math.min(Math.PI * 0.48, outerRad * 1.12);
-                    if (!dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.isConeVisible(
+                    if (!dev.itsrealperson.vision_core.client.lighting.FlashlightVisibility.isConeVisible(
                             frustum, originWorld, new net.minecraft.world.phys.Vec3(dir.x, dir.y, dir.z),
                             effectiveRange, (float) outerRad)) {
                         continue;
                     }
                 }
 
-                float flickerMul = dev.itsrealperson.vision_goggles.client.lighting.FlashlightFlicker
+                float flickerMul = dev.itsrealperson.vision_core.client.lighting.FlashlightFlicker
                         .getIntensityMultiplier(src.batteryFraction, player.hurtTime, nowNanos);
 
-                SCRATCH_HIT_RANGES[0] = performRaycast(player, originWorld, dir, effectiveRange);
+                float centerRange = performRaycast(player, originWorld, dir, effectiveRange);
+                float intensity = fMode.intensity * flickerMul;
+                if (fMode == FlashlightMode.STROBE) {
+                    intensity *= FlashlightMode.getStrobeFactor(nowNanos);
+                }
 
                 boolean isLocal = isLocalPlayer && isFirstPerson;
-                dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.addFlashlight(pos, dir, up, right, FLASHLIGHT_COLOR, fMode, SCRATCH_HIT_RANGES, isLocal, false, flickerMul, inWater);
+                dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms.addSpotlight(
+                        pos, dir, up, right, FLASHLIGHT_COLOR,
+                        fMode.coneInner, fMode.coneOuter, centerRange, intensity,
+                        isLocal, false, inWater);
             }
         }
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.prioritizeAndCap(
-                dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.maxActiveLights);
-        dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.pruneUnseen();
     }
 
     public static boolean isOriginInWater(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 origin) {
@@ -805,9 +804,9 @@ public class VisionRenderer {
         currentZoomFactor = 1.0f;
         currentZoom = 1.0f;
         VisionShaderManager.disableShader(mc);
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightVisibility.setActiveFrustum(null);
-        dev.itsrealperson.vision_goggles.client.lighting.FlashlightUniforms.beginUpdate(null);
-        dev.itsrealperson.vision_goggles.client.lighting.RemoteBeamSmoother.INSTANCE.clear();
+        dev.itsrealperson.vision_core.client.lighting.FlashlightVisibility.setActiveFrustum(null);
+        dev.itsrealperson.vision_core.client.lighting.FlashlightUniforms.beginUpdate(null);
+        dev.itsrealperson.vision_core.client.lighting.RemoteBeamSmoother.INSTANCE.clear();
         try {
             dev.itsrealperson.vision_goggles.client.audio.GogglesHumSoundInstance.updateHum(mc.player);
         } catch (Throwable ignored) {}
