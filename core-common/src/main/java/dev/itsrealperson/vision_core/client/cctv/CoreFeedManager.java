@@ -274,10 +274,10 @@ public final class CoreFeedManager {
         int prevRead = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int prevDraw = GL30.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try {
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
             float aspect = main.height > 0 ? (float) main.width / (float) main.height : (float) WIDTH / (float) HEIGHT;
             for (FeedTarget feed : targets) {
                 TextureTarget dst = feed.getOrCreateTarget();
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
                 GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dst.frameBufferId);
                 GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, feed.width, feed.height,
                         GL30.GL_COLOR_BUFFER_BIT, GL30.GL_LINEAR);
@@ -443,6 +443,7 @@ public final class CoreFeedManager {
                 lastGlobalCaptureNs = nowNs;
             }
         } catch (Throwable t) {
+            System.err.println("[VisionCore/CoreFeedManager] Native CCTV capture failed (pausing 10s): " + t);
             disabledUntilTick = now + 200L;
             for (FeedTarget f : targets) {
                 f.hasFrame = false;
