@@ -86,6 +86,7 @@ public final class CoreFeedManager {
         long lastSeenTick;
         long lastCapturedNs;
         boolean hasFrame;
+        boolean nativeEligible;
         int width = WIDTH;
         int height = HEIGHT;
         float sourceAspect = (float) WIDTH / (float) HEIGHT;
@@ -218,6 +219,7 @@ public final class CoreFeedManager {
         }
         f.displayWorldPos = displayWorldPos;
         f.lastSeenTick = gameTime;
+        f.nativeEligible = nativeEligible;
 
         boolean useNative = nativeEligible && !IrisCompat.isShaderPackInUse();
         if (useNative && f.hasFrame && f.target != null) {
@@ -363,7 +365,7 @@ public final class CoreFeedManager {
         double maxRangeSq = UPDATE_RANGE * UPDATE_RANGE;
 
         for (FeedTarget f : FEEDS.values()) {
-            if (now - f.lastSeenTick > 10L || f.sourceKey == null) {
+            if (!f.nativeEligible || now - f.lastSeenTick > 10L || f.sourceKey == null) {
                 continue;
             }
             double distSq = 0.0;
