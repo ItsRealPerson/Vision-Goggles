@@ -70,4 +70,20 @@ class BeamSwayAndFlickerTest {
         }
         assertTrue(minSeen < 0.85f, "Expected visible flicker dip on damage, minSeen=" + minSeen);
     }
+
+    @Test
+    void lowBatteryFlickerStaysSteadyWithoutContinuousPulsing() {
+        int totalSamples = 0;
+        int steadySamples = 0;
+        for (long t = 0; t < 6_000_000_000L; t += 10_000_000L) {
+            float m = FlashlightFlicker.getIntensityMultiplier(0.08f, 0, t);
+            totalSamples++;
+            if (m >= 0.999f) {
+                steadySamples++;
+            }
+        }
+        double steadyRatio = (double) steadySamples / totalSamples;
+        assertTrue(steadyRatio >= 0.85,
+                "Low-battery flicker should stay steady most of the time (no continuous sine pulsing), steadyRatio=" + steadyRatio);
+    }
 }

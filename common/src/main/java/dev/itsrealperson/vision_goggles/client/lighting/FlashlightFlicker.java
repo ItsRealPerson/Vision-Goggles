@@ -1,13 +1,21 @@
 package dev.itsrealperson.vision_goggles.client.lighting;
 
 /**
- * Deterministic, smooth tactical micro-flicker for flashlights when battery drops
+ * Deterministic tactical micro-glitch flicker for flashlights when battery drops
  * below 15% or when the bearer takes damage ({@code hurtTime > 0}).
+ *
+ * <p>Uses sparse, brief electrical dropouts separated by rock-steady {@code 1.0}
+ * plateaus rather than a continuous sine wave, avoiding rhythmic pulsing.</p>
  */
 public final class FlashlightFlicker {
     public static final float LOW_BATTERY_THRESHOLD = 0.15f;
     public static final float MIN_INTENSITY = 0.20f;
     public static final float MAX_INTENSITY = 1.0f;
+
+    /** Window length (seconds) between potential low-battery micro-glitches. */
+    private static final double LOW_BATTERY_WINDOW_SEC = 2.4;
+    /** Duration (seconds) of a single crisp low-battery dropout pulse. */
+    private static final double LOW_BATTERY_GLITCH_SEC = 0.065;
 
     private FlashlightFlicker() {}
 
@@ -27,26 +35,57 @@ public final class FlashlightFlicker {
         }
 
         double t = nanoTime * 1e-9;
-        // Multi-harmonic deterministic wave in [0, 1]
-        double wave = 0.50 + 0.25 * Math.sin(t * 27.0)
-                + 0.15 * Math.sin(t * 61.0 + 1.3)
-                + 0.10 * Math.sin(t * 113.0 + 2.7);
-        float normalizedWave = (float) Math.max(0.0, Math.min(1.0, wave));
+        float result = MAX_INTENSITY;
 
-        float severity = 0.0f;
         if (lowBattery) {
             float clampedBat = Math.max(0.0f, Math.min(LOW_BATTERY_THRESHOLD, batteryFraction));
-            float batSeverity = 0.35f + 0.65f * (1.0f - (clampedBat / LOW_BATTERY_THRESHOLD));
-            severity = Math.max(severity, batSeverity);
-        }
-        if (damaged) {
-            float hurtSeverity = Math.min(1.0f, 0.55f + (hurtTime / 10.0f) * 0.45f);
-            severity = Math.max(severity, hurtSeverity);
+            float criticality = 1.0f - (clampedBat / LOW_BATTERY_THRESHOLD); // 0 at 15%, 1 at 0%
+            // Sparse deterministic micro-glitch window: steady 1.0 for ~95%+ of the time
+            long windowIdx = (long) Math.floor(t / LOW_BATTERY_WINDOW_SEC);
+            double localT = t - (windowIdx * LOW_BATTERY_WINDOW_SEC);
+            double hash = hashUnit(windowIdx);
+            // Place a brief dropout at a deterministic offset inside each window
+            double glitchStart = 0.35 + hash * (LOW_BATTERY_WINDOW_SEC - 0.70);
+            float dipEnvelope = pulseEnvelope(localT, glitchStart, LOW_BATTERY_GLITCH_SEC);
+            // Critical battery (< 6%) adds a crisp secondary micro-blip right after the first
+            if (criticality > 0.60f) {
+                float secondBlip = pulseEnvelope(localT, glitchStart + 0.11, 0.045) * 0.75f;
+                dipEnvelope = Math.max(dipEnvelope, secondBlip);
+            }
+            if (dipEnvelope > 0.0f) {
+                float batSeverity = 0.30f + 0.70f * criticality;
+                float dip = batSeverity * dipEnvelope * (MAX_INTENSITY - MIN_INTENSITY);
+                result = Math.min(result, MAX_INTENSITY - dip);
+            }
         }
 
-        // Modulate intensity down from 1.0 towards MIN_INTENSITY based on severity & wave
-        float dip = severity * (1.0f - normalizedWave) * (MAX_INTENSITY - MIN_INTENSITY);
-        float result = MAX_INTENSITY - dip;
+        if (damaged) {
+            // Brief crisp electrical jolt while hurtTime > 0 (lasts <= 0.5s)
+            double phase = (t * 18.0) - Math.floor(t * 18.0);
+            float jolt = (phase < 0.35) ? 1.0f : 0.0f;
+            float hurtSeverity = Math.min(1.0f, 0.55f + (hurtTime / 10.0f) * 0.45f);
+            float dip = hurtSeverity * jolt * (MAX_INTENSITY - MIN_INTENSITY);
+            result = Math.min(result, MAX_INTENSITY - dip);
+        }
+
         return Math.max(MIN_INTENSITY, Math.min(MAX_INTENSITY, result));
+    }
+
+    private static float pulseEnvelope(double localT, double start, double duration) {
+        double dt = localT - start;
+        if (dt <= 0.0 || dt >= duration) {
+            return 0.0f;
+        }
+        // Smooth raised-cosine micro-blip so it doesn't alias harshly across framerates
+        double u = dt / duration;
+        return (float) Math.sin(u * Math.PI);
+    }
+
+    private static double hashUnit(long n) {
+        long x = n * 0x9E3779B97F4A7C15L;
+        x = (x ^ (x >>> 30)) * 0xBF58476D1CE4E5B9L;
+        x = (x ^ (x >>> 27)) * 0x94D049BB133111EBL;
+        x = x ^ (x >>> 31);
+        return ((x >>> 11) * (1.0 / (1L << 53)));
     }
 }
