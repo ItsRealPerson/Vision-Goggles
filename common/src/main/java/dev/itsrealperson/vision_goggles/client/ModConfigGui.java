@@ -170,6 +170,12 @@ public class ModConfigGui {
                 .setSaveConsumer(v -> ModConfig.client.warnShaderPackIncompatibility = v)
                 .build());
 
+        client.addEntry(entryBuilder.startBooleanToggle(Component.translatable("config.vision_goggles.enable_crafting_minigames"), ModConfig.shouldEnableCraftingMinigames())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("config.vision_goggles.enable_crafting_minigames.tooltip"))
+                .setSaveConsumer(v -> ModConfig.client.enableCraftingMinigames = v)
+                .build());
+
         // ─────────────────────────────────────────────────────────────────────
         // HUD CATEGORY — visible to all players
         // ─────────────────────────────────────────────────────────────────────

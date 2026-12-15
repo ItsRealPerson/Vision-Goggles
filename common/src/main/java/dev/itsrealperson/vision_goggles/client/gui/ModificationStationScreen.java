@@ -3,10 +3,12 @@ package dev.itsrealperson.vision_goggles.client.gui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
+import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
 import dev.itsrealperson.vision_goggles.menu.ModificationStationMenu;
 import dev.itsrealperson.vision_goggles.network.AssembleBlueprintPacket;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
+import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -34,6 +36,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     private Button btnModifyTab;
     private Button btnAssembleAction;
     private int blueprintOffset = 0;
+    private final GoggleAssemblyMinigame assemblyMinigame = new GoggleAssemblyMinigame();
 
     public ModificationStationScreen(ModificationStationMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -62,7 +65,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                 new WorkstationButton(x + 84, y + 6, 86, 15, Component.translatable("gui.vision_goggles.tab.modify"), b -> switchTab(ModificationStationMenu.TAB_MODIFY), true)
         );
         this.btnAssembleAction = this.addRenderableWidget(
-                new WorkstationButton(x + 6, y + 77, GUI_W - 12, 14, Component.translatable("gui.vision_goggles.button.assemble"), b -> triggerFinalizeAssembly(), false)
+                new WorkstationButton(x + 6, y + 77, GUI_W - 12, 14, Component.translatable("gui.vision_goggles.button.assemble"), b -> onAssembleButtonPressed(), false)
         );
         ensureActiveBlueprintVisible();
         updateButtonStates();
@@ -115,6 +118,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     @Override
     public void removed() {
+        this.assemblyMinigame.cancel();
         super.removed();
         StationWorkAnimator.setWorkbenchOpen(false, null);
     }
@@ -138,6 +142,20 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     private void switchTab(int tab) {
         if (this.minecraft != null && this.minecraft.gameMode != null) {
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, tab);
+        }
+    }
+
+    private void onAssembleButtonPressed() {
+        ModificationStationBlockEntity station = getStation();
+        StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
+        List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
+        if (!StationBlueprints.areAllStaged(staged, bp) || (station != null && station.isAssembling())) {
+            return;
+        }
+        if (ModConfig.shouldEnableCraftingMinigames()) {
+            this.assemblyMinigame.start(bp, this::triggerFinalizeAssembly);
+        } else {
+            triggerFinalizeAssembly();
         }
     }
 
@@ -174,11 +192,24 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (this.assemblyMinigame.isActive()) {
+            ModificationStationBlockEntity station = getStation();
+            StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
+            List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
+            if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE
+                    || (station != null && station.isAssembling())
+                    || !StationBlueprints.areAllStaged(staged, bp)) {
+                this.assemblyMinigame.cancel();
+            }
+        }
         updateButtonStates();
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.assemblyMinigame.isActive()) {
+            return this.assemblyMinigame.mouseClicked(mouseX, mouseY, button, this.width, this.height);
+        }
         if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE) {
             ModificationStationBlockEntity station = getStation();
             boolean busy = (station != null && station.isAssembling());
@@ -257,7 +288,34 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.assemblyMinigame.isActive()) {
+            return this.assemblyMinigame.mouseDragged(mouseX, mouseY, button, this.width, this.height);
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.assemblyMinigame.isActive()) {
+            return this.assemblyMinigame.mouseReleased(mouseX, mouseY, button, this.width, this.height);
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.assemblyMinigame.isActive()) {
+            return this.assemblyMinigame.keyPressed(keyCode, scanCode, modifiers);
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (this.assemblyMinigame.isActive()) {
+            return true;
+        }
         if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE) {
             List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
             if (isBlueprintRackPaginated(all.size())
@@ -279,6 +337,11 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         updateButtonStates();
+        if (this.assemblyMinigame.isActive()) {
+            super.render(guiGraphics, -1, -1, partialTick);
+            this.assemblyMinigame.render(guiGraphics, this.font, mouseX, mouseY, this.width, this.height);
+            return;
+        }
         super.render(guiGraphics, mouseX, mouseY, partialTick);
         renderExtraTooltips(guiGraphics, mouseX, mouseY);
         this.renderTooltip(guiGraphics, mouseX, mouseY);

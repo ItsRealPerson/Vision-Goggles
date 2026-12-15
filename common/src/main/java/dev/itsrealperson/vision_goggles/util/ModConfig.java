@@ -75,6 +75,7 @@ public class ModConfig {
         public boolean showLowDurabilityWarning = true;
         public boolean acceptServerLuaScripts = true;
         public boolean warnShaderPackIncompatibility = true;
+        public boolean enableCraftingMinigames = true;
     }
 
     // ─── Serialization helpers ────────────────────────────────────────────────
@@ -256,6 +257,7 @@ public class ModConfig {
     public static boolean shouldShowDurabilityWarning() { return client.showLowDurabilityWarning; }
     public static boolean shouldAcceptServerLuaScripts() { return client.acceptServerLuaScripts; }
     public static boolean shouldWarnShaderPackIncompatibility() { return client.warnShaderPackIncompatibility; }
+    public static boolean shouldEnableCraftingMinigames() { return client.enableCraftingMinigames; }
 
     // ─── Battery map ─────────────────────────────────────────────────────────
     public static void updateBatteryMap() {
