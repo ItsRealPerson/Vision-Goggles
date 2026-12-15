@@ -1222,13 +1222,13 @@ public class GoggleAssemblyMinigame {
         // Subtle dark backdrop over container so the centered modal stands out
         g.fill(0, 0, screenW, screenH, 0x900A0C0F);
 
-        // Outer Minecraft 3D-beveled industrial gunmetal panel
-        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, 0xFF2B2F36, 0xFF545B66, 0xFF191C20, 0xFF0E1012);
-        // Corner rivets
-        g.fill(mx + 3, my + 3, mx + 5, my + 5, 0xFF424852);
-        g.fill(mx + MODAL_W - 5, my + 3, mx + MODAL_W - 3, my + 5, 0xFF424852);
-        g.fill(mx + 3, my + MODAL_H - 5, mx + 5, my + MODAL_H - 3, 0xFF424852);
-        g.fill(mx + MODAL_W - 5, my + MODAL_H - 5, mx + MODAL_W - 3, my + MODAL_H - 3, 0xFF424852);
+        // Outer authentic Minecraft 2px 3D-beveled tactical steel frame (matches modification_station.png)
+        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, 0xFF4D5560, 0xFF828D9B, 0xFF2D333B, 0xFF1E2228);
+        // Corner steel rivets
+        g.fill(mx + 4, my + 4, mx + 6, my + 6, 0xFF2D333B);
+        g.fill(mx + MODAL_W - 6, my + 4, mx + MODAL_W - 4, my + 6, 0xFF2D333B);
+        g.fill(mx + 4, my + MODAL_H - 6, mx + 6, my + MODAL_H - 4, 0xFF2D333B);
+        g.fill(mx + MODAL_W - 6, my + MODAL_H - 6, mx + MODAL_W - 4, my + MODAL_H - 4, 0xFF2D333B);
 
         // Title bar (with blueprint accent LED dot & close [X] button)
         g.fill(mx + 10, my + 8, mx + 14, my + 12, profile.accentColor());
@@ -1241,16 +1241,17 @@ public class GoggleAssemblyMinigame {
                 && mouseY >= my + 4 && mouseY <= my + 16;
         if (step != Step.COMPLETE) {
             drawBevelPanel(g, mx + MODAL_W - 18, my + 4, 13, 12,
-                    hoverClose ? 0xFF6B2D2D : 0xFF3A3F48,
-                    hoverClose ? 0xFFA34B4B : 0xFF5E6673,
-                    0xFF181B20, 0xFF0E1012);
+                    hoverClose ? 0xFF7A3232 : 0xFF4D5560,
+                    hoverClose ? 0xFFB85454 : 0xFF828D9B,
+                    0xFF2D333B, 0xFF1E2228);
             g.drawCenteredString(font, "x", mx + MODAL_W - 11, my + 6, 0xFFFFFFFF);
         }
 
         // Top 3-step stepper: 1. ENSAMBLAR · 2. SOLDAR · 3. CALIBRAR
         renderStepper(g, font, mx, my);
 
-        // Recessed clean workbench mat (exact 2x nearest-neighbor 112x64 -> 224x128)
+        // Recessed Minecraft-style frame border around workbench mat (exact 2x nearest-neighbor 112x64 -> 224x128)
+        drawRecessedBox(g, mx + WORK_X - 1, my + WORK_Y - 1, WORK_W + 2, WORK_H + 2, 0xFF1E2228);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -1331,11 +1332,11 @@ public class GoggleAssemblyMinigame {
             boolean done = i < activeIdx;
             boolean current = i == activeIdx;
             if (current) {
-                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF3B4859, 0xFF6B85A6, 0xFF1F2730, 0xFF0E1012);
+                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF3F5063, 0xFF7590AD, 0xFF232C36, 0xFF1A1E24);
             } else if (done) {
-                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF244732, 0xFF42825B, 0xFF15291D, 0xFF0E1012);
+                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF244B34, 0xFF478C63, 0xFF162E20, 0xFF1A1E24);
             } else {
-                drawRecessedBox(g, sx, sy, stepW, sh, 0xFF1C1F25);
+                drawRecessedBox(g, sx, sy, stepW, sh, 0xFF323840);
             }
 
             String prefix = done ? "✓ " : ((i + 1) + ". ");
@@ -1361,11 +1362,11 @@ public class GoggleAssemblyMinigame {
         }
 
         int n = pieces.size();
-        // Dynamic recessed tray slots on left/right edges of mat
+        // Dynamic authentic Minecraft recessed inventory slots on left/right edges of mat
         for (int i = 0; i < n; i++) {
             int ox = mx + Math.round(partOriginX[i]) - PART_SIZE / 2;
             int oy = my + Math.round(partOriginY[i]) - PART_SIZE / 2;
-            drawRecessedBox(g, ox, oy, PART_SIZE, PART_SIZE, 0xCC131E18);
+            drawRecessedBox(g, ox, oy, PART_SIZE, PART_SIZE, 0xE6343C44);
         }
 
         float pulse = 0.78f + 0.22f * (float) Math.sin(elapsedSeconds * 6.0f);
@@ -1466,20 +1467,21 @@ public class GoggleAssemblyMinigame {
         g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 21 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 22 * 2 + 1, led1);
         g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 27 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 28 * 2 + 1, led2);
 
-        // Bright soldered tin/gold trace segments over completed links
+        // Bright orthogonal silver-tin soldered trace segments over completed links
         for (int trace = 0; trace < 2; trace++) {
             int base = trace * SOLDER_NODES_PER_TRACE;
             for (int i = 0; i < SOLDER_NODES_PER_TRACE - 1; i++) {
                 int a = base + i;
                 int b = base + i + 1;
                 if (nodeSoldered[a] && nodeSoldered[b]) {
-                    drawPixelLine(g, mx + Math.round(nodeX[a]), my + Math.round(nodeY[a]),
-                            mx + Math.round(nodeX[b]), my + Math.round(nodeY[b]), 0xFFE8C55A);
+                    drawOrthogonalSolderTrace(g,
+                            mx + Math.round(nodeX[a]), my + Math.round(nodeY[a]),
+                            mx + Math.round(nodeX[b]), my + Math.round(nodeY[b]));
                 }
             }
         }
 
-        // Draw solder joints (tin bead sprite 2, 0) & next-node highlight
+        // Draw realistic silver-tin solder domes (2, 0) & next-node highlight
         int nextGuide = getNextGuideNode();
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             int nx = mx + Math.round(nodeX[i]);
@@ -1821,7 +1823,7 @@ public class GoggleAssemblyMinigame {
         g.pose().pushPose();
         g.pose().translate(mx + 10, my + MODAL_H - 15, 0);
         g.pose().scale(hintScale, hintScale, 1.0f);
-        g.drawString(font, hintComp, 0, 0, 0xFFB8C0C8, false);
+        g.drawString(font, hintComp, 0, 0, 0xFFE6ECF5, true);
         g.pose().popPose();
 
         if (step != Step.COMPLETE) {
@@ -1829,7 +1831,7 @@ public class GoggleAssemblyMinigame {
             g.pose().translate(mx + MODAL_W - 10, my + MODAL_H - 15, 0);
             g.pose().scale(escScale, escScale, 1.0f);
             int w = font.width(esc);
-            g.drawString(font, esc, -w, 0, 0xFF7D8794, false);
+            g.drawString(font, esc, -w, 0, 0xFFC5D0DC, true);
             g.pose().popPose();
         }
     }
@@ -1871,20 +1873,50 @@ public class GoggleAssemblyMinigame {
         }
     }
 
+    private static void drawOrthogonalSolderTrace(GuiGraphics g, int x0, int y0, int x1, int y1) {
+        int tinMid = 0xFFC8D4E2;
+        int tinHi = 0xFFEFF6FC;
+        if (y0 == y1) {
+            int lx = Math.min(x0, x1);
+            int rx = Math.max(x0, x1);
+            g.fill(lx, y0 - 1, rx + 1, y0 + 2, tinMid);
+            g.fill(lx, y0 - 1, rx + 1, y0, tinHi);
+        } else {
+            // 90-degree horizontal then vertical elbow matching goggle_pcb_board.png traces
+            int lx = Math.min(x0, x1);
+            int rx = Math.max(x0, x1);
+            g.fill(lx, y0 - 1, rx + 1, y0 + 2, tinMid);
+            g.fill(lx, y0 - 1, rx + 1, y0, tinHi);
+            int ty = Math.min(y0, y1);
+            int by = Math.max(y0, y1);
+            g.fill(x1 - 1, ty, x1 + 2, by + 1, tinMid);
+            g.fill(x1 - 1, ty, x1, by + 1, tinHi);
+        }
+    }
+
     private static void drawRecessedBox(GuiGraphics g, int x, int y, int w, int h, int fill) {
+        // Authentic Minecraft recessed inventory slot (dark top-left shadow, bright bottom-right rim)
         g.fill(x, y, x + w, y + h, fill);
-        g.fill(x, y, x + w - 1, y + 1, 0xFF101215);
-        g.fill(x, y, x + 1, y + h - 1, 0xFF101215);
-        g.fill(x + 1, y + h - 1, x + w, y + h, 0xFF444A54);
-        g.fill(x + w - 1, y + 1, x + w, y + h, 0xFF444A54);
+        g.fill(x, y, x + w - 1, y + 1, 0xFF1A1F24);
+        g.fill(x, y, x + 1, y + h - 1, 0xFF1A1F24);
+        g.fill(x + 1, y + h - 1, x + w, y + h, 0xFF7A8694);
+        g.fill(x + w - 1, y + 1, x + w, y + h, 0xFF7A8694);
     }
 
     private static void drawBevelPanel(GuiGraphics g, int x, int y, int w, int h, int body, int light, int dark, int outline) {
+        // Authentic 2px Minecraft 3D-beveled panel
         g.fill(x, y, x + w, y + h, outline);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, body);
-        g.fill(x + 1, y + 1, x + w - 2, y + 2, light);
-        g.fill(x + 1, y + 1, x + 2, y + h - 2, light);
-        g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, dark);
-        g.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, dark);
+        if (w >= 8 && h >= 8) {
+            g.fill(x + 1, y + 1, x + w - 2, y + 3, light);
+            g.fill(x + 1, y + 1, x + 3, y + h - 2, light);
+            g.fill(x + 2, y + h - 3, x + w - 1, y + h - 1, dark);
+            g.fill(x + w - 3, y + 2, x + w - 1, y + h - 1, dark);
+        } else {
+            g.fill(x + 1, y + 1, x + w - 2, y + 2, light);
+            g.fill(x + 1, y + 1, x + 2, y + h - 2, light);
+            g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, dark);
+            g.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, dark);
+        }
     }
 }
