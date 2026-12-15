@@ -143,6 +143,21 @@ public final class TacticalPingManager {
         return 1.0f;
     }
 
+    /**
+     * Computes the Euclidean distance in meters (blocks) from the player's vertical body segment
+     * {@code [playerFeetY, playerFeetY + playerHeight]} to the 3D ping position, avoiding eye-height
+     * (+1.62m) and 3rd-person camera offset inflation on close/ground pings.
+     */
+    public static int computePingDistanceMeters(double playerX, double playerFeetY, double playerZ,
+                                                double playerHeight,
+                                                double pingX, double pingY, double pingZ) {
+        double dx = pingX - playerX;
+        double dz = pingZ - playerZ;
+        double clampedY = Mth.clamp(pingY, playerFeetY, playerFeetY + Math.max(0.0, playerHeight));
+        double dy = pingY - clampedY;
+        return Math.max(0, (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz)));
+    }
+
     public static void render(GuiGraphics gui, float partialTicks) {
         if (ACTIVE_PINGS.isEmpty()) {
             return;
@@ -157,6 +172,8 @@ public final class TacticalPingManager {
         }
 
         long now = System.currentTimeMillis();
+        Vec3 playerPos = mc.player.getPosition(partialTicks);
+        double playerHeight = mc.player.getBbHeight();
         Iterator<Map.Entry<UUID, ActivePing>> it = ACTIVE_PINGS.entrySet().iterator();
         while (it.hasNext()) {
             ActivePing ping = it.next().getValue();
@@ -187,7 +204,10 @@ public final class TacticalPingManager {
 
             int sx = Math.round(proj[0]);
             int sy = Math.round(proj[1]);
-            int distMeters = Math.max(0, Math.round(proj[2]));
+            int distMeters = computePingDistanceMeters(
+                    playerPos.x, playerPos.y, playerPos.z, playerHeight,
+                    px, py, pz
+            );
 
             boolean isEntityPing = ping.targetEntityId() >= 0 || !ping.targetLabel().isEmpty();
             int baseRgb = isEntityPing ? COLOR_ENTITY_RGB : COLOR_LOCATION_RGB;

@@ -117,4 +117,26 @@ class TacticalPingTest {
         assertEquals(0.0f, TacticalPingManager.computePingAlpha(10_000L), 1e-4f);
         assertEquals(0.0f, TacticalPingManager.computePingAlpha(15_000L), 1e-4f);
     }
+
+    @Test
+    void pingDistanceUsesPlayerBodySegmentInsteadOfEyeCameraHeight() {
+        double px = 10.5, feetY = 64.0, pz = -3.5, height = 1.8;
+
+        // Block directly under player's feet must report 0m (previously 2m from 1.62m eye height)
+        assertEquals(0, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px, feetY, pz));
+
+        // Horizontal floor distances remain exact block counts
+        assertEquals(5, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px, feetY, pz + 5.0));
+        assertEquals(10, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px + 10.0, feetY, pz));
+
+        // Eye-level wall right in front of face and ceiling right above head report 0m
+        assertEquals(0, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px, feetY + 1.62, pz + 0.3));
+        assertEquals(0, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px, feetY + 2.0, pz));
+
+        // Elevated platform (3 blocks above ground, 4 blocks horizontally -> exact 3-4-5 triangle)
+        assertEquals(5, TacticalPingManager.computePingDistanceMeters(px, 67.0, pz, height, px + 4.0, 64.0, pz));
+
+        // High overhead target measured from top of head (feetY + height = 65.8 -> +10m = 75.8)
+        assertEquals(10, TacticalPingManager.computePingDistanceMeters(px, feetY, pz, height, px, 75.8, pz));
+    }
 }
