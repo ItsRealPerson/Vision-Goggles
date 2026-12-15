@@ -650,6 +650,19 @@ public class GoggleAssemblyMinigame {
         return s.contains("chassis") || s.contains("frame") || s.contains("goggles") || s.contains("flashlight_body");
     }
 
+    private static boolean isBatteryPiece(AssemblyPiece p) {
+        if (p == null) return false;
+        if (p.hasStack()) {
+            ResourceLocation key = BuiltInRegistries.ITEM.getKey(p.stack().getItem());
+            if (key != null) {
+                String path = key.getPath().toLowerCase(Locale.ROOT);
+                if (path.contains("battery") || path.contains("cell")) return true;
+            }
+        }
+        String lbl = p.label() != null ? p.label().toLowerCase(Locale.ROOT) : "";
+        return lbl.contains("battery") || lbl.contains("bater") || lbl.contains("pila");
+    }
+
     private void initAssembleLayout() {
         int n = pieces.size();
         partOriginX = new float[n];
@@ -740,10 +753,28 @@ public class GoggleAssemblyMinigame {
         } else if (m == 2) {
             int i0 = idxs.get(0);
             int i1 = idxs.get(1);
-            targetX[i0] = centerX - 28;
-            targetY[i0] = bayCenterY;
-            targetX[i1] = centerX + 28;
-            targetY[i1] = bayCenterY;
+            if (!profile.horizontalChassis() && !isDatalink) {
+                boolean p0Bat = isBatteryPiece(pieces.get(i0));
+                boolean p1Bat = isBatteryPiece(pieces.get(i1));
+                if (p0Bat != p1Bat) {
+                    int batIdx = p0Bat ? i0 : i1;
+                    int otherIdx = p0Bat ? i1 : i0;
+                    targetX[otherIdx] = CHASSIS_OFF_X + 35 * 2;
+                    targetY[otherIdx] = CHASSIS_OFF_Y + 18 * 2;
+                    targetX[batIdx] = CHASSIS_OFF_X + 48 * 2;
+                    targetY[batIdx] = CHASSIS_OFF_Y + 35 * 2;
+                } else {
+                    targetX[i0] = CHASSIS_OFF_X + 35 * 2;
+                    targetY[i0] = CHASSIS_OFF_Y + 18 * 2;
+                    targetX[i1] = CHASSIS_OFF_X + 61 * 2;
+                    targetY[i1] = CHASSIS_OFF_Y + 18 * 2;
+                }
+            } else {
+                targetX[i0] = centerX - 28;
+                targetY[i0] = bayCenterY;
+                targetX[i1] = centerX + 28;
+                targetY[i1] = bayCenterY;
+            }
         } else if (m == 3) {
             int i0 = idxs.get(0);
             int i1 = idxs.get(1);
