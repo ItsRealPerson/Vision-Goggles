@@ -14,17 +14,24 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Integrated 3-step tactile pixel-art assembly minigame rendered as a centered modal
  * inside {@link dev.itsrealperson.vision_goggles.client.gui.ModificationStationScreen}
  * without opening a new Screen or closing the server container.
  * <p>
- * Steps:
- * 1. ASSEMBLE - drag 3 parts onto dashed blue chassis guide slots (magnetic snap within 14px)
- * 2. SOLDER - trace 2 copper PCB circuits (18 nodes total) by holding and dragging
- * 3. CALIBRATE - hit 2 optical timing calibrations (click or Space) on a smooth bar
+ * 100% blueprint-driven:
+ * <ul>
+ *   <li>Step 1 (ASSEMBLE): dynamically spawns the exact {@link StationBlueprints.IngredientReq} items
+ *       of the selected blueprint rendered as real Minecraft {@link ItemStack}s at 1.5x scale with
+ *       count badges and tooltips, snapping into blue dashed guide bays over the blueprint chassis.</li>
+ *   <li>Step 2 (SOLDER): traces 2 copper PCB circuits (18 nodes total) with blueprint-tinted LEDs and accents.</li>
+ *   <li>Step 3 (CALIBRATE): renders the faithful 2D pixel-art front sprite for the exact goggle/tool model
+ *       and calibrates its real lenses (1 for flashlight, 2 asymmetric for biometric, 3 for tri-lens goggles).</li>
+ * </ul>
  */
 public class GoggleAssemblyMinigame {
 
@@ -40,6 +47,32 @@ public class GoggleAssemblyMinigame {
         MISS,
         GOOD,
         PERFECT
+    }
+
+    /**
+     * Visual and optical profile for each blueprint in {@link StationBlueprints}.
+     */
+    public record BlueprintVisualProfile(
+            String id,
+            ResourceLocation opticsTexture,
+            ResourceLocation chassisTexture,
+            int accentColor,
+            int lensGlowColor,
+            int[][] lensCentersPx,
+            boolean horizontalChassis
+    ) {
+        public int requiredCalibrations() {
+            return Math.max(1, lensCentersPx.length);
+        }
+    }
+
+    /**
+     * One draggable recipe ingredient piece in Step 1.
+     */
+    public record AssemblyPiece(ItemStack stack, String label, int count) {
+        public boolean hasStack() {
+            return stack != null && !stack.isEmpty();
+        }
     }
 
     public interface SoundPlayer {
@@ -108,17 +141,116 @@ public class GoggleAssemblyMinigame {
         }
     }
 
-    // 2D Pixel-Art Sprite Assets (rendered at exact integer scale, nearest-neighbor)
+    // Shared 2D Pixel-Art Sprite Assets (rendered at exact integer scale, nearest-neighbor)
     private static final ResourceLocation TEX_WORKBENCH_MAT =
-            new ResourceLocation("vision_goggles", "textures/gui/minigame/workbench_mat.png");     // 112x64
-    private static final ResourceLocation TEX_CHASSIS_BASE =
-            new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png"); // 96x48
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/workbench_mat.png");           // 112x64
+    private static final ResourceLocation TEX_CHASSIS_GOGGLES =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png");     // 96x48
+    private static final ResourceLocation TEX_CHASSIS_FLASHLIGHT =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/flashlight_chassis_base.png"); // 96x48
     private static final ResourceLocation TEX_PCB_BOARD =
-            new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_pcb_board.png");    // 96x48
-    private static final ResourceLocation TEX_OPTICS_FRONT =
-            new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_optics_front.png"); // 96x48
-    private static final ResourceLocation TEX_ASSEMBLY_PARTS =
-            new ResourceLocation("vision_goggles", "textures/gui/minigame/assembly_parts.png");      // 64x32 (4x2 of 16x16)
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_pcb_board.png");        // 96x48
+    private static final ResourceLocation TEX_TOOLS_AND_FX =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/assembly_parts.png");          // 64x32 (4x2 of 16x16)
+
+    // Blueprint-specific faithful 96x48 front optics sprites
+    private static final ResourceLocation TEX_OPTICS_NVG =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_night_vision_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_THERMAL =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_thermal_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_HYDRO =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_hydro_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_BIO =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_biometric_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_MODULAR =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_modular_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_PRO_MODULAR =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_pro_modular_goggles.png");
+    private static final ResourceLocation TEX_OPTICS_FLASHLIGHT =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_tactical_flashlight.png");
+
+    private static final Map<String, BlueprintVisualProfile> VISUAL_PROFILES = createVisualProfiles();
+    private static final BlueprintVisualProfile FALLBACK_PROFILE = new BlueprintVisualProfile(
+            "fallback",
+            TEX_OPTICS_MODULAR,
+            TEX_CHASSIS_GOGGLES,
+            0xFF58C8F0,
+            0xFFA8ECFF,
+            new int[][]{{24, 33}, {72, 33}},
+            false
+    );
+
+    private static Map<String, BlueprintVisualProfile> createVisualProfiles() {
+        Map<String, BlueprintVisualProfile> map = new LinkedHashMap<>();
+        map.put("night_vision_goggles", new BlueprintVisualProfile(
+                "night_vision_goggles", TEX_OPTICS_NVG, TEX_CHASSIS_GOGGLES,
+                0xFF7CFF1A, 0xFF22E86B,
+                new int[][]{{24, 32}, {48, 17}, {72, 32}},
+                false
+        ));
+        map.put("thermal_goggles", new BlueprintVisualProfile(
+                "thermal_goggles", TEX_OPTICS_THERMAL, TEX_CHASSIS_GOGGLES,
+                0xFFFF6A00, 0xFFFFAE19,
+                new int[][]{{24, 34}, {48, 25}, {72, 34}},
+                false
+        ));
+        map.put("hydro_goggles", new BlueprintVisualProfile(
+                "hydro_goggles", TEX_OPTICS_HYDRO, TEX_CHASSIS_GOGGLES,
+                0xFF00E5FF, 0xFF66F7FF,
+                new int[][]{{24, 33}, {48, 17}, {72, 33}},
+                false
+        ));
+        map.put("biometric_goggles", new BlueprintVisualProfile(
+                "biometric_goggles", TEX_OPTICS_BIO, TEX_CHASSIS_GOGGLES,
+                0xFFFF1E2D, 0xFFFF4D6A,
+                new int[][]{{28, 28}, {68, 27}},
+                false
+        ));
+        map.put("modular_goggles", new BlueprintVisualProfile(
+                "modular_goggles", TEX_OPTICS_MODULAR, TEX_CHASSIS_GOGGLES,
+                0xFFA8ECFF, 0xFFD9F7FF,
+                new int[][]{{24, 33}, {48, 19}, {72, 33}},
+                false
+        ));
+        map.put("pro_modular_goggles", new BlueprintVisualProfile(
+                "pro_modular_goggles", TEX_OPTICS_PRO_MODULAR, TEX_CHASSIS_GOGGLES,
+                0xFF58C8F0, 0xFFBDF2FF,
+                new int[][]{{24, 33}, {48, 19}, {72, 33}},
+                false
+        ));
+        map.put("tactical_flashlight", new BlueprintVisualProfile(
+                "tactical_flashlight", TEX_OPTICS_FLASHLIGHT, TEX_CHASSIS_FLASHLIGHT,
+                0xFFFFF0A6, 0xFFFFF6CC,
+                new int[][]{{48, 24}},
+                true
+        ));
+        return Collections.unmodifiableMap(map);
+    }
+
+    public static BlueprintVisualProfile getVisualProfile(String blueprintId) {
+        if (blueprintId == null || blueprintId.isEmpty()) {
+            return VISUAL_PROFILES.get("night_vision_goggles");
+        }
+        BlueprintVisualProfile exact = VISUAL_PROFILES.get(blueprintId);
+        if (exact != null) return exact;
+        if (blueprintId.contains("flashlight")) return VISUAL_PROFILES.get("tactical_flashlight");
+        if (blueprintId.contains("thermal")) return VISUAL_PROFILES.get("thermal_goggles");
+        if (blueprintId.contains("hydro")) return VISUAL_PROFILES.get("hydro_goggles");
+        if (blueprintId.contains("bio")) return VISUAL_PROFILES.get("biometric_goggles");
+        if (blueprintId.contains("pro_modular")) return VISUAL_PROFILES.get("pro_modular_goggles");
+        if (blueprintId.contains("modular")) return VISUAL_PROFILES.get("modular_goggles");
+        if (blueprintId.contains("night_vision") || blueprintId.contains("nvg")) {
+            return VISUAL_PROFILES.get("night_vision_goggles");
+        }
+        return FALLBACK_PROFILE;
+    }
+
+    public static int getDefaultIngredientCountForBlueprint(String blueprintId) {
+        if ("modular_goggles".equals(blueprintId) || "pro_modular_goggles".equals(blueprintId)) {
+            return 6;
+        }
+        return 3;
+    }
 
     // Modal geometry (modal-local coordinates, sized for exact 2x mat = 224x128)
     public static final int MODAL_W = 244;
@@ -134,11 +266,10 @@ public class GoggleAssemblyMinigame {
     private static final int PCB_OFF_X = WORK_X + 16;
     private static final int PCB_OFF_Y = WORK_Y + 8;
     private static final int OPTICS_OFF_X = WORK_X + 16;
-    private static final int OPTICS_OFF_Y = WORK_Y + 2;
+    private static final int OPTICS_OFF_Y = WORK_Y + 1;
 
     // Step 1 constants
-    public static final int PART_COUNT = 3;
-    public static final int PART_SIZE = 32; // 16 * 2 exact nearest-neighbor
+    public static final int PART_SIZE = 28; // Slot & drag hit area around 1.5x (24px) Minecraft ItemStack
     public static final double SNAP_RADIUS = 14.0;
 
     // Step 2 constants (2 traces x 9 nodes = 18 nodes)
@@ -147,7 +278,6 @@ public class GoggleAssemblyMinigame {
     public static final double SOLDER_HIT_RADIUS = 11.5;
 
     // Step 3 constants
-    public static final int REQUIRED_CALIBRATIONS = 2;
     public static final float GOOD_HALF_WIDTH = 0.14f;
     public static final float PERFECT_HALF_WIDTH = 0.045f;
     public static final float COMPLETE_BANNER_SECONDS = 0.60f;
@@ -162,7 +292,8 @@ public class GoggleAssemblyMinigame {
     private boolean active = false;
     private Step step = Step.ASSEMBLE;
     private String blueprintId = "night_vision_goggles";
-    private List<ItemStack> partIcons = Collections.emptyList();
+    private BlueprintVisualProfile profile = getVisualProfile("night_vision_goggles");
+    private List<AssemblyPiece> pieces = Collections.emptyList();
     private ItemStack resultIcon = null;
     private Runnable onCompleteCallback = null;
     private boolean completionFired = false;
@@ -172,14 +303,14 @@ public class GoggleAssemblyMinigame {
     private float elapsedSeconds = 0.0f;
     private float completeTimer = 0.0f;
 
-    // Step 1: Assemble parts (centers in modal-local coordinates)
-    private final float[] partOriginX = new float[PART_COUNT];
-    private final float[] partOriginY = new float[PART_COUNT];
-    private final float[] partX = new float[PART_COUNT];
-    private final float[] partY = new float[PART_COUNT];
-    private final float[] targetX = new float[PART_COUNT];
-    private final float[] targetY = new float[PART_COUNT];
-    private final boolean[] partSnapped = new boolean[PART_COUNT];
+    // Step 1: Dynamic blueprint ingredient pieces (centers in modal-local coordinates)
+    private float[] partOriginX = new float[0];
+    private float[] partOriginY = new float[0];
+    private float[] partX = new float[0];
+    private float[] partY = new float[0];
+    private float[] targetX = new float[0];
+    private float[] targetY = new float[0];
+    private boolean[] partSnapped = new boolean[0];
     private int draggingPart = -1;
     private float dragOffsetX = 0.0f;
     private float dragOffsetY = 0.0f;
@@ -192,11 +323,11 @@ public class GoggleAssemblyMinigame {
     private float lastSolderMouseX = -1.0f;
     private float lastSolderMouseY = -1.0f;
 
-    // Step 3: Optical Calibration
+    // Step 3: Optical Calibration (adapts to profile.requiredCalibrations())
     private int calibrationsDone = 0;
     private float cursorPos = 0.0f;
     private float cursorDir = 1.0f;
-    private float cursorSpeed = 1.15f;
+    private float cursorSpeed = 1.12f;
     private float targetCenter = 0.50f;
     private CalibrationRating lastRating = CalibrationRating.NONE;
     private float feedbackTimer = 0.0f;
@@ -224,29 +355,46 @@ public class GoggleAssemblyMinigame {
 
     public void start(StationBlueprints.Blueprint blueprint, Runnable onComplete) {
         String id = (blueprint != null) ? blueprint.id() : "night_vision_goggles";
-        List<ItemStack> icons = new ArrayList<>(PART_COUNT);
+        List<AssemblyPiece> list = new ArrayList<>();
         ItemStack res = null;
         if (blueprint != null) {
             res = blueprint.createDefaultResult();
             List<StationBlueprints.IngredientReq> reqs = blueprint.ingredients();
-            for (int i = 0; i < PART_COUNT; i++) {
-                if (reqs != null && !reqs.isEmpty()) {
-                    icons.add(reqs.get(Math.min(i, reqs.size() - 1)).asStack());
-                } else {
-                    icons.add(res);
+            if (reqs != null) {
+                for (StationBlueprints.IngredientReq req : reqs) {
+                    ItemStack stack = req.asStack();
+                    String label = stack.getHoverName().getString();
+                    list.add(new AssemblyPiece(stack, label, req.count()));
                 }
             }
         }
-        start(id, icons, res, onComplete);
+        if (list.isEmpty()) {
+            list.add(new AssemblyPiece(res, id, 1));
+        }
+        startWithPieces(id, list, res, onComplete);
     }
 
     public void startHeadless(String blueprintId, Runnable onComplete) {
-        start(blueprintId, Collections.emptyList(), null, onComplete);
+        startHeadless(blueprintId, getDefaultIngredientCountForBlueprint(blueprintId), onComplete);
     }
 
-    public void start(String blueprintId, List<ItemStack> partIcons, ItemStack resultIcon, Runnable onComplete) {
+    public void startHeadless(String blueprintId, int ingredientCount, Runnable onComplete) {
+        int count = Math.max(1, ingredientCount);
+        List<AssemblyPiece> list = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            list.add(new AssemblyPiece(null, "part_" + i, 1));
+        }
+        startWithPieces(blueprintId, list, null, onComplete);
+    }
+
+    public void startWithPieces(String blueprintId, List<AssemblyPiece> pieceList, ItemStack resultIcon, Runnable onComplete) {
         this.blueprintId = (blueprintId != null && !blueprintId.isEmpty()) ? blueprintId : "night_vision_goggles";
-        this.partIcons = (partIcons != null) ? new ArrayList<>(partIcons) : Collections.emptyList();
+        this.profile = getVisualProfile(this.blueprintId);
+        if (pieceList == null || pieceList.isEmpty()) {
+            this.pieces = List.of(new AssemblyPiece(null, "part_0", 1));
+        } else {
+            this.pieces = new ArrayList<>(pieceList);
+        }
         this.resultIcon = resultIcon;
         this.onCompleteCallback = onComplete;
         this.completionFired = false;
@@ -283,35 +431,110 @@ public class GoggleAssemblyMinigame {
         return blueprintId;
     }
 
+    public BlueprintVisualProfile getVisualProfile() {
+        return profile;
+    }
+
+    public int getPartCount() {
+        return pieces.size();
+    }
+
+    public List<AssemblyPiece> getPieces() {
+        return Collections.unmodifiableList(pieces);
+    }
+
+    public int getRequiredCalibrations() {
+        return profile.requiredCalibrations();
+    }
+
     // ─── Layout Initialization ────────────────────────────────────────────────
 
     private void initAssembleLayout() {
-        // Left tray (2 parts) & Right tray (1 part) aligned to workbench_mat.png recessed trays (2x)
-        partOriginX[0] = WORK_X + 24; // (4 + 8) * 2
-        partOriginY[0] = WORK_Y + 38; // (11 + 8) * 2
+        int n = pieces.size();
+        partOriginX = new float[n];
+        partOriginY = new float[n];
+        partX = new float[n];
+        partY = new float[n];
+        targetX = new float[n];
+        targetY = new float[n];
+        partSnapped = new boolean[n];
 
-        partOriginX[1] = WORK_X + 24; // (4 + 8) * 2
-        partOriginY[1] = WORK_Y + 90; // (37 + 8) * 2
+        float leftColX = WORK_X + 18;
+        float rightColX = WORK_X + WORK_W - 18;
+        float centerX = WORK_X + WORK_W * 0.5f;
+        float centerY = WORK_Y + WORK_H * 0.5f;
 
-        partOriginX[2] = WORK_X + 200; // (92 + 8) * 2
-        partOriginY[2] = WORK_Y + 64;  // (24 + 8) * 2
+        // Tray origins: split evenly between left & right columns
+        int leftCount = (n + 1) / 2;
+        int rightCount = n - leftCount;
+        for (int i = 0; i < leftCount; i++) {
+            partOriginX[i] = leftColX;
+            partOriginY[i] = distributeVertical(WORK_Y + 22, WORK_Y + WORK_H - 22, leftCount, i);
+        }
+        for (int i = 0; i < rightCount; i++) {
+            int idx = leftCount + i;
+            partOriginX[idx] = rightColX;
+            partOriginY[idx] = distributeVertical(WORK_Y + 22, WORK_Y + WORK_H - 22, rightCount, i);
+        }
 
-        // Target dashed blue guide slots aligned to goggle_chassis_base.png bays (2x)
-        targetX[0] = CHASSIS_OFF_X + 35 * 2; // Optical lenses bay
-        targetY[0] = CHASSIS_OFF_Y + 18 * 2;
+        // Target bay coordinates over the central chassis
+        if (n == 1) {
+            targetX[0] = centerX;
+            targetY[0] = centerY;
+        } else if (n == 2) {
+            targetX[0] = centerX - 28;
+            targetY[0] = centerY;
+            targetX[1] = centerX + 28;
+            targetY[1] = centerY;
+        } else if (n == 3) {
+            if (profile.horizontalChassis()) {
+                // Tactical flashlight cutaway: 3 horizontal bays along the barrel
+                targetX[0] = centerX - 42;
+                targetY[0] = centerY;
+                targetX[1] = centerX;
+                targetY[1] = centerY;
+                targetX[2] = centerX + 42;
+                targetY[2] = centerY;
+            } else {
+                // Specialized goggles: 2 upper optical/module bays + 1 lower power bay
+                targetX[0] = CHASSIS_OFF_X + 35 * 2;
+                targetY[0] = CHASSIS_OFF_Y + 18 * 2;
+                targetX[1] = CHASSIS_OFF_X + 61 * 2;
+                targetY[1] = CHASSIS_OFF_Y + 18 * 2;
+                targetX[2] = CHASSIS_OFF_X + 48 * 2;
+                targetY[2] = CHASSIS_OFF_Y + 35 * 2;
+            }
+        } else {
+            // 4..6+ ingredients (Modular / Pro Modular / custom addons): crisp 2-row grid centered on chassis
+            int cols = (n <= 4) ? 2 : 3;
+            int rows = (n + cols - 1) / cols;
+            float colStep = (cols == 2) ? 46.0f : 40.0f;
+            float rowStep = (rows <= 2) ? 36.0f : 28.0f;
+            for (int i = 0; i < n; i++) {
+                int r = i / cols;
+                int c = i % cols;
+                int itemsInRow = Math.min(cols, n - r * cols);
+                float rowStartX = centerX - ((itemsInRow - 1) * colStep) * 0.5f;
+                float startY = centerY - ((rows - 1) * rowStep) * 0.5f;
+                targetX[i] = rowStartX + c * colStep;
+                targetY[i] = startY + r * rowStep;
+            }
+        }
 
-        targetX[1] = CHASSIS_OFF_X + 61 * 2; // Sensor / DSP bay
-        targetY[1] = CHASSIS_OFF_Y + 18 * 2;
-
-        targetX[2] = CHASSIS_OFF_X + 48 * 2; // Battery / mount bay
-        targetY[2] = CHASSIS_OFF_Y + 35 * 2;
-
-        for (int i = 0; i < PART_COUNT; i++) {
+        for (int i = 0; i < n; i++) {
             partX[i] = partOriginX[i];
             partY[i] = partOriginY[i];
             partSnapped[i] = false;
         }
         draggingPart = -1;
+    }
+
+    private static float distributeVertical(float topY, float bottomY, int count, int index) {
+        if (count <= 1) {
+            return (topY + bottomY) * 0.5f;
+        }
+        float step = (bottomY - topY) / (count - 1);
+        return topY + step * index;
     }
 
     private void initSolderLayout() {
@@ -342,7 +565,7 @@ public class GoggleAssemblyMinigame {
         calibrationsDone = 0;
         cursorPos = 0.08f;
         cursorDir = 1.0f;
-        cursorSpeed = 1.15f;
+        cursorSpeed = 1.12f;
         targetCenter = 0.50f;
         lastRating = CalibrationRating.NONE;
         feedbackTimer = 0.0f;
@@ -371,7 +594,6 @@ public class GoggleAssemblyMinigame {
             feedbackTimer = Math.max(0.0f, feedbackTimer - dt);
         }
 
-        // Update sparks
         Iterator<Spark> it = sparks.iterator();
         while (it.hasNext()) {
             Spark s = it.next();
@@ -487,7 +709,6 @@ public class GoggleAssemblyMinigame {
         if (step == Step.ASSEMBLE && draggingPart >= 0) {
             int idx = draggingPart;
             if (!checkMagneticSnap(idx)) {
-                // Return smoothly to tray slot
                 partX[idx] = partOriginX[idx];
                 partY[idx] = partOriginY[idx];
             }
@@ -522,7 +743,7 @@ public class GoggleAssemblyMinigame {
 
     private boolean handleAssembleClick(float lx, float ly) {
         float half = PART_SIZE * 0.5f + 2.0f;
-        for (int i = PART_COUNT - 1; i >= 0; i--) {
+        for (int i = pieces.size() - 1; i >= 0; i--) {
             if (partSnapped[i]) continue;
             if (Math.abs(lx - partX[i]) <= half && Math.abs(ly - partY[i]) <= half) {
                 draggingPart = i;
@@ -535,7 +756,7 @@ public class GoggleAssemblyMinigame {
     }
 
     private boolean checkMagneticSnap(int idx) {
-        if (idx < 0 || idx >= PART_COUNT || partSnapped[idx]) return false;
+        if (idx < 0 || idx >= pieces.size() || partSnapped[idx]) return false;
         double dx = partX[idx] - targetX[idx];
         double dy = partY[idx] - targetY[idx];
         if (Math.hypot(dx, dy) <= SNAP_RADIUS) {
@@ -543,9 +764,9 @@ public class GoggleAssemblyMinigame {
             partY[idx] = targetY[idx];
             partSnapped[idx] = true;
             draggingPart = -1;
-            spawnSparks(targetX[idx], targetY[idx], 7, 0xFF7CC4FF);
+            spawnSparks(targetX[idx], targetY[idx], 7, profile.accentColor());
             sound.playSnap();
-            if (getSnappedCount() >= PART_COUNT) {
+            if (getSnappedCount() >= pieces.size()) {
                 step = Step.SOLDER;
             }
             return true;
@@ -582,7 +803,7 @@ public class GoggleAssemblyMinigame {
                 nodeSoldered[i] = true;
                 any = true;
                 int count = getSolderedCount();
-                spawnSparks(nodeX[i], nodeY[i], 4, 0xFFFFE066);
+                spawnSparks(nodeX[i], nodeY[i], 4, (count % 2 == 0) ? 0xFFFFE066 : profile.accentColor());
                 sound.playSolder(count, SOLDER_TOTAL_NODES);
                 if (count >= SOLDER_TOTAL_NODES) {
                     solderingDrag = false;
@@ -594,10 +815,6 @@ public class GoggleAssemblyMinigame {
         return any;
     }
 
-    /**
-     * A node can be soldered if it is the start of its trace (index 0 or 9)
-     * or if the immediately preceding node on its trace is already soldered.
-     */
     public boolean isSolderNodeUnlockable(int index) {
         if (index < 0 || index >= SOLDER_TOTAL_NODES) return false;
         if (nodeSoldered[index]) return false;
@@ -635,19 +852,21 @@ public class GoggleAssemblyMinigame {
         calibrationsDone++;
         feedbackTimer = 0.65f;
         float sparkX = WORK_X + 16 + cursorPos * (WORK_W - 32);
-        float sparkY = WORK_Y + 86;
-        spawnSparks(sparkX, sparkY, perfect ? 10 : 6, perfect ? 0xFFFFE066 : 0xFF55FF77);
+        float sparkY = WORK_Y + 94;
+        spawnSparks(sparkX, sparkY, perfect ? 10 : 6, perfect ? 0xFFFFE066 : profile.accentColor());
         sound.playCalibrateHit(perfect);
 
-        if (calibrationsDone >= REQUIRED_CALIBRATIONS) {
+        int required = profile.requiredCalibrations();
+        if (calibrationsDone >= required) {
             step = Step.COMPLETE;
             completeTimer = 0.0f;
             sound.playComplete();
-            spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 14, 0xFFFFE066);
+            spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 14, profile.accentColor());
         } else {
-            // Shift target zone for the second optical lens
-            targetCenter = (targetCenter > 0.45f) ? 0.36f : 0.64f;
-            cursorSpeed = 1.32f;
+            // Shift target zone across lenses (0.50 -> 0.34 -> 0.66)
+            float[] centers = {0.50f, 0.34f, 0.66f};
+            targetCenter = centers[calibrationsDone % centers.length];
+            cursorSpeed = 1.12f + calibrationsDone * 0.14f;
         }
     }
 
@@ -660,7 +879,7 @@ public class GoggleAssemblyMinigame {
     }
 
     public boolean isPartSnapped(int idx) {
-        return idx >= 0 && idx < PART_COUNT && partSnapped[idx];
+        return idx >= 0 && idx < partSnapped.length && partSnapped[idx];
     }
 
     public float getPartX(int idx) { return partX[idx]; }
@@ -714,9 +933,12 @@ public class GoggleAssemblyMinigame {
         g.fill(mx + 3, my + MODAL_H - 5, mx + 5, my + MODAL_H - 3, 0xFF424852);
         g.fill(mx + MODAL_W - 5, my + MODAL_H - 5, mx + MODAL_W - 3, my + MODAL_H - 3, 0xFF424852);
 
-        // Title bar & close [X] button
-        Component title = Component.translatable("gui.vision_goggles.minigame.title");
-        g.drawString(font, title, mx + 10, my + 6, 0xFFE6ECF5, true);
+        // Title bar (with blueprint accent LED dot & close [X] button)
+        g.fill(mx + 10, my + 8, mx + 14, my + 12, profile.accentColor());
+        Component title = (resultIcon != null && !resultIcon.isEmpty())
+                ? resultIcon.getHoverName()
+                : Component.translatable("gui.vision_goggles.minigame.title");
+        g.drawString(font, title, mx + 17, my + 6, 0xFFE6ECF5, true);
 
         boolean hoverClose = mouseX >= mx + MODAL_W - 18 && mouseX <= mx + MODAL_W - 4
                 && mouseY >= my + 4 && mouseY <= my + 16;
@@ -731,18 +953,19 @@ public class GoggleAssemblyMinigame {
         // Top 3-step stepper: 1. ENSAMBLAR · 2. SOLDAR · 3. CALIBRAR
         renderStepper(g, font, mx, my);
 
-        // Recessed workbench mat (exact 2x nearest-neighbor 112x64 -> 224x128)
+        // Recessed clean workbench mat (exact 2x nearest-neighbor 112x64 -> 224x128)
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         g.blit(TEX_WORKBENCH_MAT, mx + WORK_X, my + WORK_Y, WORK_W, WORK_H, 0.0f, 0.0f, 112, 64, 112, 64);
 
+        ItemStack tooltipStack = null;
         if (step == Step.ASSEMBLE) {
-            renderAssembleStep(g, font, mx, my, mouseX, mouseY);
+            tooltipStack = renderAssembleStep(g, font, mx, my, mouseX, mouseY);
         } else if (step == Step.SOLDER) {
-            renderSolderStep(g, font, mx, my, mouseX, mouseY);
+            renderSolderStep(g, font, mx, my);
         } else if (step == Step.CALIBRATE) {
-            renderCalibrateStep(g, font, mx, my, mouseX, mouseY);
+            renderCalibrateStep(g, font, mx, my);
         } else {
             renderCompleteOverlay(g, font, mx, my);
         }
@@ -761,6 +984,11 @@ public class GoggleAssemblyMinigame {
 
         // Footer hint
         renderFooter(g, font, mx, my);
+
+        // Real Minecraft item tooltip for hovered ingredient in Step 1 (when not dragging)
+        if (tooltipStack != null && !tooltipStack.isEmpty() && draggingPart < 0) {
+            g.renderTooltip(font, tooltipStack, mouseX, mouseY);
+        }
 
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         g.pose().popPose();
@@ -808,67 +1036,119 @@ public class GoggleAssemblyMinigame {
         }
     }
 
-    private void renderAssembleStep(GuiGraphics g, Font font, int mx, int my, int mouseX, int mouseY) {
-        // Center Minecrafty pixel-art open goggle chassis (96x48 at 2x = 192x96)
+    private ItemStack renderAssembleStep(GuiGraphics g, Font font, int mx, int my, int mouseX, int mouseY) {
+        // Blueprint-specific open chassis (96x48 at 2x = 192x96)
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        g.blit(TEX_CHASSIS_BASE, mx + CHASSIS_OFF_X, my + CHASSIS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+        g.blit(profile.chassisTexture(), mx + CHASSIS_OFF_X, my + CHASSIS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
 
-        // 3 dashed sky-blue guide slots & snapped pixel-art parts
-        String[] slotKeys = {
-                "gui.vision_goggles.minigame.part.optics",
-                "gui.vision_goggles.minigame.part.sensor",
-                "gui.vision_goggles.minigame.part.power"
-        };
+        // Blueprint-colored status LED on top center of goggle chassis
+        if (!profile.horizontalChassis()) {
+            g.fill(mx + CHASSIS_OFF_X + 46 * 2, my + CHASSIS_OFF_Y + 10 * 2,
+                    mx + CHASSIS_OFF_X + 50 * 2, my + CHASSIS_OFF_Y + 12 * 2, profile.accentColor());
+        }
+
+        int n = pieces.size();
+        // Dynamic recessed tray slots on left/right edges of mat
+        for (int i = 0; i < n; i++) {
+            int ox = mx + Math.round(partOriginX[i]) - PART_SIZE / 2;
+            int oy = my + Math.round(partOriginY[i]) - PART_SIZE / 2;
+            drawRecessedBox(g, ox, oy, PART_SIZE, PART_SIZE, 0xCC131E18);
+        }
+
         float pulse = 0.78f + 0.22f * (float) Math.sin(elapsedSeconds * 6.0f);
+        ItemStack hoveredStack = null;
 
-        for (int i = 0; i < PART_COUNT; i++) {
+        // Dashed blue guide slots & already-snapped real Minecraft ingredient items
+        for (int i = 0; i < n; i++) {
             int tx = mx + Math.round(targetX[i]) - PART_SIZE / 2;
             int ty = my + Math.round(targetY[i]) - PART_SIZE / 2;
+            AssemblyPiece piece = pieces.get(i);
+
             if (partSnapped[i]) {
-                // Snapped pixel-art part inside the chassis bay
-                blitPartSprite(g, i, 0, tx, ty, PART_SIZE);
-                // Crisp 1x (16x16) OK green LED badge in bottom-right corner
-                blitPartSprite(g, 3, 1, tx + PART_SIZE - 14, ty + PART_SIZE - 14, 16);
+                // Slight recessed glow behind snapped item
+                g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, 0x3022B854);
+                renderScaledItem(g, font, piece, mx + Math.round(targetX[i]), my + Math.round(targetY[i]), false);
+                // Crisp 1x (16x16) OK green LED checkmark badge (0, 1) in bottom-right
+                blitToolSprite(g, 0, 1, tx + PART_SIZE - 13, ty + PART_SIZE - 13, 16);
+                if (isPointInBox(mouseX, mouseY, tx, ty, PART_SIZE, PART_SIZE) && piece.hasStack()) {
+                    hoveredStack = piece.stack();
+                }
             } else {
-                // Animated sky-blue dashed socket sprite (2, 1) at 2x (32x32)
+                // Animated sky-blue dashed socket sprite (3, 0)
                 float tint = (draggingPart == i) ? 1.0f : pulse;
                 RenderSystem.setShaderColor(tint, tint, 1.0f, 1.0f);
-                blitPartSprite(g, 2, 1, tx, ty, PART_SIZE);
+                blitToolSprite(g, 3, 0, tx, ty, PART_SIZE);
                 RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-
-                // Tiny slot label underneath
-                g.pose().pushPose();
-                g.pose().translate(mx + targetX[i], ty + PART_SIZE + 1, 0);
-                g.pose().scale(0.62f, 0.62f, 1.0f);
-                g.drawCenteredString(font, Component.translatable(slotKeys[i]), 0, 0, 0xFF9CD4FF);
-                g.pose().popPose();
             }
         }
 
-        // Unsnapped draggable pixel-art parts (draw non-dragged first, then dragged on top)
+        // Unsnapped draggable real Minecraft ingredient items (non-dragged first, dragged on top)
         for (int pass = 0; pass < 2; pass++) {
-            for (int i = 0; i < PART_COUNT; i++) {
+            for (int i = 0; i < n; i++) {
                 if (partSnapped[i]) continue;
                 boolean isDragged = (i == draggingPart);
                 if ((pass == 0 && isDragged) || (pass == 1 && !isDragged)) continue;
 
-                int px = mx + Math.round(partX[i]) - PART_SIZE / 2;
-                int py = my + Math.round(partY[i]) - PART_SIZE / 2;
-                if (isDragged) {
-                    // Subtle dark drop shadow under lifted part
-                    g.fill(px + 4, py + 4, px + PART_SIZE - 2, py + PART_SIZE - 2, 0x55000000);
-                    blitPartSprite(g, i, 0, px, py - 1, PART_SIZE);
-                } else {
-                    blitPartSprite(g, i, 0, px, py, PART_SIZE);
+                int cx = mx + Math.round(partX[i]);
+                int cy = my + Math.round(partY[i]);
+                AssemblyPiece piece = pieces.get(i);
+                renderScaledItem(g, font, piece, cx, cy, isDragged);
+
+                if (isPointInBox(mouseX, mouseY, cx - PART_SIZE / 2, cy - PART_SIZE / 2, PART_SIZE, PART_SIZE) && piece.hasStack()) {
+                    hoveredStack = piece.stack();
                 }
             }
         }
+        return hoveredStack;
     }
 
-    private void renderSolderStep(GuiGraphics g, Font font, int mx, int my, int mouseX, int mouseY) {
+    private void renderScaledItem(GuiGraphics g, Font font, AssemblyPiece piece, int centerX, int centerY, boolean lifted) {
+        int half = 12; // 16 * 1.5 / 2 = 12px
+        if (lifted) {
+            g.fill(centerX - half + 2, centerY - half + 3, centerX + half + 1, centerY + half + 2, 0x55000000);
+        }
+        if (piece.hasStack()) {
+            g.pose().pushPose();
+            g.pose().translate(centerX - half, centerY - half - (lifted ? 1 : 0), 10);
+            g.pose().scale(1.5f, 1.5f, 1.0f);
+            g.renderItem(piece.stack(), 0, 0);
+            g.pose().popPose();
+        } else {
+            // Headless / fallback placeholder cube
+            drawBevelPanel(g, centerX - 9, centerY - 9, 18, 18, 0xFF3E4652, 0xFF6B7787, 0xFF1F242B, 0xFF0E1012);
+        }
+
+        if (piece.count() > 1) {
+            String qty = String.valueOf(piece.count());
+            g.pose().pushPose();
+            g.pose().translate(centerX + half - 1, centerY + half - 7, 220);
+            g.pose().scale(0.85f, 0.85f, 1.0f);
+            int w = font.width(qty);
+            g.drawString(font, qty, -w, 0, 0xFFFFE58F, true);
+            g.pose().popPose();
+        }
+    }
+
+    private void renderSolderStep(GuiGraphics g, Font font, int mx, int my) {
         // Minecrafty pixel-art PCB board (96x48 at 2x = 192x96)
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         g.blit(TEX_PCB_BOARD, mx + PCB_OFF_X, my + PCB_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+
+        // Blueprint-adapted PCB center IC accent bar & pulsing status LEDs
+        int accent = profile.accentColor();
+        float progress = getSolderedCount() / (float) SOLDER_TOTAL_NODES;
+        int icX = mx + PCB_OFF_X + 41 * 2;
+        int icY = my + PCB_OFF_Y + 23 * 2;
+        int barFillW = Math.max(4, Math.round(28 * progress));
+        g.fill(icX, icY, icX + 28, icY + 3, 0xFF101418);
+        g.fill(icX, icY, icX + barFillW, icY + 3, accent);
+
+        // Right-side twin SMD status LEDs tinted to blueprint accent
+        boolean ledBlink = ((int) (elapsedSeconds * 4.0f) % 2) == 0;
+        int led1 = (progress >= 0.5f || ledBlink) ? accent : 0xFF283038;
+        int led2 = (progress >= 1.0f || !ledBlink) ? profile.lensGlowColor() : 0xFF283038;
+        g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 21 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 22 * 2 + 1, led1);
+        g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 27 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 28 * 2 + 1, led2);
 
         // Bright soldered tin/gold trace segments over completed links
         for (int trace = 0; trace < 2; trace++) {
@@ -883,20 +1163,18 @@ public class GoggleAssemblyMinigame {
             }
         }
 
-        // Draw solder joints (tin drop sprite) & next-node highlight
+        // Draw solder joints (tin bead sprite 2, 0) & next-node highlight
         int nextGuide = getNextGuideNode();
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             int nx = mx + Math.round(nodeX[i]);
             int ny = my + Math.round(nodeY[i]);
             if (nodeSoldered[i]) {
-                // Crisp 1x (16x16) gleaming solder tin bead / spark sprite (1, 1)
-                blitPartSprite(g, 1, 1, nx - 8, ny - 8, 16);
+                blitToolSprite(g, 2, 0, nx - 8, ny - 8, 16);
             } else if (isSolderNodeUnlockable(i)) {
-                // Subtle cyan ring around currently unlockable solder pad
-                g.fill(nx - 5, ny - 5, nx + 5, ny - 4, 0xFF8FD2FF);
-                g.fill(nx - 5, ny + 4, nx + 5, ny + 5, 0xFF8FD2FF);
-                g.fill(nx - 5, ny - 4, nx - 4, ny + 4, 0xFF8FD2FF);
-                g.fill(nx + 4, ny - 4, nx + 5, ny + 4, 0xFF8FD2FF);
+                g.fill(nx - 5, ny - 5, nx + 5, ny - 4, accent);
+                g.fill(nx - 5, ny + 4, nx + 5, ny + 5, accent);
+                g.fill(nx - 5, ny - 4, nx - 4, ny + 4, accent);
+                g.fill(nx + 4, ny - 4, nx + 5, ny + 4, accent);
             }
         }
 
@@ -919,27 +1197,28 @@ public class GoggleAssemblyMinigame {
         g.drawCenteredString(font, counter, mx + WORK_X + WORK_W / 2, barY + 3, 0xFFE8F5E8);
     }
 
-    private void renderCalibrateStep(GuiGraphics g, Font font, int mx, int my, int mouseX, int mouseY) {
+    private void renderCalibrateStep(GuiGraphics g, Font font, int mx, int my) {
         int wx = mx + WORK_X;
         int wy = my + WORK_Y;
         int cx = wx + WORK_W / 2;
 
-        // Minecrafty front view of optical goggles (96x48 at 2x = 192x96)
+        // Faithful Minecrafty front view of the EXACT blueprint model (96x48 at 2x = 192x96)
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        g.blit(TEX_OPTICS_FRONT, mx + OPTICS_OFF_X, my + OPTICS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+        g.blit(profile.opticsTexture(), mx + OPTICS_OFF_X, my + OPTICS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
 
-        // Visual focus / illumination overlay on Left (px=29, py=24) & Right (px=67, py=24) lenses
-        int leftLensX = mx + OPTICS_OFF_X + 29 * 2;
-        int rightLensX = mx + OPTICS_OFF_X + 67 * 2;
-        int lensY = my + OPTICS_OFF_Y + 24 * 2;
-        drawOpticalLensOverlay(g, leftLensX, lensY, calibrationsDone >= 1, calibrationsDone == 0);
-        drawOpticalLensOverlay(g, rightLensX, lensY, calibrationsDone >= 2, calibrationsDone == 1);
+        // Visual focus / illumination overlay on EVERY real lens of this model
+        int[][] lenses = profile.lensCentersPx();
+        for (int k = 0; k < lenses.length; k++) {
+            int lx = mx + OPTICS_OFF_X + lenses[k][0] * 2;
+            int ly = my + OPTICS_OFF_Y + lenses[k][1] * 2;
+            drawOpticalLensOverlay(g, lx, ly, calibrationsDone > k, calibrationsDone == k, profile.lensGlowColor());
+        }
 
-        // Horizontal Minecrafty beveled calibration bar
+        // Horizontal Minecrafty beveled calibration bar (positioned cleanly below lenses)
         int barX = wx + 18;
-        int barY = wy + 88;
+        int barY = wy + 94;
         int barW = WORK_W - 36;
-        int barH = 18;
+        int barH = 16;
 
         boolean missFlash = (lastRating == CalibrationRating.MISS && feedbackTimer > 0.25f);
         int borderFill = missFlash ? 0xFF4A1E1E : 0xFF13161B;
@@ -976,8 +1255,8 @@ public class GoggleAssemblyMinigame {
 
         // Zone legend underneath
         g.pose().pushPose();
-        g.pose().translate(cx, barY + barH + 5, 0);
-        g.pose().scale(0.70f, 0.70f, 1.0f);
+        g.pose().translate(cx, barY + barH + 4, 0);
+        g.pose().scale(0.68f, 0.68f, 1.0f);
         Component legend = Component.translatable("gui.vision_goggles.minigame.calibrate_legend");
         g.drawCenteredString(font, legend, 0, 0, 0xFFC5D6CD);
         g.pose().popPose();
@@ -996,24 +1275,23 @@ public class GoggleAssemblyMinigame {
                 key = "gui.vision_goggles.minigame.rating.miss";
                 col = 0xFFFF6666;
             }
-            g.drawCenteredString(font, Component.translatable(key), cx, barY - 12, col);
+            g.drawCenteredString(font, Component.translatable(key), cx, barY - 11, col);
         }
     }
 
-    private void drawOpticalLensOverlay(GuiGraphics g, int cx, int cy, boolean calibrated, boolean activeTarget) {
+    private void drawOpticalLensOverlay(GuiGraphics g, int cx, int cy, boolean calibrated, boolean activeTarget, int glowColor) {
         if (calibrated) {
-            // Focused luminous emerald-cyan glow inside calibrated lens
-            g.fill(cx - 10, cy - 10, cx + 10, cy + 10, 0x355CE0A4);
-            g.fill(cx - 8, cy, cx + 9, cy + 1, 0xCC9BF5C4);
-            g.fill(cx, cy - 8, cx + 1, cy + 9, 0xCC9BF5C4);
-            // Crisp OK green LED badge on bottom-right rim of lens
-            blitPartSprite(g, 3, 1, cx + 8, cy + 6, 16);
+            int softGlow = (0x38 << 24) | (glowColor & 0x00FFFFFF);
+            int brightCross = (0xCC << 24) | (glowColor & 0x00FFFFFF);
+            g.fill(cx - 10, cy - 10, cx + 10, cy + 10, softGlow);
+            g.fill(cx - 8, cy, cx + 9, cy + 1, brightCross);
+            g.fill(cx, cy - 8, cx + 1, cy + 9, brightCross);
+            // Crisp OK green LED badge (0, 1) on bottom-right rim of lens
+            blitToolSprite(g, 0, 1, cx + 5, cy + 4, 16);
         } else if (activeTarget) {
-            // Live animated focusing reticle that tightens as cursor approaches target center
             float dist = Math.min(1.0f, Math.abs(cursorPos - targetCenter) * 2.5f);
             int spread = 4 + Math.round(dist * 7.0f);
             int col = (Math.abs(cursorPos - targetCenter) <= GOOD_HALF_WIDTH) ? 0xEEFFE066 : 0xCC8FD2FF;
-            // 4 corner bracket ticks converging on center
             g.fill(cx - spread, cy - spread, cx - spread + 4, cy - spread + 1, col);
             g.fill(cx - spread, cy - spread, cx - spread + 1, cy - spread + 4, col);
             g.fill(cx + spread - 3, cy - spread, cx + spread + 1, cy - spread + 1, col);
@@ -1036,16 +1314,16 @@ public class GoggleAssemblyMinigame {
         int drawY = mouseY - 28;
         if (step == Step.SOLDER) {
             int jitter = solderingDrag ? (int) (Math.sin(elapsedSeconds * 45.0f) * 1.0f) : 0;
-            blitPartSprite(g, 3, 0, drawX + jitter, drawY, 32); // Soldering iron / cautin
+            blitToolSprite(g, 0, 0, drawX + jitter, drawY, 32); // Soldering iron / cautin
         } else {
-            blitPartSprite(g, 0, 1, drawX, drawY, 32); // Screwdriver / calibration wrench
+            blitToolSprite(g, 1, 0, drawX, drawY, 32); // Screwdriver / calibration wrench
         }
     }
 
-    private void blitPartSprite(GuiGraphics g, int col, int row, int x, int y, int drawSize) {
+    private void blitToolSprite(GuiGraphics g, int col, int row, int x, int y, int drawSize) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        g.blit(TEX_ASSEMBLY_PARTS, x, y, drawSize, drawSize, col * 16.0f, row * 16.0f, 16, 16, 64, 32);
+        g.blit(TEX_TOOLS_AND_FX, x, y, drawSize, drawSize, col * 16.0f, row * 16.0f, 16, 16, 64, 32);
     }
 
     private void renderCompleteOverlay(GuiGraphics g, Font font, int mx, int my) {
@@ -1098,17 +1376,8 @@ public class GoggleAssemblyMinigame {
         return lx >= WORK_X && lx <= WORK_X + WORK_W && ly >= WORK_Y && ly <= WORK_Y + WORK_H;
     }
 
-    private boolean isFlashlightBlueprint() {
-        return blueprintId != null && blueprintId.contains("flashlight");
-    }
-
-    private int getBlueprintAccentColor() {
-        if (blueprintId.contains("thermal")) return 0xFFFF8833;
-        if (blueprintId.contains("hydro")) return 0xFF33D4FF;
-        if (blueprintId.contains("bio")) return 0xFFFFBF33;
-        if (blueprintId.contains("pro_modular")) return 0xFFB366FF;
-        if (blueprintId.contains("flashlight")) return 0xFFFFF2B2;
-        return 0xFF4CE07A;
+    private static boolean isPointInBox(int px, int py, int x, int y, int w, int h) {
+        return px >= x && px <= x + w && py >= y && py <= y + h;
     }
 
     private void spawnSparks(float x, float y, int count, int color) {
@@ -1123,11 +1392,6 @@ public class GoggleAssemblyMinigame {
         return Math.max(min, Math.min(max, v));
     }
 
-    private static void drawMountHole(GuiGraphics g, int x, int y) {
-        g.fill(x, y, x + 4, y + 4, 0xFFB89B49);
-        g.fill(x + 1, y + 1, x + 3, y + 3, 0xFF0E1410);
-    }
-
     private static void drawPixelLine(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
         int dx = x1 - x0;
         int dy = y1 - y0;
@@ -1140,21 +1404,6 @@ public class GoggleAssemblyMinigame {
             int px = x0 + (dx * i) / steps;
             int py = y0 + (dy * i) / steps;
             g.fill(px - 1, py - 1, px + 2, py + 2, color);
-        }
-    }
-
-    private static void drawDashedRect(GuiGraphics g, int x, int y, int w, int h, int color, int phase) {
-        for (int i = 0; i < w; i++) {
-            if (((i + phase) / 3) % 2 == 0) {
-                g.fill(x + i, y, x + i + 1, y + 1, color);
-                g.fill(x + i, y + h - 1, x + i + 1, y + h, color);
-            }
-        }
-        for (int j = 0; j < h; j++) {
-            if (((j + phase) / 3) % 2 == 0) {
-                g.fill(x, y + j, x + 1, y + j + 1, color);
-                g.fill(x + w - 1, y + j, x + w, y + j + 1, color);
-            }
         }
     }
 
