@@ -528,8 +528,11 @@ public class ThermalEntityPainter {
         return result;
     }
 
-    /** Call from RenderLevelStageEvent.AFTER_BLOCK_ENTITIES / WorldRenderEvents.AFTER_ENTITIES */
+    /** Call from RenderLevelStageEvent.AFTER_BLOCK_ENTITIES / WorldRenderEvents.BEFORE_BLOCK_OUTLINE */
     public static void captureAndComposite(PoseStack poseStack) {
+        if (dev.itsrealperson.vision_core.client.cctv.CoreFeedManager.isRenderingFeed) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {
             maskValidThisFrame = false;

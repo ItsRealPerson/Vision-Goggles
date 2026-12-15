@@ -189,10 +189,7 @@ public class TacticalRadialScreen extends Screen {
                     0xFFFFFF55,
                     ModItems.TACTICAL_FLASHLIGHT.get().getDefaultInstance(),
                     true,
-                    () -> {
-                        NetworkManager.INSTANCE.sendToServer(new ToggleFlashlightPacket());
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_SWITCH.get(), 1.0F));
-                    }
+                    () -> NetworkManager.INSTANCE.sendToServer(new ToggleFlashlightPacket())
             ));
         }
 

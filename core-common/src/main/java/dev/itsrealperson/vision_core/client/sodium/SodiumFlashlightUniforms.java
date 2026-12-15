@@ -42,7 +42,6 @@ public class SodiumFlashlightUniforms {
         if (VisionShadowMapRenderer.INSTANCE.renderingShadowPass) {
             if (locs[LOC_COUNT] != -1) GL20.glUniform1i(locs[LOC_COUNT], 0);
             if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
-            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -52,7 +51,6 @@ public class SodiumFlashlightUniforms {
         if (effectiveCount == 0) {
             GL20.glUniform1i(locs[LOC_COUNT], 0);
             if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
-            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -60,7 +58,6 @@ public class SodiumFlashlightUniforms {
         if (!hasLightData) {
             GL20.glUniform1i(locs[LOC_COUNT], 0);
             if (locs[LOC_SHADOW_COUNT] != -1) GL20.glUniform1i(locs[LOC_SHADOW_COUNT], 0);
-            if (locs[LOC_SHADOW_ATLAS] != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 

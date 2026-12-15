@@ -91,7 +91,7 @@
   "message.vision_goggles.flashlight_mode.focused": "§eLinterna: §fHaz Focalizado",
   "message.vision_goggles.flashlight_mode.wide": "§eLinterna: §fHaz Amplio (Flood)",
   "message.vision_goggles.flashlight_mode.close": "§eLinterna: §fRáfaga Corta (Burst)",
-  "message.vision_goggles.fully_charged": "§eDevice is already fully charged!",
+  "message.vision_goggles.fully_charged": "§e¡El dispositivo ya está completamente cargado!",
   "item.vision_goggles.installation_script": "Script de Instalación",
   "item.vision_goggles.programmable_module": "Módulo Programable",
   "item.vision_goggles.tactical_flashlight": "Linterna Táctica",
@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combina Módulo Programable + Script de Instalación en Modificar.",
   "gui.vision_goggles.manual.station.controls.title": "Controles Principales",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Toque: Visor | [N] Mantener: Rueda | [V]+Rueda: Zoom | [L]/[K]: Luz",
-  "key.vision_goggles.mark_target": "Mark Biometric Target"
+  "key.vision_goggles.mark_target": "Marcar Objetivo Biométrico",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Shader pack de Iris/Oculus activo: afecta a la linterna dinámica, el humo 3D y los visores de addons. Puedes desactivar este aviso en la configuración.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Avisar incompatibilidad de shaders",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Muestra un aviso único por sesión cuando hay un shader pack de Iris/Oculus activo.",
+  "config.vision_goggles.accept_server_lua_scripts": "Aceptar scripts Lua del servidor",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Permite que servidores multijugador sincronicen scripts Lua seguros de HUD/visor.",
+  "subtitles.vision_goggles.visor_on": "Visor encendido",
+  "subtitles.vision_goggles.visor_off": "Visor apagado",
+  "subtitles.vision_goggles.blip": "Pitido táctico",
+  "subtitles.vision_goggles.sonar": "Pulso de sonar",
+  "subtitles.vision_goggles.flashlight_switch": "Clic de linterna",
+  "subtitles.vision_goggles.flashlight_mode": "Cambio de modo de linterna",
+  "gui.vision_goggles.manual.prev": "< Ant.",
+  "gui.vision_goggles.manual.next": "Sig. >"
 }

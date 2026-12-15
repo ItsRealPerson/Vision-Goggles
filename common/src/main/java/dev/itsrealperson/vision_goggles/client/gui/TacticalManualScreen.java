@@ -99,9 +99,9 @@ public class TacticalManualScreen extends Screen {
                 Component.translatable("gui.vision_goggles.manual.tab.station"), b -> selectTab(TAB_STATION)));
 
         this.btnPrev = this.addRenderableWidget(new ManualButton(x + 8, y + GUI_H - 22, 54, 14,
-                Component.literal("< Prev"), b -> { if (modulePage > 0) modulePage--; updateNavState(); }));
+                Component.translatable("gui.vision_goggles.manual.prev"), b -> { if (modulePage > 0) modulePage--; updateNavState(); }));
         this.btnNext = this.addRenderableWidget(new ManualButton(x + 66, y + GUI_H - 22, 54, 14,
-                Component.literal("Next >"), b -> { if (modulePage < 1) modulePage++; updateNavState(); }));
+                Component.translatable("gui.vision_goggles.manual.next"), b -> { if (modulePage < 1) modulePage++; updateNavState(); }));
 
         this.addRenderableWidget(new ManualButton(x + GUI_W - 62, y + GUI_H - 22, 54, 14,
                 Component.translatable("gui.done"), b -> this.onClose()));

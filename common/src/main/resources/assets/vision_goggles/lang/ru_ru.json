@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "Отметить биометрическую цель"
+  "key.vision_goggles.mark_target": "Отметить биометрическую цель",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Активен шейдерпак Iris/Oculus: динамический фонарик, 3D-дым и визоры аддонов затронуты. Отключить предупреждение можно в настройках.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Предупреждать о несовместимости шейдеров",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Показывать предупреждение раз за сессию при активном шейдерпаке Iris/Oculus.",
+  "config.vision_goggles.accept_server_lua_scripts": "Принимать Lua-скрипты сервера",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Разрешить серверам синхронизировать безопасные Lua-скрипты HUD/визора.",
+  "subtitles.vision_goggles.visor_on": "Визор включается",
+  "subtitles.vision_goggles.visor_off": "Визор выключается",
+  "subtitles.vision_goggles.blip": "Тактический сигнал",
+  "subtitles.vision_goggles.sonar": "Импульс сонара",
+  "subtitles.vision_goggles.flashlight_switch": "Щелчок фонарика",
+  "subtitles.vision_goggles.flashlight_mode": "Смена режима фонарика",
+  "gui.vision_goggles.manual.prev": "< Назад",
+  "gui.vision_goggles.manual.next": "Далее >"
 }

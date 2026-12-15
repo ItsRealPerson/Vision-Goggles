@@ -7,6 +7,7 @@ import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.api.ClientSuppression;
 import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
 import dev.itsrealperson.vision_core.client.IrisCompat;
+import dev.itsrealperson.vision_core.client.cctv.CoreFeedManager;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -264,6 +265,7 @@ public final class VolumetricBeamRenderer {
      * finishes rendering and before hand/HUD rendering.
      */
     public static void render(Camera camera, float partialTick, Matrix4f projectionMatrix) {
+        if (CoreFeedManager.isRenderingFeed) return;
         if (initFailed || camera == null || projectionMatrix == null) return;
         if (!RenderSystem.isOnRenderThread()) return;
 

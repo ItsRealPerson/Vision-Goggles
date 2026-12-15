@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "Marquer la cible biométrique"
+  "key.vision_goggles.mark_target": "Marquer la cible biométrique",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Pack de shaders Iris/Oculus actif : la lampe dynamique, la fumée 3D et les viseurs d'addons sont affectés. Désactivable dans la config.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Avertir incompatibilité shaders",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Affiche un avertissement une fois par session lorsqu'un pack de shaders Iris/Oculus est actif.",
+  "config.vision_goggles.accept_server_lua_scripts": "Accepter les scripts Lua du serveur",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Autorise les serveurs multijoueurs à synchroniser des scripts Lua HUD/viseur sécurisés.",
+  "subtitles.vision_goggles.visor_on": "Viseur allumé",
+  "subtitles.vision_goggles.visor_off": "Viseur éteint",
+  "subtitles.vision_goggles.blip": "Bip tactique",
+  "subtitles.vision_goggles.sonar": "Impulsion sonar",
+  "subtitles.vision_goggles.flashlight_switch": "Clic de lampe torche",
+  "subtitles.vision_goggles.flashlight_mode": "Changement de mode de lampe",
+  "gui.vision_goggles.manual.prev": "< Préc.",
+  "gui.vision_goggles.manual.next": "Suiv. >"
 }

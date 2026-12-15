@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "生体ターゲットをマーク"
+  "key.vision_goggles.mark_target": "生体ターゲットをマーク",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Iris/Oculusシェーダーが有効です：動的ライト、3Dスモーク、アドオンバイザーに影響します。設定でこの警告を無効にできます。",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "シェーダー非互換の警告",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Iris/Oculusシェーダーが有効な場合、セッションごとに1回チャット警告を表示します。",
+  "config.vision_goggles.accept_server_lua_scripts": "サーバーのLuaスクリプトを許可",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "マルチプレイヤーサーバーから安全なLua HUD/バイザースクリプトの同期を許可します。",
+  "subtitles.vision_goggles.visor_on": "バイザー起動",
+  "subtitles.vision_goggles.visor_off": "バイザー停止",
+  "subtitles.vision_goggles.blip": "タクティカルUI操作音",
+  "subtitles.vision_goggles.sonar": "ソナーパルス",
+  "subtitles.vision_goggles.flashlight_switch": "ライトのスイッチ音",
+  "subtitles.vision_goggles.flashlight_mode": "ライトのモード切替",
+  "gui.vision_goggles.manual.prev": "< 前へ",
+  "gui.vision_goggles.manual.next": "次へ >"
 }

@@ -265,8 +265,8 @@ public class VisionGogglesItem extends Item implements GeoItem, CustomReequipIte
                         WARMUP_TICKS.remove(uuid);
                         cleanUpEffect(player);
                         player.level().playSound(null, player.blockPosition(),
-                                dev.itsrealperson.vision_goggles.registry.ModSounds.FLASHLIGHT_SWITCH.get(),
-                                net.minecraft.sounds.SoundSource.PLAYERS, 0.8f, 0.65f);
+                                net.minecraft.sounds.SoundEvents.FIRE_EXTINGUISH,
+                                net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.6f);
                         player.displayClientMessage(
                                 net.minecraft.network.chat.Component.translatable("message.vision_goggles.water_short_circuit")
                                         .withStyle(net.minecraft.ChatFormatting.AQUA),
@@ -319,6 +319,14 @@ public class VisionGogglesItem extends Item implements GeoItem, CustomReequipIte
                     WARMUP_TICKS.remove(uuid);
                     cleanUpEffect(player);
                     UNDERWATER_TICKS.remove(uuid);
+                    player.level().playSound(null, player.blockPosition(),
+                            dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(),
+                            net.minecraft.sounds.SoundSource.PLAYERS, 0.5f, 0.55f);
+                    player.displayClientMessage(
+                            net.minecraft.network.chat.Component.translatable("message.vision_goggles.low_battery")
+                                    .withStyle(net.minecraft.ChatFormatting.RED),
+                            true
+                    );
                 }
             } else {
                 nbt.putBoolean(ModConstants.TAG_ACTIVE, false);
@@ -326,6 +334,14 @@ public class VisionGogglesItem extends Item implements GeoItem, CustomReequipIte
                 WARMUP_TICKS.remove(uuid);
                 cleanUpEffect(player);
                 UNDERWATER_TICKS.remove(uuid);
+                player.level().playSound(null, player.blockPosition(),
+                        dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(),
+                        net.minecraft.sounds.SoundSource.PLAYERS, 0.5f, 0.55f);
+                player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable("message.vision_goggles.low_battery")
+                                .withStyle(net.minecraft.ChatFormatting.RED),
+                        true
+                );
             }
         } else {
             UNDERWATER_TICKS.remove(uuid);

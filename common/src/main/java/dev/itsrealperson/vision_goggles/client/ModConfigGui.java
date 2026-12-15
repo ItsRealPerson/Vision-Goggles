@@ -164,6 +164,12 @@ public class ModConfigGui {
                 .setSaveConsumer(v -> ModConfig.client.acceptServerLuaScripts = v)
                 .build());
 
+        client.addEntry(entryBuilder.startBooleanToggle(Component.translatable("config.vision_goggles.warn_shader_pack_incompatibility"), ModConfig.shouldWarnShaderPackIncompatibility())
+                .setDefaultValue(true)
+                .setTooltip(Component.translatable("config.vision_goggles.warn_shader_pack_incompatibility.tooltip"))
+                .setSaveConsumer(v -> ModConfig.client.warnShaderPackIncompatibility = v)
+                .build());
+
         // ─────────────────────────────────────────────────────────────────────
         // HUD CATEGORY — visible to all players
         // ─────────────────────────────────────────────────────────────────────

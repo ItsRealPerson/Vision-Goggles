@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
 import dev.itsrealperson.vision_core.client.IrisCompat;
+import dev.itsrealperson.vision_core.client.cctv.CoreFeedManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -28,6 +29,8 @@ import org.lwjgl.opengl.GL30;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Real-time 4x4 shadow map atlas renderer (2048x2048 = up to 16 closest active flashlights, 512x512 per tile,
@@ -77,6 +80,7 @@ public final class VisionShadowMapRenderer {
     private int fboId = 0;
     private int depthTexId = 0;
     private int dummyShadowTexId = 0;
+    private int lastBoundShadowTexId = -1;
     private boolean fboFailed = false;
 
     private final VanillaTerrainShadowBackend vanillaBackend = new VanillaTerrainShadowBackend();
@@ -179,6 +183,12 @@ public final class VisionShadowMapRenderer {
     private final boolean[] tileDirty = new boolean[MAX_SHADOW_LIGHTS];
     private final boolean[] tileShouldRender = new boolean[MAX_SHADOW_LIGHTS];
     private final int[] viewportBuf = new int[4];
+    private final List<LivingEntity> movingEntitiesScratch = new ArrayList<>(32);
+    private boolean movingEntitiesCollected = false;
+
+    public void resetFrameBindState() {
+        lastBoundShadowTexId = -1;
+    }
 
     private VisionShadowMapRenderer() {
         for (int i = 0; i < MAX_SHADOW_LIGHTS; i++) {
@@ -404,6 +414,9 @@ public final class VisionShadowMapRenderer {
     }
 
     public void doRenderShadowPass(LevelRenderer lr, double camX, double camY, double camZ) {
+        if (CoreFeedManager.isRenderingFeed) {
+            return;
+        }
         if (!enabled || lr == null || fboFailed) {
             active = false;
             shadowCount = 0;
@@ -448,6 +461,42 @@ public final class VisionShadowMapRenderer {
             return;
         }
 
+        long currentTick = (mc.level != null) ? mc.level.getGameTime() : 0L;
+
+        // Assign persistent sticky tiles & determine dirty tiles BEFORE touching any OpenGL state
+        assignStickyTiles(count, selectedIdx, dynamicBudget, camX, camY, camZ, candToTile);
+
+        movingEntitiesCollected = false;
+        movingEntitiesScratch.clear();
+        try {
+            for (int rank = 0; rank < count; rank++) {
+                int tile = candToTile[rank];
+                tileDirty[rank] = (tile >= 0) && isTileDirty(mc, tile, selectedIdx[rank], camX, camY, camZ, currentTick);
+            }
+        } finally {
+            movingEntitiesScratch.clear();
+            movingEntitiesCollected = false;
+        }
+
+        float emaMs = FlashlightVisibility.getEmaFrameTimeMs();
+        int qualityTier = FlashlightVisibility.getQualityTier();
+        int priorityTiles = resolvePriorityTilesPerFrame(emaMs, qualityTier);
+        int extraDirtyTiles = resolveExtraDirtyTilesPerFrame(emaMs, qualityTier);
+        int dirtyToRender = selectDirtyTiles(count, tileDirty, tileShouldRender, priorityTiles, extraDirtyTiles);
+
+        // Zero-GL fast path: all assigned tiles are cached and up to date
+        if (dirtyToRender == 0) {
+            for (int rank = 0; rank < count; rank++) {
+                int tile = candToTile[rank];
+                if (tile < 0) continue;
+                applyCachedTileData(tile, selectedIdx[rank], camX, camY, camZ);
+            }
+            finalizeUnusedTiles(dynamicBudget);
+            this.shadowCount = count;
+            this.active = true;
+            return;
+        }
+
         // Guard: if rendering into a secondary FBO (e.g. CCTV monitor sub-pass), skip shadow pass
         // to avoid GPU waste and corrupting the secondary FBO/viewport/matrices.
         int prevDrawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -478,11 +527,11 @@ public final class VisionShadowMapRenderer {
         boolean prevScissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
 
         TerrainShadowBackend backend = sodiumBackend.isAvailable() ? sodiumBackend : vanillaBackend;
-        long currentTick = (mc.level != null) ? mc.level.getGameTime() : 0L;
 
         this.active = false;
         this.shadowCount = 0;
         this.renderingShadowPass = true;
+        this.lastBoundShadowTexId = -1;
 
         try {
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
@@ -495,35 +544,13 @@ public final class VisionShadowMapRenderer {
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GL11.glPolygonOffset(POLYGON_OFFSET_FACTOR, POLYGON_OFFSET_UNITS);
 
-            // Assign persistent sticky tiles so walking past stationary lights never triggers chain invalidations
-            assignStickyTiles(count, selectedIdx, dynamicBudget, camX, camY, camZ, candToTile);
-
-            // Evaluate which assigned tiles are dirty (in closest-first candidate rank order),
-            // then scale dirty-tile refresh budget dynamically with FPS
-            for (int rank = 0; rank < count; rank++) {
-                int tile = candToTile[rank];
-                tileDirty[rank] = (tile >= 0) && isTileDirty(mc, tile, selectedIdx[rank], camX, camY, camZ, currentTick);
-            }
-            float emaMs = FlashlightVisibility.getEmaFrameTimeMs();
-            int qualityTier = FlashlightVisibility.getQualityTier();
-            int priorityTiles = resolvePriorityTilesPerFrame(emaMs, qualityTier);
-            int extraDirtyTiles = resolveExtraDirtyTilesPerFrame(emaMs, qualityTier);
-            selectDirtyTiles(count, tileDirty, tileShouldRender, priorityTiles, extraDirtyTiles);
-
             for (int rank = 0; rank < count; rank++) {
                 int tile = candToTile[rank];
                 if (tile < 0) continue;
                 int lightIdx = selectedIdx[rank];
                 renderOneTile(mc, backend, tile, lightIdx, tileShouldRender[rank], camX, camY, camZ, currentTick);
             }
-            for (int tile = 0; tile < MAX_SHADOW_LIGHTS; tile++) {
-                if (!tileUsed[tile]) {
-                    shadowLightIndices[tile] = -1;
-                    if (tile >= dynamicBudget) {
-                        tileCache[tile].invalidate();
-                    }
-                }
-            }
+            finalizeUnusedTiles(dynamicBudget);
 
             this.shadowCount = count;
             this.active = true;
@@ -561,6 +588,51 @@ public final class VisionShadowMapRenderer {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
             GlStateManager._viewport(viewportBuf[0], viewportBuf[1], viewportBuf[2], viewportBuf[3]);
+        }
+    }
+
+    private void finalizeUnusedTiles(int dynamicBudget) {
+        for (int tile = 0; tile < MAX_SHADOW_LIGHTS; tile++) {
+            if (!tileUsed[tile]) {
+                shadowLightIndices[tile] = -1;
+                if (tile >= dynamicBudget) {
+                    tileCache[tile].invalidate();
+                }
+            }
+        }
+    }
+
+    private void applyCachedTileData(int tile, int lightIdx, double camX, double camY, double camZ) {
+        float px = FlashlightUniforms.getPosX(lightIdx);
+        float py = FlashlightUniforms.getPosY(lightIdx);
+        float pz = FlashlightUniforms.getPosZ(lightIdx);
+
+        scratchDir.set(
+                FlashlightUniforms.getDirX(lightIdx),
+                FlashlightUniforms.getDirY(lightIdx),
+                FlashlightUniforms.getDirZ(lightIdx));
+        if (scratchDir.lengthSquared() < 1e-6f) {
+            scratchDir.set(0, 0, 1);
+        } else {
+            scratchDir.normalize();
+        }
+
+        double wx = camX + px;
+        double wy = camY + py;
+        double wz = camZ + pz;
+        TileCacheState cache = tileCache[tile];
+        if (cache.valid && cache.isCoherentWith(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z)) {
+            float cachedFovRad = computeShadowFovRad(cache.cosOuter);
+            float cachedFar = Math.max(4.0f, cache.range);
+            scratchProj.setPerspective(cachedFovRad, 1.0f, SHADOW_NEAR_PLANE, cachedFar);
+            buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
+                    cache.dx, cache.dy, cache.dz, scratchView);
+            scratchVP.set(scratchProj).mul(scratchView);
+            lightVP[tile].set(scratchVP);
+            shadowLightIndices[tile] = lightIdx;
+            FlashlightUniforms.setShadowData(lightIdx, tile, scratchVP);
+        } else {
+            shadowLightIndices[tile] = -1;
         }
     }
 
@@ -676,20 +748,7 @@ public final class VisionShadowMapRenderer {
         TileCacheState cache = tileCache[tile];
 
         if (!shouldRedraw) {
-            if (cache.valid && cache.isCoherentWith(wx, wy, wz, scratchDir.x, scratchDir.y, scratchDir.z)) {
-                float cachedFovRad = computeShadowFovRad(cache.cosOuter);
-                float cachedFar = Math.max(4.0f, cache.range);
-                scratchProj.setPerspective(cachedFovRad, 1.0f, near, cachedFar);
-                buildLightViewMatrix((float) (cache.wx - camX), (float) (cache.wy - camY), (float) (cache.wz - camZ),
-                        cache.dx, cache.dy, cache.dz, scratchView);
-                scratchVP.set(scratchProj).mul(scratchView);
-                lightVP[tile].set(scratchVP);
-                shadowLightIndices[tile] = lightIdx;
-                FlashlightUniforms.setShadowData(lightIdx, tile, scratchVP);
-            } else {
-                // Deferred initial/reassigned render: keep shadowTile = -1 until its round-robin turn
-                shadowLightIndices[tile] = -1;
-            }
+            applyCachedTileData(tile, lightIdx, camX, camY, camZ);
             return;
         }
 
@@ -743,33 +802,49 @@ public final class VisionShadowMapRenderer {
     }
 
     /**
-     * Checks if any visible {@link LivingEntity} is moving, rotating, or swinging inside the
-     * stationary light's shadow cone so the cached tile refreshes smoothly at full FPS.
+     * Prefilters visible moving/rotating/swinging {@link LivingEntity} instances once per frame
+     * so checking up to 16 cached shadow tiles does not re-iterate {@code level.entitiesForRendering()}.
      */
-    private static boolean hasMovingEntityInCone(Minecraft mc, double wx, double wy, double wz,
-                                                 float dx, float dy, float dz,
-                                                 float range, float cosOuter) {
+    private void ensureMovingEntitiesCollected(Minecraft mc) {
+        if (movingEntitiesCollected) return;
+        movingEntitiesCollected = true;
         ClientLevel level = mc.level;
-        if (level == null) return false;
-
+        if (level == null) return;
         Entity camEntity = mc.getCameraEntity();
         boolean firstPerson = mc.options.getCameraType().isFirstPerson();
-        double maxRange = range + 4.0;
-        double maxRangeSq = maxRange * maxRange;
-        double minCos = cosOuter - 0.20;
-
         for (Entity e : level.entitiesForRendering()) {
             if (e.isInvisible()) continue;
             if (!(e instanceof LivingEntity living)) continue;
             if (firstPerson && (living == mc.player || living == camEntity)) continue;
-
             boolean moving = Math.abs(living.getX() - living.xOld) > 1e-4
                     || Math.abs(living.getY() - living.yOld) > 1e-4
                     || Math.abs(living.getZ() - living.zOld) > 1e-4
                     || Math.abs(living.getYRot() - living.yRotO) > 0.5f
                     || living.swinging;
-            if (!moving) continue;
+            if (moving) {
+                movingEntitiesScratch.add(living);
+            }
+        }
+    }
 
+    /**
+     * Checks if any visible {@link LivingEntity} is moving, rotating, or swinging inside the
+     * stationary light's shadow cone so the cached tile refreshes smoothly at full FPS.
+     */
+    private boolean hasMovingEntityInCone(Minecraft mc, double wx, double wy, double wz,
+                                          float dx, float dy, float dz,
+                                          float range, float cosOuter) {
+        ensureMovingEntitiesCollected(mc);
+        int count = movingEntitiesScratch.size();
+        if (count == 0) return false;
+
+        Entity camEntity = mc.getCameraEntity();
+        double maxRange = range + 4.0;
+        double maxRangeSq = maxRange * maxRange;
+        double minCos = cosOuter - 0.20;
+
+        for (int i = 0; i < count; i++) {
+            LivingEntity living = movingEntitiesScratch.get(i);
             double rx = living.getX() - wx;
             double ry = (living.getY() + living.getBbHeight() * 0.5) - wy;
             double rz = living.getZ() - wz;
@@ -923,19 +998,20 @@ public final class VisionShadowMapRenderer {
      * @return true if a valid shadow atlas is active for this frame.
      */
     public boolean bindShadowAtlas() {
+        boolean wantReal = !renderingShadowPass && active && shadowCount > 0 && depthTexId > 0;
+        int targetTex = wantReal ? depthTexId : ensureDummyShadowTex();
+        if (targetTex <= 0) {
+            return false;
+        }
+        if (targetTex == lastBoundShadowTexId) {
+            return wantReal;
+        }
         int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         try {
-            if (!renderingShadowPass && active && shadowCount > 0 && depthTexId > 0) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTexId);
-                return true;
-            }
-            int dummy = ensureDummyShadowTex();
-            if (dummy > 0) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, dummy);
-            }
-            return false;
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + SHADOW_TEX_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, targetTex);
+            lastBoundShadowTexId = targetTex;
+            return wantReal;
         } catch (Throwable ignored) {
             return false;
         } finally {
@@ -1009,6 +1085,7 @@ public final class VisionShadowMapRenderer {
         fboFailed = false;
         active = false;
         shadowCount = 0;
+        lastBoundShadowTexId = -1;
     }
 
     private boolean ensureDepthFbo() {

@@ -106,7 +106,17 @@ public class ToggleNVGPacket {
                         }
 
                         if (!nbt.contains(ModConstants.TAG_BATTERY)) nbt.putFloat(ModConstants.TAG_BATTERY, max);
-                        if (nbt.getFloat(ModConstants.TAG_BATTERY) <= 0) newState = false;
+                        if (nbt.getFloat(ModConstants.TAG_BATTERY) <= 0) {
+                            newState = false;
+                            player.level().playSound(null, player.blockPosition(),
+                                    dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(),
+                                    net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, 0.5f);
+                            player.displayClientMessage(
+                                    net.minecraft.network.chat.Component.translatable("message.vision_goggles.low_battery")
+                                            .withStyle(net.minecraft.ChatFormatting.RED),
+                                    true
+                            );
+                        }
                     }
                 }
                 boolean wasActive = nbt.getBoolean(ModConstants.TAG_ACTIVE);

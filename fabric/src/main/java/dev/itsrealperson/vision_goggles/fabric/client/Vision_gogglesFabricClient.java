@@ -18,7 +18,10 @@ public final class Vision_gogglesFabricClient implements ClientModInitializer {
     public void onInitializeClient() {
         ModClient.init();
         ThermalEntityPainter.init();
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> ThermalEntityPainter.captureAndComposite(context.matrixStack()));
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, hitResult) -> {
+            ThermalEntityPainter.captureAndComposite(context.matrixStack());
+            return true;
+        });
         FabricLayerRegistry.init();
         VisionGogglesGeoRenderer renderer = new VisionGogglesGeoRenderer();
         net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.DynamicItemRenderer wrapped = (stack, mode, matrices, vertexConsumers, light, overlay) -> {

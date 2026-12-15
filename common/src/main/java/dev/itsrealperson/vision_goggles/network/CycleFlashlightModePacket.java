@@ -59,6 +59,11 @@ public class CycleFlashlightModePacket {
             if (!cycled) {
                 ItemStack flashlight = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getAnyHeldFlashlight(player);
                 if (!flashlight.isEmpty() && flashlight.getItem() instanceof dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem) {
+                    if (dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getBattery(flashlight) <= 0) {
+                        player.level().playSound(null, player.blockPosition(), dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(), net.minecraft.sounds.SoundSource.PLAYERS, 0.3f, 0.5f);
+                        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.vision_goggles.low_battery").withStyle(net.minecraft.ChatFormatting.RED), true);
+                        return;
+                    }
                     int currentId = dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.getMode(flashlight);
                     FlashlightMode nextMode = FlashlightMode.byId(currentId).next();
                     int next = nextMode.id;

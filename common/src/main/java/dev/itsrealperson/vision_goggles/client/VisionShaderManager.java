@@ -238,7 +238,9 @@ public class VisionShaderManager {
     }
 
     private static void warnIfShaderPackActiveOnce(Player player) {
-        if (warnedIrisThisSession || player == null || !IrisCompat.isShaderPackInUse()) {
+        if (warnedIrisThisSession || player == null
+                || !dev.itsrealperson.vision_goggles.util.ModConfig.shouldWarnShaderPackIncompatibility()
+                || !IrisCompat.isShaderPackInUse()) {
             return;
         }
         warnedIrisThisSession = true;

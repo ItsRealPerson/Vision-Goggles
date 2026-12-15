@@ -85,36 +85,41 @@ public class TacticalFlashlightItem extends Item implements CustomReequipItem {
         if (player.isCrouching()) {
             // Shift + Right Click: Equip to Curios body/chest slot!
             if (dev.itsrealperson.vision_goggles.util.PlatformMethods.equipFlashlight(player, stack)) {
-                level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_GENERIC, SoundSource.PLAYERS, 0.8f, 1.2f);
+                if (!level.isClientSide) {
+                    level.playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_GENERIC, SoundSource.PLAYERS, 0.8f, 1.2f);
+                }
                 return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
             }
-            // If already full, cycle modes
-            int currentMode = getMode(stack);
-            FlashlightMode next = FlashlightMode.byId(currentMode).next();
-            int nextMode = next.id;
-            stack.getOrCreateTag().putInt(ModConstants.TAG_FLASHLIGHT_MODE, nextMode);
-            level.playSound(null, player.blockPosition(), ModSounds.FLASHLIGHT_MODE.get(), SoundSource.PLAYERS, 0.6f, 1.0f + nextMode * 0.1f);
-
-            if (level.isClientSide) {
-                FlashlightMode fMode = FlashlightMode.byId(nextMode);
-                player.displayClientMessage(Component.translatable("message.vision_goggles.flashlight_mode." + fMode.name), true);
+            // If already full, cycle modes (server-authoritative sound & feedback)
+            if (!level.isClientSide) {
+                if (getBattery(stack) <= 0) {
+                    level.playSound(null, player.blockPosition(), ModSounds.BLIP.get(), SoundSource.PLAYERS, 0.3f, 0.5f);
+                    player.displayClientMessage(Component.translatable("message.vision_goggles.low_battery").withStyle(ChatFormatting.RED), true);
+                    return InteractionResultHolder.sidedSuccess(stack, false);
+                }
+                int currentMode = getMode(stack);
+                FlashlightMode next = FlashlightMode.byId(currentMode).next();
+                int nextMode = next.id;
+                stack.getOrCreateTag().putInt(ModConstants.TAG_FLASHLIGHT_MODE, nextMode);
+                level.playSound(null, player.blockPosition(), ModSounds.FLASHLIGHT_MODE.get(), SoundSource.PLAYERS, 0.6f, 1.0f + nextMode * 0.1f);
+                player.displayClientMessage(Component.translatable("message.vision_goggles.flashlight_mode." + next.name), true);
             }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         } else {
-            // Toggle active
-            toggle(stack, player);
+            // Toggle active (server-authoritative sound & state)
+            if (!level.isClientSide) {
+                toggle(stack, player);
+            }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
     }
 
     public static void toggle(ItemStack stack, Player player) {
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty() || player.level().isClientSide) return;
         float battery = getBattery(stack);
         if (battery <= 0) {
             player.level().playSound(null, player.blockPosition(), ModSounds.BLIP.get(), SoundSource.PLAYERS, 0.3f, 0.5f);
-            if (player.level().isClientSide) {
-                player.displayClientMessage(Component.translatable("message.vision_goggles.low_battery").withStyle(ChatFormatting.RED), true);
-            }
+            player.displayClientMessage(Component.translatable("message.vision_goggles.low_battery").withStyle(ChatFormatting.RED), true);
             return;
         }
 

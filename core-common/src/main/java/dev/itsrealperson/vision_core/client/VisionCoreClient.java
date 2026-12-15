@@ -90,6 +90,9 @@ public final class VisionCoreClient {
                                          float partialTick,
                                          Camera camera,
                                          Matrix4f projectionMatrix) {
+        if (CoreFeedManager.isRenderingFeed) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || camera == null) {
             return;

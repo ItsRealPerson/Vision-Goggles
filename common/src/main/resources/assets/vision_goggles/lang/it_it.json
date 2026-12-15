@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "Segna bersaglio biometrico"
+  "key.vision_goggles.mark_target": "Segna bersaglio biometrico",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Shader pack Iris/Oculus attivo: torcia dinamica, fumo 3D e visori addon ne risentono. Puoi disattivare l'avviso nella configurazione.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Avvisa incompatibilità shader",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Mostra un avviso una volta per sessione quando uno shader pack Iris/Oculus è attivo.",
+  "config.vision_goggles.accept_server_lua_scripts": "Accetta script Lua del server",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Consente ai server multigiocatore di sincronizzare script Lua HUD/visore sicuri.",
+  "subtitles.vision_goggles.visor_on": "Visore acceso",
+  "subtitles.vision_goggles.visor_off": "Visore spento",
+  "subtitles.vision_goggles.blip": "Segnale tattico",
+  "subtitles.vision_goggles.sonar": "Impulso sonar",
+  "subtitles.vision_goggles.flashlight_switch": "Scatto della torcia",
+  "subtitles.vision_goggles.flashlight_mode": "Cambio modalità torcia",
+  "gui.vision_goggles.manual.prev": "< Prec.",
+  "gui.vision_goggles.manual.next": "Succ. >"
 }

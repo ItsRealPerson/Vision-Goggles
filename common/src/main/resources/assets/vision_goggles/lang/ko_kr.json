@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "생체 표적 표시"
+  "key.vision_goggles.mark_target": "생체 표적 표시",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Iris/Oculus 셰이더 팩 활성화됨: 동적 손전등, 3D 연막, 애드온 바이저가 영향을 받습니다. 설정에서 이 경고를 끌 수 있습니다.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "셰이더 비호환 경고",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Iris/Oculus 셰이더 팩이 활성화된 경우 세션당 한 번 채팅 경고를 표시합니다.",
+  "config.vision_goggles.accept_server_lua_scripts": "서버 Lua 스크립트 허용",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "멀티플레이어 서버가 샌드박스 Lua HUD/바이저 스크립트를 동기화하도록 허용합니다.",
+  "subtitles.vision_goggles.visor_on": "바이저 켜짐",
+  "subtitles.vision_goggles.visor_off": "바이저 꺼짐",
+  "subtitles.vision_goggles.blip": "전술 UI 신호음",
+  "subtitles.vision_goggles.sonar": "소나 펄스",
+  "subtitles.vision_goggles.flashlight_switch": "손전등 딸깍 소리",
+  "subtitles.vision_goggles.flashlight_mode": "손전등 모드 전환",
+  "gui.vision_goggles.manual.prev": "< 이전",
+  "gui.vision_goggles.manual.next": "다음 >"
 }

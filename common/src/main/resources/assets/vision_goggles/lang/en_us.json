@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "Mark Biometric Target"
+  "key.vision_goggles.mark_target": "Mark Biometric Target",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Active Iris/Oculus shader pack detected: dynamic flashlights, 3D smoke, and addon visors are affected. You can disable this warning in client config.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Warn on Shader Pack Incompatibility",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Show a once-per-session chat warning when an Iris/Oculus shader pack is active.",
+  "config.vision_goggles.accept_server_lua_scripts": "Accept Server Lua Scripts",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Allow multiplayer servers to sync sandboxed Lua HUD/visor scripts to your client.",
+  "subtitles.vision_goggles.visor_on": "Visor powers on",
+  "subtitles.vision_goggles.visor_off": "Visor powers off",
+  "subtitles.vision_goggles.blip": "Tactical UI blip",
+  "subtitles.vision_goggles.sonar": "Sonar pulse",
+  "subtitles.vision_goggles.flashlight_switch": "Flashlight clicks",
+  "subtitles.vision_goggles.flashlight_mode": "Flashlight mode switches",
+  "gui.vision_goggles.manual.prev": "< Prev",
+  "gui.vision_goggles.manual.next": "Next >"
 }

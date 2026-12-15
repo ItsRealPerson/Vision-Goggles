@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "Oznacz cel biometryczny"
+  "key.vision_goggles.mark_target": "Oznacz cel biometryczny",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] Aktywny pakiet shaderów Iris/Oculus: dynamiczna latarka, dym 3D i wizjery dodatków są ograniczone. Ostrzeżenie można wyłączyć w konfiguracji.",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "Ostrzegaj o niezgodności shaderów",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "Wyświetla ostrzeżenie raz na sesję, gdy aktywny jest pakiet shaderów Iris/Oculus.",
+  "config.vision_goggles.accept_server_lua_scripts": "Akceptuj skrypty Lua serwera",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "Pozwala serwerom wieloosobowym synchronizować bezpieczne skrypty Lua HUD/wizjera.",
+  "subtitles.vision_goggles.visor_on": "Wizjer włącza się",
+  "subtitles.vision_goggles.visor_off": "Wizjer wyłącza się",
+  "subtitles.vision_goggles.blip": "Taktyczny sygnał",
+  "subtitles.vision_goggles.sonar": "Impuls sonaru",
+  "subtitles.vision_goggles.flashlight_switch": "Kliknięcie latarki",
+  "subtitles.vision_goggles.flashlight_mode": "Zmiana trybu latarki",
+  "gui.vision_goggles.manual.prev": "< Poprz.",
+  "gui.vision_goggles.manual.next": "Nast. >"
 }

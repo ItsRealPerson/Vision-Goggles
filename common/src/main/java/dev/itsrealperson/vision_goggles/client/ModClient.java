@@ -12,6 +12,8 @@ import dev.itsrealperson.vision_goggles.client.hud.DurabilityModule;
 import dev.itsrealperson.vision_goggles.client.hud.GogglesStatusModule;
 
 public class ModClient {
+    private static boolean warnedShaderPackThisSession = false;
+
     public static void init() {
         BlockEntityRendererRegistry.register(ModBlockEntities.MODIFICATION_STATION_BE.get(), ModificationStationRenderer::new);
         MenuRegistry.registerScreenFactory(ModMenus.MODIFICATION_STATION_MENU.get(), ModificationStationScreen::new);
@@ -20,7 +22,20 @@ public class ModClient {
                 dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI::isNightVisionActive);
         VisionRenderer.init();
         ClientLuaUploadCommand.init();
+        dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_JOIN.register(player -> {
+            if (!warnedShaderPackThisSession
+                    && dev.itsrealperson.vision_goggles.util.ModConfig.shouldWarnShaderPackIncompatibility()
+                    && dev.itsrealperson.vision_core.client.IrisCompat.isShaderPackInUse()) {
+                warnedShaderPackThisSession = true;
+                player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable("message.vision_goggles.shader_pack_warning")
+                                .withStyle(net.minecraft.ChatFormatting.YELLOW),
+                        false
+                );
+            }
+        });
         dev.architectury.event.events.client.ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
+            warnedShaderPackThisSession = false;
             dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts();
             dev.itsrealperson.vision_goggles.util.ModConfig.restoreLocalCommonConfig();
             ThermalEntityPainter.clearThermalCache();

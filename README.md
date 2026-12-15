@@ -27,6 +27,7 @@ Vision Goggles 2.0.0 is a tactical optics and lighting mod featuring custom GLSL
 - **Java:** `17`
 - **Loaders:** Minecraft Forge `1.20.1` or Fabric Loader + Fabric API `1.20.1`
 - **Required Dependencies:**
+  - **Vision Core (`>= 2.0.0`)**
   - Architectury API
   - Cloth Config
   - GeckoLib 4
@@ -34,7 +35,15 @@ Vision Goggles 2.0.0 is a tactical optics and lighting mod featuring custom GLSL
 - **Optional Integrations:**
   - **JEI** (Just Enough Items) — *Assemble* & *Modify* recipe categories
   - **Sodium / Embeddium** — Dynamic flashlight chunk & entity shader support
-  - **Iris / Oculus** — Automatic shaderpack detection with crash-safe bypass for vision modes. **Note:** Dynamic flashlight (Tactical Flashlight & Flashlight Module) does **not** work when an Iris/Oculus shaderpack is active.
+  - **Iris / Oculus** — Automatic shaderpack detection with crash-safe bypass and a once-per-session in-game warning (toggleable in client config). **Incompatibility Notice:** Active Iris/Oculus shaderpacks override the rendering pipeline and affect the **dynamic flashlight** (Tactical Flashlight & Flashlight Module), **3D volumetric smoke**, and **addon visors**.
+
+---
+
+## Documentation & Wiki
+
+- **Wiki (English):** [Vision Goggles Wiki (EN)](https://github.com/ItsRealPerson/Vision-Goggles/wiki)
+- **Wiki (Español):** [Wiki de Vision Goggles (ES)](https://github.com/ItsRealPerson/Vision-Goggles/wiki/Inicio)
+- **Developer API:** [`API.md`](API.md) | **Lua Scripting Reference:** [`LUA_API_REFERENCE.md`](LUA_API_REFERENCE.md)
 
 ---
 

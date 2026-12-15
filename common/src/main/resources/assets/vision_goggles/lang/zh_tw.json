@@ -251,5 +251,18 @@
   "gui.vision_goggles.manual.station.lua.desc": "Combine Programmable Module + Installation Script in Modify tab.",
   "gui.vision_goggles.manual.station.controls.title": "Core Keybinds",
   "gui.vision_goggles.manual.station.controls.desc": "[N] Tap: Flip | [N] Hold: Radial | [V]+Wheel: Zoom | [L]: Light | [K]: Mode",
-  "key.vision_goggles.mark_target": "標記生物目標"
+  "key.vision_goggles.mark_target": "標記生物目標",
+  "message.vision_goggles.shader_pack_warning": "[Vision Goggles] 偵測到已啟用 Iris/Oculus 光影包：動態手電筒、3D 煙霧及附屬護目鏡會受影響。可在用戶端設定中關閉此提示。",
+  "config.vision_goggles.warn_shader_pack_incompatibility": "光影包不相容警告",
+  "config.vision_goggles.warn_shader_pack_incompatibility.tooltip": "啟用 Iris/Oculus 光影包時，每次工作階段在聊天室顯示一次提示。",
+  "config.vision_goggles.accept_server_lua_scripts": "接受伺服器 Lua 腳本",
+  "config.vision_goggles.accept_server_lua_scripts.tooltip": "允許連線伺服器向用戶端同步沙盒化的 Lua HUD/護目鏡腳本。",
+  "subtitles.vision_goggles.visor_on": "護目鏡開啟",
+  "subtitles.vision_goggles.visor_off": "護目鏡關閉",
+  "subtitles.vision_goggles.blip": "戰術介面提示音",
+  "subtitles.vision_goggles.sonar": "聲納脈衝",
+  "subtitles.vision_goggles.flashlight_switch": "手電筒開關聲",
+  "subtitles.vision_goggles.flashlight_mode": "手電筒模式切換",
+  "gui.vision_goggles.manual.prev": "< 上頁",
+  "gui.vision_goggles.manual.next": "下頁 >"
 }

@@ -214,6 +214,7 @@ public class VisionRenderer {
                 } else if (!radialMenuOpened && (System.currentTimeMillis() - nKeyHoldStart > 220L)) {
                     if (hasHelmet || dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
                         radialMenuOpened = true;
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.35F, 0.35F));
                         mc.setScreen(new dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen());
                     }
                 }
@@ -230,14 +231,12 @@ public class VisionRenderer {
             while (ModKeyMappings.toggleFlashlightKey.consumeClick()) {
                 if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
                     NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.ToggleFlashlightPacket());
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_SWITCH.get(), 1.0F));
                 }
             }
 
             while (ModKeyMappings.cycleFlashlightModeKey.consumeClick()) {
                 if (dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen.hasFlashlightAvailable(mc.player)) {
                     NetworkManager.INSTANCE.sendToServer(new dev.itsrealperson.vision_goggles.network.CycleFlashlightModePacket());
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.FLASHLIGHT_MODE.get(), 1.0F));
                 }
             }
 

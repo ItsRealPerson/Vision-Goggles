@@ -182,7 +182,7 @@ public class SodiumShaderPatcher {
         }
         String targetVanilla = "diffuseColor *= v_Color;";
         if (src.contains(targetVanilla)) {
-            String patchedVanilla = "diffuseColor.rgb *= min(v_Color.rgb + v_VisionBiomeTint.rgb * applyVisionFlashlight(vec3(0.0)), vec3(1.2)); // VISION_FLASHLIGHT";
+            String patchedVanilla = "diffuseColor.rgb *= min(v_Color.rgb + v_VisionBiomeTint.rgb * applyVisionFlashlight(vec3(0.0)), vec3(1.2)); diffuseColor.a *= v_Color.a; // VISION_FLASHLIGHT";
             src = src.replace(targetVanilla, patchedVanilla);
         }
 

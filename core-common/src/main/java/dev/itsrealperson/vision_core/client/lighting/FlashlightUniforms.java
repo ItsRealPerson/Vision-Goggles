@@ -75,7 +75,16 @@ public class FlashlightUniforms {
     private static final Int2ObjectOpenHashMap<int[]> VANILLA_UNIFORM_CACHE = new Int2ObjectOpenHashMap<>();
     private static final float[] IVIEW_ROT_MAT_SCRATCH = new float[9];
     private static final float[] MAT4_SCRATCH = new float[16];
+    private static final Vector3f SCRATCH_DIR = new Vector3f();
+    private static final Vector3f SCRATCH_RIGHT = new Vector3f();
+    private static final Vector3f SCRATCH_UP = new Vector3f();
+    private static int[] sortOrderScratch = new int[INITIAL_CAPACITY];
+    private static float[] sortScoresScratch = new float[INITIAL_CAPACITY];
+    private static float[] compactScratch = new float[INITIAL_CAPACITY * FLOATS_PER_LIGHT];
+    private static int cachedCookieTexId = -1;
     private static int configuredCookieTexId = -1;
+    private static boolean cookieBoundThisFrame = false;
+    private static boolean lightDataBoundThisFrame = false;
 
     public static final org.joml.Quaternionf currentCamRot = new org.joml.Quaternionf();
 
@@ -107,6 +116,9 @@ public class FlashlightUniforms {
     public static void beginUpdate(org.joml.Quaternionf camRot) {
         currentCount = 0;
         gpuBufferDirty = true;
+        lightDataBoundThisFrame = false;
+        cookieBoundThisFrame = false;
+        VisionShadowMapRenderer.INSTANCE.resetFrameBindState();
         if (camRot != null) {
             currentCamRot.set(camRot);
         }
@@ -240,35 +252,31 @@ public class FlashlightUniforms {
 
         float physRange = computePhysRange(effectiveCosOuter);
 
-        Vector3f normDir = new Vector3f(dir);
-        if (normDir.lengthSquared() > 1.0e-6f) {
-            normDir.normalize();
+        SCRATCH_DIR.set(dir);
+        if (SCRATCH_DIR.lengthSquared() > 1.0e-6f) {
+            SCRATCH_DIR.normalize();
         } else {
-            normDir.set(0.0f, 0.0f, 1.0f);
+            SCRATCH_DIR.set(0.0f, 0.0f, 1.0f);
         }
-        Vector3f orthoRight = new Vector3f();
-        Vector3f orthoUp = new Vector3f();
-        orthonormalizeBasis(normDir, up, orthoRight, orthoUp);
+        orthonormalizeBasis(SCRATCH_DIR, up, SCRATCH_RIGHT, SCRATCH_UP);
 
         int flags = (isLocal ? FLAG_LOCAL : 0) | (isWall ? FLAG_WALL : 0);
         packLight(pos.x(), pos.y(), pos.z(), physRange,
-                  normDir.x(), normDir.y(), normDir.z(), effectiveCosOuter,
-                  orthoRight.x(), orthoRight.y(), orthoRight.z(), cosInner,
-                  orthoUp.x(), orthoUp.y(), orthoUp.z(), centerRange,
+                  SCRATCH_DIR.x(), SCRATCH_DIR.y(), SCRATCH_DIR.z(), effectiveCosOuter,
+                  SCRATCH_RIGHT.x(), SCRATCH_RIGHT.y(), SCRATCH_RIGHT.z(), cosInner,
+                  SCRATCH_UP.x(), SCRATCH_UP.y(), SCRATCH_UP.z(), centerRange,
                   cr, cg, cb, intensity,
                   -1.0f, inWater ? 1.0f : 0.0f, computeTanOuter(effectiveCosOuter), (float) flags);
     }
 
     public static void addCustomSpot(Vector3f pos, Vector3f dir, Vector3f color, float coneInner, float coneOuter, float range, float intensity) {
-        Vector3f normDir = new Vector3f(dir);
-        if (normDir.lengthSquared() > 1.0e-6f) {
-            normDir.normalize();
+        SCRATCH_DIR.set(dir);
+        if (SCRATCH_DIR.lengthSquared() > 1.0e-6f) {
+            SCRATCH_DIR.normalize();
         } else {
-            normDir.set(0.0f, -1.0f, 0.0f);
+            SCRATCH_DIR.set(0.0f, -1.0f, 0.0f);
         }
-        Vector3f right = new Vector3f();
-        Vector3f up = new Vector3f();
-        computeOrthonormalBasis(normDir, right, up);
+        computeOrthonormalBasis(SCRATCH_DIR, SCRATCH_RIGHT, SCRATCH_UP);
 
         float cosOuter = coneInner;
         float cosInner = coneOuter;
@@ -283,7 +291,7 @@ public class FlashlightUniforms {
                     FlashlightVisibility.getActiveCamY() + pos.y(),
                     FlashlightVisibility.getActiveCamZ() + pos.z()
             );
-            Vec3 dirVec = new Vec3(normDir.x(), normDir.y(), normDir.z());
+            Vec3 dirVec = new Vec3(SCRATCH_DIR.x(), SCRATCH_DIR.y(), SCRATCH_DIR.z());
             float cullRange = (range > 0.05f) ? range : physRange;
             if (!FlashlightVisibility.isConeVisible(activeFrustum, worldOrigin, dirVec, cullRange, outerRad)) {
                 return;
@@ -291,9 +299,9 @@ public class FlashlightUniforms {
         }
 
         packLight(pos.x(), pos.y(), pos.z(), physRange,
-                  normDir.x(), normDir.y(), normDir.z(), cosOuter,
-                  right.x(), right.y(), right.z(), cosInner,
-                  up.x(), up.y(), up.z(), range,
+                  SCRATCH_DIR.x(), SCRATCH_DIR.y(), SCRATCH_DIR.z(), cosOuter,
+                  SCRATCH_RIGHT.x(), SCRATCH_RIGHT.y(), SCRATCH_RIGHT.z(), cosInner,
+                  SCRATCH_UP.x(), SCRATCH_UP.y(), SCRATCH_UP.z(), range,
                   color.x(), color.y(), color.z(), intensity,
                   -1.0f, 0.0f, computeTanOuter(cosOuter), (float) FLAG_IR);
     }
@@ -376,8 +384,12 @@ public class FlashlightUniforms {
         }
         int n = currentCount;
         int outCount = Math.min(n, cap);
-        Integer[] order = new Integer[n];
-        float[] scores = new float[n];
+        if (sortOrderScratch.length < n) {
+            sortOrderScratch = new int[n];
+            sortScoresScratch = new float[n];
+        }
+        int[] order = sortOrderScratch;
+        float[] scores = sortScoresScratch;
         for (int i = 0; i < n; i++) {
             order[i] = i;
             float px = getPosX(i);
@@ -386,9 +398,25 @@ public class FlashlightUniforms {
             float distSq = px * px + py * py + pz * pz;
             scores[i] = isLocal(i) ? (distSq * 0.05f) : distSq;
         }
-        Arrays.sort(order, (a, b) -> Float.compare(scores[a], scores[b]));
+        // Primitive Shell sort (zero boxing / zero allocations)
+        for (int gap = n >> 1; gap > 0; gap >>= 1) {
+            for (int i = gap; i < n; i++) {
+                int idxVal = order[i];
+                float scoreVal = scores[idxVal];
+                int j = i;
+                while (j >= gap && Float.compare(scores[order[j - gap]], scoreVal) > 0) {
+                    order[j] = order[j - gap];
+                    j -= gap;
+                }
+                order[j] = idxVal;
+            }
+        }
 
-        float[] compacted = new float[outCount * FLOATS_PER_LIGHT];
+        int totalFloats = outCount * FLOATS_PER_LIGHT;
+        if (compactScratch.length < totalFloats) {
+            compactScratch = new float[totalFloats];
+        }
+        float[] compacted = compactScratch;
         for (int k = 0; k < outCount; k++) {
             int srcBase = order[k] * FLOATS_PER_LIGHT;
             int dstBase = k * FLOATS_PER_LIGHT;
@@ -396,7 +424,7 @@ public class FlashlightUniforms {
                 compacted[dstBase + f] = lightDataBuffer.get(srcBase + f);
             }
         }
-        for (int f = 0; f < compacted.length; f++) {
+        for (int f = 0; f < totalFloats; f++) {
             lightDataBuffer.put(f, compacted[f]);
         }
         currentCount = outCount;
@@ -496,6 +524,9 @@ public class FlashlightUniforms {
         if (currentCount <= 0 || lightDataBuffer == null || capacity <= 0) {
             return false;
         }
+        if (lightDataTexId > 0 && !gpuBufferDirty && gpuTexCapacity == capacity && lightDataBoundThisFrame) {
+            return true;
+        }
         int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         try {
             if (lightDataTexId == 0) {
@@ -540,6 +571,7 @@ public class FlashlightUniforms {
                 GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
                 gpuBufferDirty = false;
             }
+            lightDataBoundThisFrame = true;
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -571,7 +603,10 @@ public class FlashlightUniforms {
         capacity = 0;
         currentCount = 0;
         gpuBufferDirty = false;
+        lightDataBoundThisFrame = false;
+        cookieBoundThisFrame = false;
         VANILLA_UNIFORM_CACHE.clear();
+        cachedCookieTexId = -1;
         configuredCookieTexId = -1;
     }
 
@@ -595,23 +630,29 @@ public class FlashlightUniforms {
         return locs;
     }
 
-    /** Binds the optical flashlight cookie texture to GL_TEXTURE12 and restores the previous active texture unit and unit 0 binding. */
+    /** Binds the optical flashlight cookie texture to GL_TEXTURE12 once per frame and restores active texture state. */
     public static boolean bindCookieTexture() {
+        if (cachedCookieTexId > 0 && cookieBoundThisFrame) {
+            return true;
+        }
         int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        int prevTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.getTextureManager() == null) return false;
-            AbstractTexture tex = mc.getTextureManager().getTexture(COOKIE_TEXTURE);
-            if (tex == null) return false;
-            int texId = tex.getId();
-            if (texId <= 0) return false;
-
-            // If getTexture() triggered a lazy upload on unit 0, restore unit 0 immediately
-            if (GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != prevTex0) {
-                GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-                GlStateManager._bindTexture(prevTex0);
+            int texId = cachedCookieTexId;
+            if (texId <= 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                int prevTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+                Minecraft mc = Minecraft.getInstance();
+                if (mc == null || mc.getTextureManager() == null) return false;
+                AbstractTexture tex = mc.getTextureManager().getTexture(COOKIE_TEXTURE);
+                if (tex == null) return false;
+                texId = tex.getId();
+                // If getTexture() triggered a lazy upload on unit 0, restore unit 0 immediately
+                if (GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != prevTex0) {
+                    GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+                    GlStateManager._bindTexture(prevTex0);
+                }
+                if (texId <= 0) return false;
+                cachedCookieTexId = texId;
             }
 
             GlStateManager._activeTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
@@ -624,6 +665,7 @@ public class FlashlightUniforms {
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
                 configuredCookieTexId = texId;
             }
+            cookieBoundThisFrame = true;
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -650,7 +692,6 @@ public class FlashlightUniforms {
             int locCount = locs[U_LIGHT_COUNT];
             if (locCount != -1) GL20.glUniform1i(locCount, 0);
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
-            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -661,7 +702,6 @@ public class FlashlightUniforms {
         if (effectiveCount == 0) {
             GL20.glUniform1i(locCount, 0);
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
-            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 
@@ -669,7 +709,6 @@ public class FlashlightUniforms {
         if (!hasLightData) {
             GL20.glUniform1i(locCount, 0);
             if (locShadowCount != -1) GL20.glUniform1i(locShadowCount, 0);
-            if (locShadowAtlas != -1) VisionShadowMapRenderer.INSTANCE.bindShadowAtlas();
             return;
         }
 

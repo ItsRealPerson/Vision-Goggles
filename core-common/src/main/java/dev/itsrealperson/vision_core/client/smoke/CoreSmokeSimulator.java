@@ -266,7 +266,15 @@ public final class CoreSmokeSimulator {
             double ny = puff.y + puff.vy;
             double nz = puff.z + puff.vz;
 
-            if (solidTester == null || !solidTester.isSolid(Mth.floor(nx), Mth.floor(ny), Mth.floor(nz))) {
+            int curBx = Mth.floor(puff.x);
+            int curBy = Mth.floor(puff.y);
+            int curBz = Mth.floor(puff.z);
+            int newBx = Mth.floor(nx);
+            int newBy = Mth.floor(ny);
+            int newBz = Mth.floor(nz);
+
+            boolean crossedBlock = (newBx != curBx) || (newBy != curBy) || (newBz != curBz);
+            if (!crossedBlock || solidTester == null || !solidTester.isSolid(newBx, newBy, newBz)) {
                 puff.x = nx;
                 puff.y = ny;
                 puff.z = nz;
