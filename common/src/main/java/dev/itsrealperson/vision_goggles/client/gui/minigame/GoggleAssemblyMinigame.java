@@ -602,25 +602,28 @@ public class GoggleAssemblyMinigame {
         }
 
         // Target bay coordinates over the central chassis (strictly clear of side trays, zero overlap)
+        boolean isDatalink = (profile.type() == AssemblyMinigameType.DATALINK);
+        float bayCenterY = isDatalink ? (centerY + 9.0f) : centerY;
         if (n == 1) {
             targetX[0] = centerX;
-            targetY[0] = centerY;
+            targetY[0] = bayCenterY;
         } else if (n == 2) {
             targetX[0] = centerX - 28;
-            targetY[0] = centerY;
+            targetY[0] = bayCenterY;
             targetX[1] = centerX + 28;
-            targetY[1] = centerY;
+            targetY[1] = bayCenterY;
         } else if (n == 3) {
-            if (profile.horizontalChassis()) {
-                // Tactical flashlight cutaway: 3 horizontal bays along the barrel
-                targetX[0] = centerX - 42;
-                targetY[0] = centerY;
+            if (profile.horizontalChassis() || isDatalink) {
+                // Tactical flashlight cutaway or Data-Link bay: 3 horizontal bays inside main chassis body
+                float stepX = isDatalink ? 38.0f : 42.0f;
+                targetX[0] = centerX - stepX;
+                targetY[0] = bayCenterY;
                 targetX[1] = centerX;
-                targetY[1] = centerY;
-                targetX[2] = centerX + 42;
-                targetY[2] = centerY;
+                targetY[1] = bayCenterY;
+                targetX[2] = centerX + stepX;
+                targetY[2] = bayCenterY;
             } else {
-                // Specialized goggles/drones/datalinks: 2 upper bays + 1 lower power bay
+                // Specialized goggles/drones: 2 upper bays + 1 lower power bay
                 targetX[0] = CHASSIS_OFF_X + 35 * 2;
                 targetY[0] = CHASSIS_OFF_Y + 18 * 2;
                 targetX[1] = CHASSIS_OFF_X + 61 * 2;
@@ -632,9 +635,9 @@ public class GoggleAssemblyMinigame {
             // 4..12+ ingredients: crisp centered grid strictly inside central chassis bay area
             int cols = (n <= 4) ? 2 : (n <= 6 ? 3 : 4);
             int rows = (n + cols - 1) / cols;
-            float colStep = (cols == 2) ? 46.0f : (cols == 3 ? 40.0f : 32.0f);
-            float rowStep = (rows <= 2) ? (cols == 4 ? 34.0f : 36.0f) : 28.0f;
-            float gridCenterY = (overflow > 0 && overflow <= 4) ? (centerY - 10.0f) : centerY;
+            float colStep = (cols == 2) ? 44.0f : (cols == 3 ? 38.0f : 32.0f);
+            float rowStep = (rows <= 2) ? (isDatalink ? 30.0f : 32.0f) : 29.0f;
+            float gridCenterY = (overflow > 0 && overflow <= 4) ? (centerY - 10.0f) : bayCenterY;
             for (int i = 0; i < n; i++) {
                 int r = i / cols;
                 int c = i % cols;
@@ -665,8 +668,8 @@ public class GoggleAssemblyMinigame {
     private void initDroneRotorsLayout() {
         rotorX[0] = WORK_X + 46;            rotorY[0] = WORK_Y + 32;
         rotorX[1] = WORK_X + WORK_W - 46;   rotorY[1] = WORK_Y + 32;
-        rotorX[2] = WORK_X + 46;            rotorY[2] = WORK_Y + WORK_H - 36;
-        rotorX[3] = WORK_X + WORK_W - 46;   rotorY[3] = WORK_Y + WORK_H - 36;
+        rotorX[2] = WORK_X + 46;            rotorY[2] = WORK_Y + WORK_H - 40;
+        rotorX[3] = WORK_X + WORK_W - 46;   rotorY[3] = WORK_Y + WORK_H - 40;
         for (int i = 0; i < ROTOR_COUNT; i++) {
             rotorRpm[i] = 0.0f;
             rotorAngle[i] = i * 0.7f;
@@ -1351,8 +1354,8 @@ public class GoggleAssemblyMinigame {
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         g.blit(profile.chassisTexture(), mx + CHASSIS_OFF_X, my + CHASSIS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
 
-        // Blueprint-colored status LED on top center of goggle chassis
-        if (!profile.horizontalChassis()) {
+        // Blueprint-colored status LED on top center of goggle chassis only
+        if (TEX_CHASSIS_GOGGLES.equals(profile.chassisTexture())) {
             g.fill(mx + CHASSIS_OFF_X + 46 * 2, my + CHASSIS_OFF_Y + 10 * 2,
                     mx + CHASSIS_OFF_X + 50 * 2, my + CHASSIS_OFF_Y + 12 * 2, profile.accentColor());
         }

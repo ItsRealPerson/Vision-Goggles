@@ -239,41 +239,54 @@ class GoggleAssemblyMinigameTest {
     }
 
     @Test
-    void multiItemRecipesSixToEightHaveZeroOverlapAndStayInsideWorkArea() {
+    void multiItemRecipesOneToNineHaveZeroOverlapAndStayInsideChassisAndWorkArea() {
         GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(GoggleAssemblyMinigame.SoundPlayer.NOOP);
         float half = GoggleAssemblyMinigame.PART_SIZE * 0.5f;
 
-        for (int count = 6; count <= 8; count++) {
-            game.startHeadless("modular_goggles", count, null);
-            assertEquals(count, game.getPartCount());
+        String dlId = "test_datalink_bounds";
+        ResourceLocation chassis = new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png");
+        ResourceLocation finalTex = new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_hydro_goggles.png");
+        VisionGogglesClientAPI.registerAssemblyMinigameProfile(dlId, AssemblyMinigameType.DATALINK, chassis, finalTex, 0xFF00E5FF, 3);
 
-            for (int i = 0; i < count; i++) {
-                float px = game.getPartX(i);
-                float py = game.getPartY(i);
-                float tx = game.getTargetX(i);
-                float ty = game.getTargetY(i);
+        for (String bp : new String[]{"modular_goggles", "tactical_flashlight", dlId}) {
+            for (int count = 1; count <= 9; count++) {
+                game.startHeadless(bp, count, null);
+                assertEquals(count, game.getPartCount());
 
-                // Strictly inside workbench mat
-                assertTrue(px - half >= GoggleAssemblyMinigame.WORK_X, "Tray left out of bounds for n=" + count + " idx=" + i);
-                assertTrue(px + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Tray right out of bounds for n=" + count + " idx=" + i);
-                assertTrue(py - half >= GoggleAssemblyMinigame.WORK_Y, "Tray top out of bounds for n=" + count + " idx=" + i);
-                assertTrue(py + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Tray bottom out of bounds for n=" + count + " idx=" + i);
+                for (int i = 0; i < count; i++) {
+                    float px = game.getPartX(i);
+                    float py = game.getPartY(i);
+                    float tx = game.getTargetX(i);
+                    float ty = game.getTargetY(i);
 
-                assertTrue(tx - half >= GoggleAssemblyMinigame.WORK_X, "Target left out of bounds for n=" + count + " idx=" + i);
-                assertTrue(tx + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Target right out of bounds for n=" + count + " idx=" + i);
-                assertTrue(ty - half >= GoggleAssemblyMinigame.WORK_Y, "Target top out of bounds for n=" + count + " idx=" + i);
-                assertTrue(ty + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Target bottom out of bounds for n=" + count + " idx=" + i);
+                    // Strictly inside workbench mat
+                    assertTrue(px - half >= GoggleAssemblyMinigame.WORK_X, "Tray left out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(px + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Tray right out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(py - half >= GoggleAssemblyMinigame.WORK_Y, "Tray top out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(py + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Tray bottom out of bounds for " + bp + " n=" + count + " idx=" + i);
 
-                // Pairwise non-overlap: tray-tray, target-target, and tray-target
-                for (int j = 0; j < count; j++) {
-                    if (i != j) {
-                        assertFalse(boxesOverlap(px, py, game.getPartX(j), game.getPartY(j), GoggleAssemblyMinigame.PART_SIZE),
-                                "Tray overlap for n=" + count + " between " + i + " and " + j);
-                        assertFalse(boxesOverlap(tx, ty, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
-                                "Target overlap for n=" + count + " between " + i + " and " + j);
+                    assertTrue(tx - half >= GoggleAssemblyMinigame.WORK_X, "Target left out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(tx + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Target right out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(ty - half >= GoggleAssemblyMinigame.WORK_Y, "Target top out of bounds for " + bp + " n=" + count + " idx=" + i);
+                    assertTrue(ty + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Target bottom out of bounds for " + bp + " n=" + count + " idx=" + i);
+
+                    // Data-Link chassis body (y=12..45 at 2x -> Y=74..140) must contain all target guides for n<=8
+                    if (dlId.equals(bp) && count <= 8) {
+                        assertTrue(ty - half >= 74.0f, "Data-Link target top protrudes above chassis for n=" + count + " idx=" + i + " (top=" + (ty - half) + ")");
+                        assertTrue(ty + half <= 140.0f, "Data-Link target bottom protrudes below chassis for n=" + count + " idx=" + i + " (bot=" + (ty + half) + ")");
                     }
-                    assertFalse(boxesOverlap(px, py, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
-                            "Tray/target overlap for n=" + count + " tray=" + i + " target=" + j);
+
+                    // Pairwise non-overlap: tray-tray, target-target, and tray-target
+                    for (int j = 0; j < count; j++) {
+                        if (i != j) {
+                            assertFalse(boxesOverlap(px, py, game.getPartX(j), game.getPartY(j), GoggleAssemblyMinigame.PART_SIZE),
+                                    "Tray overlap for " + bp + " n=" + count + " between " + i + " and " + j);
+                            assertFalse(boxesOverlap(tx, ty, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
+                                    "Target overlap for " + bp + " n=" + count + " between " + i + " and " + j);
+                        }
+                        assertFalse(boxesOverlap(px, py, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
+                                "Tray/target overlap for " + bp + " n=" + count + " tray=" + i + " target=" + j);
+                    }
                 }
             }
         }
