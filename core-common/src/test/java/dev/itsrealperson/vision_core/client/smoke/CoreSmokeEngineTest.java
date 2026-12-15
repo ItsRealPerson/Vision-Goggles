@@ -209,6 +209,10 @@ class CoreSmokeEngineTest {
         int midAlpha = (CoreSmokeRenderer.sampleRadialSmokePixelAbgr(0.86f, 0.5f) >>> 24) & 0xFF;
         assertTrue(midAlpha > 10 && midAlpha < 245, "Expected feathered mid-ring alpha, got " + midAlpha);
         assertEquals(0, (CoreSmokeRenderer.sampleRadialSmokePixelAbgr(0.02f, 0.02f) >>> 24) & 0xFF);
+        int centerLum = CoreSmokeRenderer.sampleRadialSmokePixelAbgr(0.5f, 0.5f) & 0xFF;
+        int lowerRimLum = CoreSmokeRenderer.sampleRadialSmokePixelAbgr(0.5f, 0.82f) & 0xFF;
+        assertTrue(centerLum > lowerRimLum + 20,
+                "Expected visible 3D dome shading contrast between center (" + centerLum + ") and lower rim (" + lowerRimLum + ")");
     }
 
     @Test
@@ -246,5 +250,43 @@ class CoreSmokeEngineTest {
             assertEquals(0.45f, p.g, EPS);
             assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_B, p.b, EPS);
         }
+    }
+
+    @Test
+    void immersionColorMatchesRedGreenYellowPurpleAndBlendsOverlap() {
+        CoreSmokeSimulator.SolidBlockTester flatFloor = (bx, by, bz) -> by < 0;
+        float[][] colors = {
+                {0.92f, 0.24f, 0.22f}, // RED
+                {0.25f, 0.85f, 0.34f}, // GREEN
+                {0.96f, 0.84f, 0.20f}, // YELLOW
+                {0.68f, 0.28f, 0.90f}, // PURPLE
+                {CoreSmokeSimulator.DEFAULT_SMOKE_R, CoreSmokeSimulator.DEFAULT_SMOKE_G, CoreSmokeSimulator.DEFAULT_SMOKE_B} // NEUTRAL
+        };
+        for (int idx = 0; idx < colors.length; idx++) {
+            CoreSmokeSimulator sim = new CoreSmokeSimulator(1000L + idx);
+            float[] rgb = colors[idx];
+            for (int tick = 0; tick < 25; tick++) {
+                sim.advancePuffs(flatFloor);
+                sim.emitSmokePuffs(idx + 1, 0.0, 0.0, 0.0, true, 1.0f, rgb[0], rgb[1], rgb[2], flatFloor);
+            }
+            float[] sample = sim.sampleSmokeImmersion(new Vec3(0.0, 1.6, 0.0));
+            assertTrue(sample[3] >= 0.85f, "Expected strong immersion inside cloud " + idx + ", got " + sample[3]);
+            assertEquals(rgb[0], sample[0], 1.0e-3f, "Red channel mismatch for color " + idx);
+            assertEquals(rgb[1], sample[1], 1.0e-3f, "Green channel mismatch for color " + idx);
+            assertEquals(rgb[2], sample[2], 1.0e-3f, "Blue channel mismatch for color " + idx);
+        }
+
+        // Overlapping green and yellow clouds at the same origin blend to intermediate RGB
+        CoreSmokeSimulator overlap = new CoreSmokeSimulator(2026L);
+        for (int tick = 0; tick < 25; tick++) {
+            overlap.advancePuffs(flatFloor);
+            overlap.emitSmokePuffs(10, 0.0, 0.0, 0.0, true, 1.0f, 0.25f, 0.85f, 0.34f, flatFloor);
+            overlap.emitSmokePuffs(11, 0.0, 0.0, 0.0, true, 1.0f, 0.96f, 0.84f, 0.20f, flatFloor);
+        }
+        float[] blended = overlap.sampleSmokeImmersion(new Vec3(0.0, 1.6, 0.0));
+        assertTrue(blended[3] >= 0.95f);
+        assertTrue(blended[0] > 0.40f && blended[0] < 0.80f, "Expected blended R between green & yellow, got " + blended[0]);
+        assertTrue(blended[1] > 0.80f && blended[1] < 0.88f, "Expected blended G near 0.845, got " + blended[1]);
+        assertTrue(blended[2] > 0.21f && blended[2] < 0.33f, "Expected blended B between green & yellow, got " + blended[2]);
     }
 }

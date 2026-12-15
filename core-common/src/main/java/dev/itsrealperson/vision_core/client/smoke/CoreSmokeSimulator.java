@@ -590,11 +590,35 @@ public final class CoreSmokeSimulator {
      * Computes a smooth {@code [0..1]} immersion alpha at world coordinate {@code (eyeX, eyeY, eyeZ)}.
      */
     public float getSmokeImmersionAlpha(double eyeX, double eyeY, double eyeZ) {
+        return sampleSmokeImmersion(eyeX, eyeY, eyeZ)[3];
+    }
+
+    /**
+     * Samples smoke immersion at {@code eyePos}, returning {@code [r, g, b, alpha]} in {@code [0..1]}
+     * where {@code r, g, b} is the contribution-weighted average RGB tint of puffs enveloping the
+     * camera (falling back to neutral smoke tint when clear).
+     */
+    public float[] sampleSmokeImmersion(Vec3 eyePos) {
+        if (eyePos == null) {
+            return new float[]{DEFAULT_SMOKE_R, DEFAULT_SMOKE_G, DEFAULT_SMOKE_B, 0.0f};
+        }
+        return sampleSmokeImmersion(eyePos.x, eyePos.y, eyePos.z);
+    }
+
+    /**
+     * Samples smoke immersion at world coordinate {@code (eyeX, eyeY, eyeZ)}, returning
+     * {@code [r, g, b, alpha]} in {@code [0..1]}.
+     */
+    public float[] sampleSmokeImmersion(double eyeX, double eyeY, double eyeZ) {
         int count = puffs.size();
         if (count == 0) {
-            return 0.0f;
+            return new float[]{DEFAULT_SMOKE_R, DEFAULT_SMOKE_G, DEFAULT_SMOKE_B, 0.0f};
         }
         float transmittance = 1.0f;
+        float weightSum = 0.0f;
+        float rSum = 0.0f;
+        float gSum = 0.0f;
+        float bSum = 0.0f;
         for (int i = 0; i < count; i++) {
             SmokePuff p = puffs.get(i);
             float alpha = p.computeAlpha(0.0f);
@@ -617,12 +641,25 @@ public final class CoreSmokeSimulator {
             float normDist = (float) (Math.sqrt(distSq) / radius);
             float weight = 1.0f - smoothstep(0.45f, 0.85f, normDist);
             float contribution = Mth.clamp(alpha * weight, 0.0f, 1.0f);
-            transmittance *= (1.0f - contribution);
-            if (transmittance <= 0.005f) {
-                return 1.0f;
+            if (contribution <= 0.0f) {
+                continue;
             }
+            rSum += p.r * contribution;
+            gSum += p.g * contribution;
+            bSum += p.b * contribution;
+            weightSum += contribution;
+            transmittance *= (1.0f - contribution);
         }
-        return Mth.clamp(1.0f - transmittance, 0.0f, 1.0f);
+        float immersion = transmittance <= 0.005f ? 1.0f : Mth.clamp(1.0f - transmittance, 0.0f, 1.0f);
+        if (weightSum <= 1.0e-5f) {
+            return new float[]{DEFAULT_SMOKE_R, DEFAULT_SMOKE_G, DEFAULT_SMOKE_B, immersion};
+        }
+        return new float[]{
+                Mth.clamp(rSum / weightSum, 0.0f, 1.0f),
+                Mth.clamp(gSum / weightSum, 0.0f, 1.0f),
+                Mth.clamp(bSum / weightSum, 0.0f, 1.0f),
+                immersion
+        };
     }
 
     private void enforceCap() {

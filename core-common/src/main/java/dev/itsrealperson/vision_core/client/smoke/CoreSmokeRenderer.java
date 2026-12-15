@@ -184,9 +184,12 @@ public final class CoreSmokeRenderer {
             return 0;
         }
 
-        float topShade = 1.0f - 0.05f * Mth.clamp(dy, -1.0f, 1.0f);
-        float grain = (noise - 0.5f) * 0.07f;
-        float lum = Mth.clamp(0.96f * topShade + grain, 0.86f, 1.0f);
+        // Spherical dome + 2-octave billow shading so overlapping puffs read as 3D rolling smoke
+        // instead of a flat uniform color blob, while preserving 100% opaque core up to r <= 0.56.
+        float dome = (float) Math.sqrt(Math.max(0.0f, 1.0f - r * r * 0.85f));
+        float billow = (noise - 0.5f) * 0.24f;
+        float topShade = -0.09f * Mth.clamp(dy, -1.0f, 1.0f);
+        float lum = Mth.clamp(0.72f + 0.24f * dome + billow + topShade, 0.58f, 1.0f);
 
         int a = Mth.clamp(Math.round(alpha * 255.0f), 0, 255);
         int c = Mth.clamp(Math.round(lum * 255.0f), 0, 255);
@@ -451,10 +454,10 @@ public final class CoreSmokeRenderer {
                     rp.puff.updateCachedLight(packedLight);
                 }
 
-                // Albedo modulated by subtle vertical & per-puff variation; actual ambient darkness
-                // (including True Darkness), daylight, torchlight, and dynamic flashlights are
-                // driven 100% by Minecraft's real Lightmap (Sampler2).
-                float shade = Mth.clamp(0.76f + 0.14f * rp.puff.baseHeight + rp.puff.shadeJitter * 0.6f, 0.72f, 0.92f);
+                // Vertical cloud AO (shadowed ground skirt -> sunlit crown) + per-puff variation for
+                // 3D volumetric depth; ambient darkness, daylight, torchlight, and dynamic flashlights
+                // remain driven 100% by Minecraft's real Lightmap (Sampler2).
+                float shade = Mth.clamp(0.54f + 0.40f * rp.puff.baseHeight + rp.puff.shadeJitter * 1.4f, 0.48f, 0.98f);
                 float r = shade * rp.puff.r;
                 float g = shade * rp.puff.g;
                 float b = shade * rp.puff.b;

@@ -347,4 +347,12 @@ public final class VisionCoreClientAPI {
     public static float getSmokeImmersionAlpha(Vec3 eyePos) {
         return CoreSmokeRenderer.getSimulator().getSmokeImmersionAlpha(eyePos);
     }
+
+    /**
+     * Samples active 3D volumetric smoke immersion at {@code eyePos}, returning {@code [r, g, b, alpha]}
+     * in {@code [0..1]} where {@code r, g, b} is the contribution-weighted RGB tint of overlapping puffs.
+     */
+    public static float[] getSmokeImmersionColor(Vec3 eyePos) {
+        return CoreSmokeRenderer.getSimulator().sampleSmokeImmersion(eyePos);
+    }
 }
