@@ -1220,27 +1220,31 @@ public class GoggleAssemblyMinigame {
         g.pose().translate(0, 0, 350);
 
         // Subtle dark backdrop over container so the centered modal stands out
-        g.fill(0, 0, screenW, screenH, 0xC0101010);
+        g.fill(0, 0, screenW, screenH, 0x900A0C0F);
 
         // Outer Minecraft 3D-beveled industrial gunmetal panel
-        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, 0xFFC6C6C6, 0xFFFFFFFF, 0xFF555555, 0xFF000000);
-        // Vanilla-style recessed frame around the work area
-        drawRecessedBox(g, mx + WORK_X - 1, my + WORK_Y - 1, WORK_W + 2, WORK_H + 2, 0xFF8B8B8B);
+        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, 0xFF2B2F36, 0xFF545B66, 0xFF191C20, 0xFF0E1012);
+        // Corner rivets
+        g.fill(mx + 3, my + 3, mx + 5, my + 5, 0xFF424852);
+        g.fill(mx + MODAL_W - 5, my + 3, mx + MODAL_W - 3, my + 5, 0xFF424852);
+        g.fill(mx + 3, my + MODAL_H - 5, mx + 5, my + MODAL_H - 3, 0xFF424852);
+        g.fill(mx + MODAL_W - 5, my + MODAL_H - 5, mx + MODAL_W - 3, my + MODAL_H - 3, 0xFF424852);
 
         // Title bar (with blueprint accent LED dot & close [X] button)
-        g.fill(mx + 8, my + 8, mx + 12, my + 12, profile.accentColor());
+        g.fill(mx + 10, my + 8, mx + 14, my + 12, profile.accentColor());
         Component title = (resultIcon != null && !resultIcon.isEmpty())
                 ? resultIcon.getHoverName()
                 : Component.translatable("gui.vision_goggles.minigame.title");
-        g.drawString(font, title, mx + 15, my + 6, 0xFF404040, false);
+        g.drawString(font, title, mx + 17, my + 6, 0xFFE6ECF5, true);
 
         boolean hoverClose = mouseX >= mx + MODAL_W - 18 && mouseX <= mx + MODAL_W - 4
                 && mouseY >= my + 4 && mouseY <= my + 16;
         if (step != Step.COMPLETE) {
             drawBevelPanel(g, mx + MODAL_W - 18, my + 4, 13, 12,
-                    hoverClose ? 0xFFA9B4D8 : 0xFF8B8B8B,
-                    0xFFFFFFFF, 0xFF555555, 0xFF000000);
-            g.drawCenteredString(font, "x", mx + MODAL_W - 11, my + 6, hoverClose ? 0xFFFFFFA0 : 0xFF404040);
+                    hoverClose ? 0xFF6B2D2D : 0xFF3A3F48,
+                    hoverClose ? 0xFFA34B4B : 0xFF5E6673,
+                    0xFF181B20, 0xFF0E1012);
+            g.drawCenteredString(font, "x", mx + MODAL_W - 11, my + 6, 0xFFFFFFFF);
         }
 
         // Top 3-step stepper: 1. ENSAMBLAR · 2. SOLDAR · 3. CALIBRAR
@@ -1327,16 +1331,16 @@ public class GoggleAssemblyMinigame {
             boolean done = i < activeIdx;
             boolean current = i == activeIdx;
             if (current) {
-                drawBevelPanel(g, sx, sy, stepW, sh, 0xFFC6C6C6, 0xFFFFFFFF, 0xFF555555, 0xFF000000);
+                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF3B4859, 0xFF6B85A6, 0xFF1F2730, 0xFF0E1012);
             } else if (done) {
-                drawBevelPanel(g, sx, sy, stepW, sh, 0xFFA8B8A0, 0xFFE0F0D8, 0xFF4F5F48, 0xFF000000);
+                drawBevelPanel(g, sx, sy, stepW, sh, 0xFF244732, 0xFF42825B, 0xFF15291D, 0xFF0E1012);
             } else {
-                drawRecessedBox(g, sx, sy, stepW, sh, 0xFF8B8B8B);
+                drawRecessedBox(g, sx, sy, stepW, sh, 0xFF1C1F25);
             }
 
             String prefix = done ? "✓ " : ((i + 1) + ". ");
             String label = prefix + Component.translatable(keys[i]).getString();
-            int textCol = current ? 0xFF404040 : (done ? 0xFF1F5A24 : 0xFF555555);
+            int textCol = current ? 0xFFFFE58F : (done ? 0xFF8CFFAD : 0xFF7B838E);
             g.pose().pushPose();
             g.pose().translate(sx + stepW / 2.0f, sy + 3.5f, 0);
             g.pose().scale(0.72f, 0.72f, 1.0f);
@@ -1361,7 +1365,7 @@ public class GoggleAssemblyMinigame {
         for (int i = 0; i < n; i++) {
             int ox = mx + Math.round(partOriginX[i]) - PART_SIZE / 2;
             int oy = my + Math.round(partOriginY[i]) - PART_SIZE / 2;
-            drawRecessedBox(g, ox, oy, PART_SIZE, PART_SIZE, 0xFF8B8B8B);
+            drawRecessedBox(g, ox, oy, PART_SIZE, PART_SIZE, 0xCC131E18);
         }
 
         float pulse = 0.78f + 0.22f * (float) Math.sin(elapsedSeconds * 6.0f);
@@ -1470,7 +1474,7 @@ public class GoggleAssemblyMinigame {
                 int b = base + i + 1;
                 if (nodeSoldered[a] && nodeSoldered[b]) {
                     drawPixelLine(g, mx + Math.round(nodeX[a]), my + Math.round(nodeY[a]),
-                            mx + Math.round(nodeX[b]), my + Math.round(nodeY[b]), 0xFFC4CAD2);
+                            mx + Math.round(nodeX[b]), my + Math.round(nodeY[b]), 0xFFE8C55A);
                 }
             }
         }
@@ -1817,7 +1821,7 @@ public class GoggleAssemblyMinigame {
         g.pose().pushPose();
         g.pose().translate(mx + 10, my + MODAL_H - 15, 0);
         g.pose().scale(hintScale, hintScale, 1.0f);
-        g.drawString(font, hintComp, 0, 0, 0xFF404040, false);
+        g.drawString(font, hintComp, 0, 0, 0xFFB8C0C8, false);
         g.pose().popPose();
 
         if (step != Step.COMPLETE) {
@@ -1825,7 +1829,7 @@ public class GoggleAssemblyMinigame {
             g.pose().translate(mx + MODAL_W - 10, my + MODAL_H - 15, 0);
             g.pose().scale(escScale, escScale, 1.0f);
             int w = font.width(esc);
-            g.drawString(font, esc, -w, 0, 0xFF555555, false);
+            g.drawString(font, esc, -w, 0, 0xFF7D8794, false);
             g.pose().popPose();
         }
     }
@@ -1869,10 +1873,10 @@ public class GoggleAssemblyMinigame {
 
     private static void drawRecessedBox(GuiGraphics g, int x, int y, int w, int h, int fill) {
         g.fill(x, y, x + w, y + h, fill);
-        g.fill(x, y, x + w - 1, y + 1, 0xFF373737);
-        g.fill(x, y, x + 1, y + h - 1, 0xFF373737);
-        g.fill(x + 1, y + h - 1, x + w, y + h, 0xFFFFFFFF);
-        g.fill(x + w - 1, y + 1, x + w, y + h, 0xFFFFFFFF);
+        g.fill(x, y, x + w - 1, y + 1, 0xFF101215);
+        g.fill(x, y, x + 1, y + h - 1, 0xFF101215);
+        g.fill(x + 1, y + h - 1, x + w, y + h, 0xFF444A54);
+        g.fill(x + w - 1, y + 1, x + w, y + h, 0xFF444A54);
     }
 
     private static void drawBevelPanel(GuiGraphics g, int x, int y, int w, int h, int body, int light, int dark, int outline) {
