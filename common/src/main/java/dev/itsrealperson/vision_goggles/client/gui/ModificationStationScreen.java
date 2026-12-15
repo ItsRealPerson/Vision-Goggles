@@ -12,6 +12,7 @@ import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -125,6 +126,19 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     public boolean isModifyTabActive() {
         return this.menu.getCurrentTab() == ModificationStationMenu.TAB_MODIFY;
+    }
+
+    public boolean isMinigameActive() {
+        return this.assemblyMinigame.isActive();
+    }
+
+    public Rect2i getMinigameBounds() {
+        if (!this.assemblyMinigame.isActive()) {
+            return new Rect2i(0, 0, 0, 0);
+        }
+        int mx = this.assemblyMinigame.getModalX(this.width);
+        int my = this.assemblyMinigame.getModalY(this.height);
+        return new Rect2i(mx, my, GoggleAssemblyMinigame.MODAL_W, GoggleAssemblyMinigame.MODAL_H);
     }
 
     private ModificationStationBlockEntity getStation() {

@@ -17,6 +17,7 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -50,15 +51,34 @@ public class VisionGogglesJeiPluginCommon {
     }
 
     public static void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        // Only expose JEI recipe click area over the progress arrow when the Modify/Repair tab is active
+        // Expose JEI recipe click area only on Modify tab (never during minigame)
+        // and exclude the entire overlay area while the assembly minigame modal is active
+        // so JEI hides its item list/bookmarks and never overlaps or intercepts clicks/tooltips.
         registration.addGuiContainerHandler(ModificationStationScreen.class, new IGuiContainerHandler<>() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas(ModificationStationScreen containerScreen) {
+                if (containerScreen != null && containerScreen.isMinigameActive()) {
+                    Rect2i bounds = containerScreen.getMinigameBounds();
+                    return List.of(
+                        new Rect2i(
+                            Math.max(0, bounds.getX() - 8),
+                            Math.max(0, bounds.getY() - 8),
+                            bounds.getWidth() + 16,
+                            bounds.getHeight() + 16
+                        ),
+                        new Rect2i(0, 0, containerScreen.width, containerScreen.height)
+                    );
+                }
+                return java.util.Collections.emptyList();
+            }
+
             @Override
             public java.util.Collection<IGuiClickableArea> getGuiClickableAreas(
                     ModificationStationScreen containerScreen,
                     double guiMouseX,
                     double guiMouseY
             ) {
-                if (containerScreen != null && containerScreen.isModifyTabActive()) {
+                if (containerScreen != null && !containerScreen.isMinigameActive() && containerScreen.isModifyTabActive()) {
                     return java.util.List.of(
                         IGuiClickableArea.createBasic(88, 43, 16, 14, MODIFICATION_TYPE)
                     );
