@@ -39,6 +39,7 @@ public class ModClient {
             dev.itsrealperson.vision_goggles.scripting.LuaModuleManager.restoreLocalScripts();
             dev.itsrealperson.vision_goggles.util.ModConfig.restoreLocalCommonConfig();
             ThermalEntityPainter.clearThermalCache();
+            TacticalPingManager.clear();
         });
 
         dev.architectury.registry.ReloadListenerRegistry.register(

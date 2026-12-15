@@ -217,42 +217,45 @@ public class VisionHUDOverlay {
     }
 
     /**
-     * Handles the configurable {@code Mark Target} keybind ({@link ModKeyMappings#markTargetKey}) in BIOMETRIC mode:
-     * toggles manual lock-on on the entity under the crosshair (up to effective range), or clears all marks on
-     * Shift+press / empty-space press.
+     * Handles the configurable {@code Mark Target} keybind ({@link ModKeyMappings#markTargetKey}):
+     * in BIOMETRIC mode toggles manual lock-on (or clears marks on Shift+press / empty space),
+     * and broadcasts a multiplayer 3D tactical ping (up to 128m) whenever Vision Goggles are equipped.
      */
     public static void handleMarkTargetKey(Minecraft mc) {
         if (mc == null || mc.player == null || mc.level == null) {
             return;
         }
-        if (!VisionRenderer.isVisorActive() || !VisionRenderer.isVisionModeActive()
-                || VisionRenderer.getCurrentVisionMode() != VisionMode.BIOMETRIC) {
-            return;
-        }
         Player player = mc.player;
-        if (player.isShiftKeyDown()) {
-            if (!MARKED_BIOMETRIC_TARGETS.isEmpty()) {
+        boolean biometricActive = VisionRenderer.isVisorActive() && VisionRenderer.isVisionModeActive()
+                && VisionRenderer.getCurrentVisionMode() == VisionMode.BIOMETRIC;
+
+        if (biometricActive) {
+            if (player.isShiftKeyDown()) {
+                if (!MARKED_BIOMETRIC_TARGETS.isEmpty()) {
+                    MARKED_BIOMETRIC_TARGETS.clear();
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 0.85F, 0.25F));
+                }
+                return;
+            }
+
+            double maxRange = getEffectiveDetectionRange(player, 32.0);
+            LivingEntity hitEntity = raycastBiometricEntity(mc, player, maxRange, 1.0f);
+            if (hitEntity != null) {
+                UUID uuid = hitEntity.getUUID();
+                if (MARKED_BIOMETRIC_TARGETS.contains(uuid)) {
+                    MARKED_BIOMETRIC_TARGETS.remove(uuid);
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.1F, 0.25F));
+                } else {
+                    MARKED_BIOMETRIC_TARGETS.add(uuid);
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.75F, 0.30F));
+                }
+            } else if (!MARKED_BIOMETRIC_TARGETS.isEmpty()) {
                 MARKED_BIOMETRIC_TARGETS.clear();
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 0.85F, 0.25F));
             }
-            return;
         }
 
-        double maxRange = getEffectiveDetectionRange(player, 32.0);
-        LivingEntity hitEntity = raycastBiometricEntity(mc, player, maxRange, 1.0f);
-        if (hitEntity != null) {
-            UUID uuid = hitEntity.getUUID();
-            if (MARKED_BIOMETRIC_TARGETS.contains(uuid)) {
-                MARKED_BIOMETRIC_TARGETS.remove(uuid);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.1F, 0.25F));
-            } else {
-                MARKED_BIOMETRIC_TARGETS.add(uuid);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 1.75F, 0.30F));
-            }
-        } else if (!MARKED_BIOMETRIC_TARGETS.isEmpty()) {
-            MARKED_BIOMETRIC_TARGETS.clear();
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.BLIP.get(), 0.85F, 0.25F));
-        }
+        TacticalPingManager.sendPingFromCrosshair(mc);
     }
 
     private static LivingEntity raycastBiometricEntity(Minecraft mc, Player player, double maxRange, float partialTicks) {

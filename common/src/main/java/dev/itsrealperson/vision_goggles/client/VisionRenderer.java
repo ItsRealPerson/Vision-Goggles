@@ -852,6 +852,7 @@ public class VisionRenderer {
                 renderSonarPulse(g, width, height, progress);
             }
         }
+        TacticalPingManager.render(g, partialTicks);
         FirstPersonVisorRenderer.render(g, partialTicks);
     }
 

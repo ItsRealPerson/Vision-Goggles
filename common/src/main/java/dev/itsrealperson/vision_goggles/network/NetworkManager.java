@@ -23,5 +23,7 @@ public class NetworkManager {
         INSTANCE.register(AssembleBlueprintPacket.class, AssembleBlueprintPacket::encode, AssembleBlueprintPacket::new, AssembleBlueprintPacket::handle);
         INSTANCE.register(SyncLuaScriptsPacket.class, SyncLuaScriptsPacket::encode, SyncLuaScriptsPacket::new, SyncLuaScriptsPacket::handle);
         INSTANCE.register(UploadLuaScriptPacket.class, UploadLuaScriptPacket::encode, UploadLuaScriptPacket::new, UploadLuaScriptPacket::handle);
+        INSTANCE.register(TacticalPingPacket.class, TacticalPingPacket::encode, TacticalPingPacket::new, TacticalPingPacket::handle);
+        INSTANCE.register(SyncTacticalPingPacket.class, SyncTacticalPingPacket::encode, SyncTacticalPingPacket::new, SyncTacticalPingPacket::handle);
     }
 }

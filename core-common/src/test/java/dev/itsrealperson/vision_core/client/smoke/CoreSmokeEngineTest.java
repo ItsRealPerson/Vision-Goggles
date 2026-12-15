@@ -210,4 +210,41 @@ class CoreSmokeEngineTest {
         assertTrue(midAlpha > 10 && midAlpha < 245, "Expected feathered mid-ring alpha, got " + midAlpha);
         assertEquals(0, (CoreSmokeRenderer.sampleRadialSmokePixelAbgr(0.02f, 0.02f) >>> 24) & 0xFF);
     }
+
+    @Test
+    void rgbTintClampsInvalidValuesAndPreservesNeutralDefault() {
+        CoreSmokeSimulator sim = new CoreSmokeSimulator(9001L);
+
+        // Default overload must keep neutral tactical smoke tint
+        sim.advancePuffs(null);
+        sim.emitSmokePuffs(1, 0.0, 0.0, 0.0, true, 1.0f, null);
+        assertFalse(sim.getPuffs().isEmpty());
+        for (CoreSmokeSimulator.SmokePuff p : sim.getPuffs()) {
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_R, p.r, EPS);
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_G, p.g, EPS);
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_B, p.b, EPS);
+        }
+
+        // Out-of-range and non-finite RGB values must clamp cleanly to [0..1] or fallback to default
+        sim.clear();
+        sim.advancePuffs(null);
+        sim.emitSmokePuffs(2, 0.0, 0.0, 0.0, true, 1.0f, -0.5f, 2.5f, Float.NaN, null);
+        assertFalse(sim.getPuffs().isEmpty());
+        for (CoreSmokeSimulator.SmokePuff p : sim.getPuffs()) {
+            assertEquals(0.0f, p.r, EPS);
+            assertEquals(1.0f, p.g, EPS);
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_B, p.b, EPS);
+        }
+
+        sim.clear();
+        sim.advancePuffs(null);
+        sim.emitSmokePuffs(3, 0.0, 0.0, 0.0, true, 0, 200, 1.0f,
+                Float.POSITIVE_INFINITY, 0.45f, Float.NEGATIVE_INFINITY, null);
+        assertFalse(sim.getPuffs().isEmpty());
+        for (CoreSmokeSimulator.SmokePuff p : sim.getPuffs()) {
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_R, p.r, EPS);
+            assertEquals(0.45f, p.g, EPS);
+            assertEquals(CoreSmokeSimulator.DEFAULT_SMOKE_B, p.b, EPS);
+        }
+    }
 }
