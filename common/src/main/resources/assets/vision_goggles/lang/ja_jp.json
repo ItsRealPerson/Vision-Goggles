@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "ミス - もう一度",
   "gui.vision_goggles.minigame.complete": "組み立て完了!",
   "gui.vision_goggles.minigame.complete_sub": "光学キャリブレーションを完了中...",
-  "gui.vision_goggles.minigame.hint.assemble": "3つの部品を青い点線ガイドにドラッグしてください。",
+  "gui.vision_goggles.minigame.hint.assemble": "%s個のパーツを青い点線ガイドへドラッグ。",
   "gui.vision_goggles.minigame.hint.solder": "左クリックを押したまま2本の銅回路をなぞってください。",
   "gui.vision_goggles.minigame.hint.calibrate": "緑または金の範囲でクリックかSPACEを押してください。",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] キャンセル"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] キャンセル",
+  "gui.vision_goggles.minigame.step.rotors": "ローター",
+  "gui.vision_goggles.minigame.step.telemetry": "テレメトリ",
+  "gui.vision_goggles.minigame.step.connect": "接続",
+  "gui.vision_goggles.minigame.step.frequency": "周波数",
+  "gui.vision_goggles.minigame.rotors_counter": "ローター: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "バス: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "各ローターを長押ししてRPMを緑にする。",
+  "gui.vision_goggles.minigame.hint.telemetry": "緑/金の範囲でクリックまたはSPACE。",
+  "gui.vision_goggles.minigame.hint.connect": "3本の色付きバスを左から右へ接続。",
+  "gui.vision_goggles.minigame.hint.frequency": "緑の帯でクリックまたはSPACEでRF同調。"
 }

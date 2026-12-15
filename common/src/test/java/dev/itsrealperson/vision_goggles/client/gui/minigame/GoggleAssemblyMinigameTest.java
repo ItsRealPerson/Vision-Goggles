@@ -1,6 +1,9 @@
 package dev.itsrealperson.vision_goggles.client.gui.minigame;
 
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesClientAPI;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -21,12 +24,13 @@ class GoggleAssemblyMinigameTest {
     private static final int SCREEN_H = 320;
 
     private static final class RecordingSound implements GoggleAssemblyMinigame.SoundPlayer {
-        int snaps, solders, hits, perfects, misses, completes;
+        int snaps, solders, hits, perfects, misses, completes, motorSpins;
         @Override public void playSnap() { snaps++; }
         @Override public void playSolder(int count, int total) { solders++; }
         @Override public void playCalibrateHit(boolean perfect) { hits++; if (perfect) perfects++; }
         @Override public void playCalibrateMiss() { misses++; }
         @Override public void playComplete() { completes++; }
+        @Override public void playMotorSpin(float rpm) { motorSpins++; }
     }
 
     @Test
@@ -232,6 +236,148 @@ class GoggleAssemblyMinigameTest {
         assertTrue(game.keyPressed(256, 0, 0));
         assertFalse(game.isActive());
         assertEquals(0, completed.get());
+    }
+
+    @Test
+    void multiItemRecipesSixToEightHaveZeroOverlapAndStayInsideWorkArea() {
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(GoggleAssemblyMinigame.SoundPlayer.NOOP);
+        float half = GoggleAssemblyMinigame.PART_SIZE * 0.5f;
+
+        for (int count = 6; count <= 8; count++) {
+            game.startHeadless("modular_goggles", count, null);
+            assertEquals(count, game.getPartCount());
+
+            for (int i = 0; i < count; i++) {
+                float px = game.getPartX(i);
+                float py = game.getPartY(i);
+                float tx = game.getTargetX(i);
+                float ty = game.getTargetY(i);
+
+                // Strictly inside workbench mat
+                assertTrue(px - half >= GoggleAssemblyMinigame.WORK_X, "Tray left out of bounds for n=" + count + " idx=" + i);
+                assertTrue(px + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Tray right out of bounds for n=" + count + " idx=" + i);
+                assertTrue(py - half >= GoggleAssemblyMinigame.WORK_Y, "Tray top out of bounds for n=" + count + " idx=" + i);
+                assertTrue(py + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Tray bottom out of bounds for n=" + count + " idx=" + i);
+
+                assertTrue(tx - half >= GoggleAssemblyMinigame.WORK_X, "Target left out of bounds for n=" + count + " idx=" + i);
+                assertTrue(tx + half <= GoggleAssemblyMinigame.WORK_X + GoggleAssemblyMinigame.WORK_W, "Target right out of bounds for n=" + count + " idx=" + i);
+                assertTrue(ty - half >= GoggleAssemblyMinigame.WORK_Y, "Target top out of bounds for n=" + count + " idx=" + i);
+                assertTrue(ty + half <= GoggleAssemblyMinigame.WORK_Y + GoggleAssemblyMinigame.WORK_H, "Target bottom out of bounds for n=" + count + " idx=" + i);
+
+                // Pairwise non-overlap: tray-tray, target-target, and tray-target
+                for (int j = 0; j < count; j++) {
+                    if (i != j) {
+                        assertFalse(boxesOverlap(px, py, game.getPartX(j), game.getPartY(j), GoggleAssemblyMinigame.PART_SIZE),
+                                "Tray overlap for n=" + count + " between " + i + " and " + j);
+                        assertFalse(boxesOverlap(tx, ty, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
+                                "Target overlap for n=" + count + " between " + i + " and " + j);
+                    }
+                    assertFalse(boxesOverlap(px, py, game.getTargetX(j), game.getTargetY(j), GoggleAssemblyMinigame.PART_SIZE),
+                            "Tray/target overlap for n=" + count + " tray=" + i + " target=" + j);
+                }
+            }
+        }
+    }
+
+    private static boolean boxesOverlap(float x1, float y1, float x2, float y2, float size) {
+        return Math.abs(x1 - x2) < size - 0.5f && Math.abs(y1 - y2) < size - 0.5f;
+    }
+
+    @Test
+    void droneProfileRegisteredViaApiCompletesRotorsAndTelemetryFlow() {
+        String bpId = "test_recon_drone";
+        ResourceLocation chassis = new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png");
+        ResourceLocation finalTex = new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_modular_goggles.png");
+        VisionGogglesClientAPI.registerAssemblyMinigameProfile(bpId, AssemblyMinigameType.DRONE, chassis, finalTex, 0xFF38E4FF, 2);
+
+        RecordingSound sound = new RecordingSound();
+        AtomicInteger completed = new AtomicInteger(0);
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(sound);
+        game.startHeadless(bpId, 5, completed::incrementAndGet);
+
+        assertEquals(AssemblyMinigameType.DRONE, game.getMinigameType());
+        assertEquals(2, game.getRequiredCalibrations());
+
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+
+        // Step 1: Assemble 5 parts
+        for (int i = 0; i < 5; i++) {
+            game.mouseClicked(mx + game.getPartX(i), my + game.getPartY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseDragged(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseReleased(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+
+        // Step 2 (DRONE): Hold click on all 4 corner rotors until RPM reaches 1.0
+        for (int r = 0; r < GoggleAssemblyMinigame.ROTOR_COUNT; r++) {
+            game.mouseClicked(mx + game.getRotorX(r), my + game.getRotorY(r), 0, SCREEN_W, SCREEN_H);
+            for (int tick = 0; tick < 20; tick++) {
+                game.update(0.05f);
+            }
+            game.mouseReleased(mx + game.getRotorX(r), my + game.getRotorY(r), 0, SCREEN_W, SCREEN_H);
+            assertTrue(game.isRotorBalanced(r), "Rotor " + r + " should be balanced");
+        }
+        assertEquals(4, game.getBalancedRotorCount());
+        assertTrue(sound.motorSpins > 0, "Drone rotor balancing should emit motor spin audio");
+        assertEquals(GoggleAssemblyMinigame.Step.CALIBRATE, game.getStep());
+
+        // Step 3 (DRONE): Lock 2 telemetry targets
+        for (int k = 0; k < 2; k++) {
+            game.setCalibrationCursorForTest(game.getTargetZoneCenter());
+            assertEquals(GoggleAssemblyMinigame.CalibrationRating.PERFECT, game.triggerCalibration());
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.COMPLETE, game.getStep());
+        game.update(0.70f);
+        assertFalse(game.isActive());
+        assertEquals(1, completed.get());
+    }
+
+    @Test
+    void datalinkProfileRegisteredViaApiCompletesBusWiringAndFrequencyFlow() {
+        String bpId = "test_tactical_datalink";
+        ResourceLocation chassis = new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png");
+        ResourceLocation finalTex = new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_hydro_goggles.png");
+        VisionGogglesClientAPI.registerAssemblyMinigameProfile(bpId, AssemblyMinigameType.DATALINK, chassis, finalTex, 0xFF00E5FF, 3);
+
+        RecordingSound sound = new RecordingSound();
+        AtomicInteger completed = new AtomicInteger(0);
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(sound);
+        game.startHeadless(bpId, 4, completed::incrementAndGet);
+
+        assertEquals(AssemblyMinigameType.DATALINK, game.getMinigameType());
+        assertEquals(3, game.getRequiredCalibrations());
+
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+
+        // Step 1: Assemble 4 parts
+        for (int i = 0; i < 4; i++) {
+            game.mouseClicked(mx + game.getPartX(i), my + game.getPartY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseDragged(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseReleased(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+
+        // Step 2 (DATALINK): Drag all 3 colored bus wires left -> right
+        for (int w = 0; w < GoggleAssemblyMinigame.WIRE_COUNT; w++) {
+            game.mouseClicked(mx + game.getWireStartX(w), my + game.getWireStartY(w), 0, SCREEN_W, SCREEN_H);
+            game.mouseDragged(mx + game.getWireEndX(w), my + game.getWireEndY(w), 0, SCREEN_W, SCREEN_H);
+            game.mouseReleased(mx + game.getWireEndX(w), my + game.getWireEndY(w), 0, SCREEN_W, SCREEN_H);
+            assertTrue(game.isWireConnected(w), "Bus wire " + w + " should connect");
+        }
+        assertEquals(3, game.getConnectedWireCount());
+        assertEquals(GoggleAssemblyMinigame.Step.CALIBRATE, game.getStep());
+
+        // Step 3 (DATALINK): Tune 3 RF frequency targets
+        for (int k = 0; k < 3; k++) {
+            game.setCalibrationCursorForTest(game.getTargetZoneCenter());
+            assertEquals(GoggleAssemblyMinigame.CalibrationRating.PERFECT, game.triggerCalibration());
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.COMPLETE, game.getStep());
+        game.update(0.70f);
+        assertFalse(game.isActive());
+        assertEquals(1, completed.get());
     }
 
     @Test

@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "未命中 - 请重试",
   "gui.vision_goggles.minigame.complete": "组装完成！",
   "gui.vision_goggles.minigame.complete_sub": "正在完成光学校准...",
-  "gui.vision_goggles.minigame.hint.assemble": "将3个部件拖入蓝色虚线定位槽中。",
+  "gui.vision_goggles.minigame.hint.assemble": "将 %s 个部件拖入蓝色虚线导槽。",
   "gui.vision_goggles.minigame.hint.solder": "按住左键沿两条铜线电路连续滑动焊接。",
   "gui.vision_goggles.minigame.hint.calibrate": "在绿色或金色区域点击或按空格键。",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] 取消"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] 取消",
+  "gui.vision_goggles.minigame.step.rotors": "旋翼",
+  "gui.vision_goggles.minigame.step.telemetry": "遥测",
+  "gui.vision_goggles.minigame.step.connect": "连接",
+  "gui.vision_goggles.minigame.step.frequency": "频率",
+  "gui.vision_goggles.minigame.rotors_counter": "旋翼: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "总线: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "按住每个旋翼直到转速条变绿。",
+  "gui.vision_goggles.minigame.hint.telemetry": "在绿/金区域点击或按空格校准遥测。",
+  "gui.vision_goggles.minigame.hint.connect": "从左向右连接3条彩色总线。",
+  "gui.vision_goggles.minigame.hint.frequency": "在绿色频段点击或按空格调谐射频。"
 }

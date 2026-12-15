@@ -5,11 +5,13 @@ import dev.itsrealperson.vision_goggles.client.ThermalEntityPainter;
 import dev.itsrealperson.vision_goggles.client.VisionHUDOverlay;
 import dev.itsrealperson.vision_goggles.client.VisionRenderer;
 import dev.itsrealperson.vision_goggles.client.VisionShaderManager;
+import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
 import dev.itsrealperson.vision_goggles.client.hud.IHudModule;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -615,6 +617,28 @@ public final class VisionGogglesClientAPI {
      */
     public static void popFlashlightSuppression() {
         VisionCoreClientAPI.popFlashlightSuppression();
+    }
+
+    /**
+     * Registers a custom assembly minigame visual and gameplay profile for an addon blueprint
+     * (identified by {@link dev.itsrealperson.vision_goggles.recipe.StationBlueprints.Blueprint#id()}).
+     *
+     * @param blueprintId    exact blueprint ID registered in {@code StationBlueprints}
+     * @param type           minigame flow type ({@link AssemblyMinigameType#DRONE}, {@link AssemblyMinigameType#DATALINK}, etc.)
+     * @param chassisTexture 96x48 pixel-art open chassis texture rendered during Step 1 (and Step 2 for drones)
+     * @param finalTexture   96x48 pixel-art assembled front/top texture rendered during Step 3
+     * @param accentColor    packed ARGB/RGB accent color for LEDs, sparks, and highlights
+     * @param targetCount    number of Step 3 lock targets (clamped to {@code >= 1})
+     * @since 2.0.0
+     */
+    public static void registerAssemblyMinigameProfile(
+            String blueprintId,
+            AssemblyMinigameType type,
+            ResourceLocation chassisTexture,
+            ResourceLocation finalTexture,
+            int accentColor,
+            int targetCount) {
+        GoggleAssemblyMinigame.registerCustomProfile(blueprintId, type, chassisTexture, finalTexture, accentColor, targetCount);
     }
 
     /**

@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "ERROU - TENTE NOVAMENTE",
   "gui.vision_goggles.minigame.complete": "MONTAGEM CONCLUÍDA!",
   "gui.vision_goggles.minigame.complete_sub": "Finalizando calibração óptica...",
-  "gui.vision_goggles.minigame.hint.assemble": "Arraste as 3 peças para as guias azuis tracejadas.",
+  "gui.vision_goggles.minigame.hint.assemble": "Arraste as %s peças para as guias azuis.",
   "gui.vision_goggles.minigame.hint.solder": "Segure o clique e trace os dois circuitos de cobre.",
   "gui.vision_goggles.minigame.hint.calibrate": "Clique ou aperte ESPAÇO na zona verde/dourada.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Cancelar"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Cancelar",
+  "gui.vision_goggles.minigame.step.rotors": "ROTORES",
+  "gui.vision_goggles.minigame.step.telemetry": "TELEMETRIA",
+  "gui.vision_goggles.minigame.step.connect": "CONECTAR",
+  "gui.vision_goggles.minigame.step.frequency": "FREQUÊNCIA",
+  "gui.vision_goggles.minigame.rotors_counter": "Rotores: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "Bus: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "Segure clique em cada rotor até RPM ficar verde.",
+  "gui.vision_goggles.minigame.hint.telemetry": "Clique ou ESPAÇO na zona verde/dourada.",
+  "gui.vision_goggles.minigame.hint.connect": "Conecte os 3 barramentos da esquerda para a direita.",
+  "gui.vision_goggles.minigame.hint.frequency": "Clique ou ESPAÇO na faixa verde para sintonizar RF."
 }

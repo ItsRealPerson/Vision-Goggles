@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "MISS - TRY AGAIN",
   "gui.vision_goggles.minigame.complete": "ASSEMBLY COMPLETE!",
   "gui.vision_goggles.minigame.complete_sub": "Finalising optical calibration...",
-  "gui.vision_goggles.minigame.hint.assemble": "Drag the 3 parts into the dashed blue guides.",
+  "gui.vision_goggles.minigame.hint.assemble": "Drag the %s parts into the dashed blue guides.",
   "gui.vision_goggles.minigame.hint.solder": "Hold click and trace both PCB copper circuits.",
   "gui.vision_goggles.minigame.hint.calibrate": "Click or press SPACE inside the green/gold zone.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Cancel"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Cancel",
+  "gui.vision_goggles.minigame.step.rotors": "ROTORS",
+  "gui.vision_goggles.minigame.step.telemetry": "TELEMETRY",
+  "gui.vision_goggles.minigame.step.connect": "CONNECT",
+  "gui.vision_goggles.minigame.step.frequency": "FREQUENCY",
+  "gui.vision_goggles.minigame.rotors_counter": "Rotors: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "Bus: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "Hold click on each rotor until RPM hits green.",
+  "gui.vision_goggles.minigame.hint.telemetry": "Click or SPACE inside the green/gold zone.",
+  "gui.vision_goggles.minigame.hint.connect": "Drag all 3 coloured bus wires left to right.",
+  "gui.vision_goggles.minigame.hint.frequency": "Click or SPACE in the green band to tune RF."
 }

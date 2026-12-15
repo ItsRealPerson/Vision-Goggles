@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "빗나감 - 다시 시도",
   "gui.vision_goggles.minigame.complete": "조립 완료!",
   "gui.vision_goggles.minigame.complete_sub": "광학 보정 마무리 중...",
-  "gui.vision_goggles.minigame.hint.assemble": "부품 3개를 파란 점선 가이드로 드래그하세요.",
+  "gui.vision_goggles.minigame.hint.assemble": "%s개 부품을 파란 점선 가이드로 드래그하세요.",
   "gui.vision_goggles.minigame.hint.solder": "클릭을 유지하며 구리 회로 2개를 따라 그으세요.",
   "gui.vision_goggles.minigame.hint.calibrate": "초록/황금 구역에서 클릭하거나 SPACE를 누르세요.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] 취소"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] 취소",
+  "gui.vision_goggles.minigame.step.rotors": "로터",
+  "gui.vision_goggles.minigame.step.telemetry": "원격측정",
+  "gui.vision_goggles.minigame.step.connect": "연결",
+  "gui.vision_goggles.minigame.step.frequency": "주파수",
+  "gui.vision_goggles.minigame.rotors_counter": "로터: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "버스: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "각 로터를 길게 눌러 RPM을 초록색으로 맞추세요.",
+  "gui.vision_goggles.minigame.hint.telemetry": "초록/금색 구역에서 클릭 또는 SPACE.",
+  "gui.vision_goggles.minigame.hint.connect": "3개 색상 버스 선을 왼쪽에서 오른쪽으로 연결.",
+  "gui.vision_goggles.minigame.hint.frequency": "초록 대역에서 클릭 또는 SPACE로 RF 동조."
 }

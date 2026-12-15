@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "PUDŁO - SPRÓBUJ PONOWNIE",
   "gui.vision_goggles.minigame.complete": "MONTAŻ ZAKOŃCZONY!",
   "gui.vision_goggles.minigame.complete_sub": "Finalizowanie kalibracji optycznej...",
-  "gui.vision_goggles.minigame.hint.assemble": "Przeciągnij 3 części na niebieskie przerywane pola.",
+  "gui.vision_goggles.minigame.hint.assemble": "Przeciągnij %s części w niebieskie prowadnice.",
   "gui.vision_goggles.minigame.hint.solder": "Przytrzymaj klik i poprowadź obie ścieżki miedziane.",
   "gui.vision_goggles.minigame.hint.calibrate": "Kliknij lub naciśnij SPACJĘ w zielonej/złotej strefie.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Anuluj"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Anuluj",
+  "gui.vision_goggles.minigame.step.rotors": "WIRNIKI",
+  "gui.vision_goggles.minigame.step.telemetry": "TELEMETRIA",
+  "gui.vision_goggles.minigame.step.connect": "POŁĄCZ",
+  "gui.vision_goggles.minigame.step.frequency": "CZĘSTOTL.",
+  "gui.vision_goggles.minigame.rotors_counter": "Wirniki: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "Magistrala: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "Przytrzymaj klik na wirnikach do zielonych RPM.",
+  "gui.vision_goggles.minigame.hint.telemetry": "Kliknij lub SPACJA w zielonej/złotej strefie.",
+  "gui.vision_goggles.minigame.hint.connect": "Połącz 3 kolorowe linie z lewej do prawej.",
+  "gui.vision_goggles.minigame.hint.frequency": "Kliknij lub SPACJA w zielonej strefie RF."
 }

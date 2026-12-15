@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "ПРОМАХ - ЕЩЁ РАЗ",
   "gui.vision_goggles.minigame.complete": "СБОРКА ЗАВЕРШЕНА!",
   "gui.vision_goggles.minigame.complete_sub": "Завершение оптической калибровки...",
-  "gui.vision_goggles.minigame.hint.assemble": "Перетащите 3 детали в синие пунктирные слоты.",
+  "gui.vision_goggles.minigame.hint.assemble": "Перетащите %s детали в синие направляющие.",
   "gui.vision_goggles.minigame.hint.solder": "Зажмите ЛКМ и проведите по обеим медным дорожкам.",
   "gui.vision_goggles.minigame.hint.calibrate": "Кликните или нажмите ПРОБЕЛ в зелёной/золотой зоне.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Отмена"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Отмена",
+  "gui.vision_goggles.minigame.step.rotors": "РОТОРЫ",
+  "gui.vision_goggles.minigame.step.telemetry": "ТЕЛЕМЕТРИЯ",
+  "gui.vision_goggles.minigame.step.connect": "СВЯЗЬ",
+  "gui.vision_goggles.minigame.step.frequency": "ЧАСТОТА",
+  "gui.vision_goggles.minigame.rotors_counter": "Роторы: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "Шина: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "Удерживайте клик на каждом роторе до зелёной зоны.",
+  "gui.vision_goggles.minigame.hint.telemetry": "Клик или ПРОБЕЛ в зелёной/золотой зоне.",
+  "gui.vision_goggles.minigame.hint.connect": "Соедините 3 цветные линии слева направо.",
+  "gui.vision_goggles.minigame.hint.frequency": "Клик или ПРОБЕЛ в зелёной зоне для настройки RF."
 }

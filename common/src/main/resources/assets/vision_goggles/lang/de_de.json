@@ -287,8 +287,18 @@
   "gui.vision_goggles.minigame.rating.miss": "DANEBEN - NOCHMAL",
   "gui.vision_goggles.minigame.complete": "MONTAGE ABGESCHLOSSEN!",
   "gui.vision_goggles.minigame.complete_sub": "Optische Kalibrierung wird abgeschlossen...",
-  "gui.vision_goggles.minigame.hint.assemble": "Ziehe die 3 Teile in die blauen gestrichelten Felder.",
+  "gui.vision_goggles.minigame.hint.assemble": "Ziehe die %s Teile in die blauen Markierungen.",
   "gui.vision_goggles.minigame.hint.solder": "Klick halten und beide Kupferleiterbahnen nachziehen.",
   "gui.vision_goggles.minigame.hint.calibrate": "Klicke oder drücke LEERTASTE im grünen/goldenen Bereich.",
-  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Abbrechen"
+  "gui.vision_goggles.minigame.cancel_hint": "[ESC] Abbrechen",
+  "gui.vision_goggles.minigame.step.rotors": "ROTOREN",
+  "gui.vision_goggles.minigame.step.telemetry": "TELEMETRIE",
+  "gui.vision_goggles.minigame.step.connect": "VERBINDEN",
+  "gui.vision_goggles.minigame.step.frequency": "FREQUENZ",
+  "gui.vision_goggles.minigame.rotors_counter": "Rotoren: %s/%s",
+  "gui.vision_goggles.minigame.connect_counter": "Bus: %s/%s",
+  "gui.vision_goggles.minigame.hint.rotors": "Halte Klick auf jedem Rotor bis RPM grün ist.",
+  "gui.vision_goggles.minigame.hint.telemetry": "Klicke oder LEERTASTE in der grünen Zone.",
+  "gui.vision_goggles.minigame.hint.connect": "Verbinde alle 3 farbigen Busleitungen.",
+  "gui.vision_goggles.minigame.hint.frequency": "Klicke oder LEERTASTE zum Abstimmen der RF."
 }
