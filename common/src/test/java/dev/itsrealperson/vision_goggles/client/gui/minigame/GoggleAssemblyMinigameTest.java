@@ -24,9 +24,11 @@ class GoggleAssemblyMinigameTest {
     private static final int SCREEN_H = 320;
 
     private static final class RecordingSound implements GoggleAssemblyMinigame.SoundPlayer {
-        int snaps, solders, hits, perfects, misses, completes, motorSpins;
+        int snaps, clanks, solders, overheats, hits, perfects, misses, completes, motorSpins;
         @Override public void playSnap() { snaps++; }
+        @Override public void playChassisClank() { clanks++; }
         @Override public void playSolder(int count, int total) { solders++; }
+        @Override public void playOverheat() { overheats++; }
         @Override public void playCalibrateHit(boolean perfect) { hits++; if (perfect) perfects++; }
         @Override public void playCalibrateMiss() { misses++; }
         @Override public void playComplete() { completes++; }
@@ -117,10 +119,10 @@ class GoggleAssemblyMinigameTest {
         assertEquals(GoggleAssemblyMinigame.Step.COMPLETE, game.getStep());
         assertEquals(0, completed.get(), "Callback fires after brief completion banner");
 
-        // Advance past 0.6s banner -> closes modal and invokes callback exactly once
+        // Advance past 0.65s banner -> closes modal and invokes callback exactly once
         game.update(0.35f);
         assertTrue(game.isActive());
-        game.update(0.30f);
+        game.update(0.35f);
         assertFalse(game.isActive());
         assertEquals(1, completed.get());
 
@@ -380,6 +382,19 @@ class GoggleAssemblyMinigameTest {
             assertTrue(game.isWireConnected(w), "Bus wire " + w + " should connect");
         }
         assertEquals(3, game.getConnectedWireCount());
+        assertTrue(game.isDatalinkSyncPhase(), "Should enter SYNC switch phase after 3 wires");
+        assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+
+        // Wrong switch order (press 2 before 1) must reset progress and emit miss
+        game.mouseClicked(mx + game.getSyncSwitchX(1), my + game.getSyncSwitchY(1), 0, SCREEN_W, SCREEN_H);
+        assertEquals(0, game.getSyncSwitchProgress());
+        assertEquals(1, sound.misses);
+
+        // Press switches 1 -> 2 -> 3 in order
+        for (int s = 0; s < GoggleAssemblyMinigame.SYNC_SWITCH_COUNT; s++) {
+            game.mouseClicked(mx + game.getSyncSwitchX(s), my + game.getSyncSwitchY(s), 0, SCREEN_W, SCREEN_H);
+            assertEquals(s + 1, game.getSyncSwitchProgress());
+        }
         assertEquals(GoggleAssemblyMinigame.Step.CALIBRATE, game.getStep());
 
         // Step 3 (DATALINK): Tune 3 RF frequency targets
@@ -397,5 +412,133 @@ class GoggleAssemblyMinigameTest {
     void configToggleDefaultsToEnabled() {
         ModConfig.ClientConfig fresh = new ModConfig.ClientConfig();
         assertTrue(fresh.enableCraftingMinigames);
+    }
+
+    @Test
+    void chassisFirstHidesChassisUntilBasePlacedThenRevealsOtherParts() {
+        RecordingSound sound = new RecordingSound();
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(sound);
+        List<GoggleAssemblyMinigame.AssemblyPiece> pieces = List.of(
+                new GoggleAssemblyMinigame.AssemblyPiece(null, "tactical_frame", 1),
+                new GoggleAssemblyMinigame.AssemblyPiece(null, "hydro_module", 1),
+                new GoggleAssemblyMinigame.AssemblyPiece(null, "nvg_battery", 1)
+        );
+        game.startWithPieces("hydro_goggles", pieces, null, null);
+
+        assertTrue(game.hasChassisFirst());
+        assertFalse(game.isChassisPlaced(), "Chassis must start unplaced on empty mat");
+        assertEquals(0, game.getChassisPieceIndex());
+
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+
+        // Attempting to drag a non-chassis piece before chassis is placed must be ignored
+        game.mouseClicked(mx + game.getPartX(1), my + game.getPartY(1), 0, SCREEN_W, SCREEN_H);
+        game.mouseDragged(mx + game.getTargetX(1), my + game.getTargetY(1), 0, SCREEN_W, SCREEN_H);
+        game.mouseReleased(mx + game.getTargetX(1), my + game.getTargetY(1), 0, SCREEN_W, SCREEN_H);
+        assertFalse(game.isPartSnapped(1), "Non-chassis part cannot be placed before chassis");
+
+        // Snap chassis within <= 18px threshold (distance = 16px)
+        game.mouseClicked(mx + game.getPartX(0), my + game.getPartY(0), 0, SCREEN_W, SCREEN_H);
+        game.mouseDragged(mx + game.getTargetX(0) + 16.0f, my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        game.mouseReleased(mx + game.getTargetX(0) + 16.0f, my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        assertTrue(game.isChassisPlaced(), "Chassis should now be mounted on mat");
+        assertTrue(game.isPartSnapped(0));
+        assertEquals(1, sound.clanks);
+
+        // Now remaining pieces snap cleanly
+        for (int i = 1; i < 3; i++) {
+            game.mouseClicked(mx + game.getPartX(i), my + game.getPartY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseDragged(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+            game.mouseReleased(mx + game.getTargetX(i), my + game.getTargetY(i), 0, SCREEN_W, SCREEN_H);
+            assertTrue(game.isPartSnapped(i));
+        }
+        assertEquals(2, sound.snaps);
+        assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+    }
+
+    @Test
+    void solderingTemperatureBlocksWhenColdOrOverheatedUntilCooled() {
+        RecordingSound sound = new RecordingSound();
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(sound);
+        game.startHeadless("night_vision_goggles", 1, null);
+
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+        game.mouseClicked(mx + game.getPartX(0), my + game.getPartY(0), 0, SCREEN_W, SCREEN_H);
+        game.mouseDragged(mx + game.getTargetX(0), my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+
+        // Cool down below optimal (< 0.35): cannot solder
+        for (int i = 0; i < 15; i++) game.update(0.05f);
+        assertTrue(game.getSolderTemp() < GoggleAssemblyMinigame.SOLDER_TEMP_MIN_OPT);
+        assertFalse(game.isSolderTempOptimal());
+        assertFalse(game.trySolderAt(game.getSolderNodeX(0), game.getSolderNodeY(0)));
+
+        // Hold click to heat back into optimal zone (0.35..0.85) -> soldering succeeds
+        game.mouseClicked(mx + GoggleAssemblyMinigame.WORK_X + 20, my + GoggleAssemblyMinigame.WORK_Y + 20, 0, SCREEN_W, SCREEN_H);
+        for (int i = 0; i < 14; i++) game.update(0.05f);
+        assertTrue(game.isSolderTempOptimal());
+        assertTrue(game.trySolderAt(game.getSolderNodeX(0), game.getSolderNodeY(0)));
+
+        // Continue holding until overheat (>= 0.90) -> blocks soldering & plays overheat
+        for (int i = 0; i < 20; i++) game.update(0.05f);
+        assertTrue(game.isSolderOverheated());
+        assertEquals(1, sound.overheats);
+        assertFalse(game.trySolderAt(game.getSolderNodeX(1), game.getSolderNodeY(1)));
+
+        // Cool below 0.78 -> recovers and allows soldering again
+        for (int i = 0; i < 10; i++) game.update(0.05f);
+        assertFalse(game.isSolderOverheated());
+        assertTrue(game.isSolderTempOptimal());
+        assertTrue(game.trySolderAt(game.getSolderNodeX(1), game.getSolderNodeY(1)));
+    }
+
+    @Test
+    void calibrationSpeedProgressesAndEvaluatesPerfectVsGoodQuality() {
+        GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(GoggleAssemblyMinigame.SoundPlayer.NOOP);
+        game.startHeadless("night_vision_goggles", 1, null);
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+        game.mouseClicked(mx + game.getPartX(0), my + game.getPartY(0), 0, SCREEN_W, SCREEN_H);
+        game.mouseDragged(mx + game.getTargetX(0), my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.CALIBRATE, game.getStep());
+
+        float s0 = game.getCalibrationSpeed();
+        // Lens 1: GOOD
+        game.setCalibrationCursorForTest(game.getTargetZoneCenter() + 0.09f);
+        assertEquals(GoggleAssemblyMinigame.CalibrationRating.GOOD, game.triggerCalibration());
+        float s1 = game.getCalibrationSpeed();
+        assertTrue(s1 > s0 * 1.15f, "Lens 2 should accelerate (~1.22x)");
+
+        // Lens 2: PERFECT
+        game.setCalibrationCursorForTest(game.getTargetZoneCenter());
+        assertEquals(GoggleAssemblyMinigame.CalibrationRating.PERFECT, game.triggerCalibration());
+        float s2 = game.getCalibrationSpeed();
+        assertTrue(s2 > s1 * 1.10f, "Lens 3 should accelerate further (~1.42x)");
+
+        // Lens 3: PERFECT -> 2/3 perfect (>= 50%) => PERFECT quality
+        game.setCalibrationCursorForTest(game.getTargetZoneCenter());
+        assertEquals(GoggleAssemblyMinigame.CalibrationRating.PERFECT, game.triggerCalibration());
+        assertEquals(GoggleAssemblyMinigame.Step.COMPLETE, game.getStep());
+        assertTrue(game.isPerfectQuality(), "2/3 perfect hits should grant PERFECT quality");
+
+        // Separate run with 0/3 perfect => GOOD quality (not perfect)
+        GoggleAssemblyMinigame goodOnly = new GoggleAssemblyMinigame(GoggleAssemblyMinigame.SoundPlayer.NOOP);
+        goodOnly.startHeadless("night_vision_goggles", 1, null);
+        goodOnly.mouseClicked(mx + goodOnly.getPartX(0), my + goodOnly.getPartY(0), 0, SCREEN_W, SCREEN_H);
+        goodOnly.mouseDragged(mx + goodOnly.getTargetX(0), my + goodOnly.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(goodOnly.trySolderAt(goodOnly.getSolderNodeX(i), goodOnly.getSolderNodeY(i)));
+        }
+        for (int k = 0; k < 3; k++) {
+            goodOnly.setCalibrationCursorForTest(goodOnly.getTargetZoneCenter() + 0.09f);
+            assertEquals(GoggleAssemblyMinigame.CalibrationRating.GOOD, goodOnly.triggerCalibration());
+        }
+        assertEquals(GoggleAssemblyMinigame.Step.COMPLETE, goodOnly.getStep());
+        assertFalse(goodOnly.isPerfectQuality(), "0/3 perfect hits should be GOOD quality (80% battery)");
     }
 }

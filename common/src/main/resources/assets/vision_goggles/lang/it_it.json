@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Tieni premuto su ogni rotore fino al verde.",
   "gui.vision_goggles.minigame.hint.telemetry": "Clic o SPAZIO nella zona verde/oro.",
   "gui.vision_goggles.minigame.hint.connect": "Collega i 3 cavi bus colorati da sinistra a destra.",
-  "gui.vision_goggles.minigame.hint.frequency": "Clic o SPAZIO nella fascia verde per la RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Clic o SPAZIO nella fascia verde per la RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Posiziona il telaio",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Trascina prima il telaio base al centro.",
+  "gui.vision_goggles.minigame.temp_label": "TEMP",
+  "gui.vision_goggles.minigame.overheat": "SURRISCALDATO! Rilascia",
+  "gui.vision_goggles.minigame.sync_title": "SEQUENZA SYNC",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Premi gli interruttori 1 -> 2 -> 3 in ordine.",
+  "gui.vision_goggles.minigame.complete_perfect": "ASSEMBLAGGIO PERFETTO!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "Bonus: 100% batteria!",
+  "gui.vision_goggles.minigame.complete_good": "CALIBRATO!",
+  "gui.vision_goggles.minigame.complete_good_sub": "Carica batteria: 80%"
 }

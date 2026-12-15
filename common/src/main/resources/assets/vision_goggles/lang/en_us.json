@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Hold click on each rotor until RPM hits green.",
   "gui.vision_goggles.minigame.hint.telemetry": "Click or SPACE inside the green/gold zone.",
   "gui.vision_goggles.minigame.hint.connect": "Drag all 3 colored bus wires left to right.",
-  "gui.vision_goggles.minigame.hint.frequency": "Click or SPACE in the green band to tune RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Click or SPACE in the green band to tune RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Place base chassis",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Drag the base chassis into the center guide first.",
+  "gui.vision_goggles.minigame.temp_label": "TEMP",
+  "gui.vision_goggles.minigame.overheat": "OVERHEAT! Release!",
+  "gui.vision_goggles.minigame.sync_title": "SYNC SEQUENCE",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Press switches 1 -> 2 -> 3 in order to lock encryption.",
+  "gui.vision_goggles.minigame.complete_perfect": "PERFECT ASSEMBLY!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "100% Battery Charge Bonus!",
+  "gui.vision_goggles.minigame.complete_good": "CALIBRATED!",
+  "gui.vision_goggles.minigame.complete_good_sub": "80% Battery Charge"
 }

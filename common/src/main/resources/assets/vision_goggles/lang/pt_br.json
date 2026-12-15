@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Segure clique em cada rotor até RPM ficar verde.",
   "gui.vision_goggles.minigame.hint.telemetry": "Clique ou ESPAÇO na zona verde/dourada.",
   "gui.vision_goggles.minigame.hint.connect": "Conecte os 3 barramentos da esquerda para a direita.",
-  "gui.vision_goggles.minigame.hint.frequency": "Clique ou ESPAÇO na faixa verde para sintonizar RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Clique ou ESPAÇO na faixa verde para sintonizar RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Posicione o chassi base",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Arraste primeiro o chassi base para o centro.",
+  "gui.vision_goggles.minigame.temp_label": "TEMP",
+  "gui.vision_goggles.minigame.overheat": "SUPERAQUECEU! Solte!",
+  "gui.vision_goggles.minigame.sync_title": "SEQUÊNCIA SYNC",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Pressione os botões 1 -> 2 -> 3 em ordem.",
+  "gui.vision_goggles.minigame.complete_perfect": "MONTAGEM PERFEITA!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "Bônus: 100% de bateria!",
+  "gui.vision_goggles.minigame.complete_good": "CALIBRADO!",
+  "gui.vision_goggles.minigame.complete_good_sub": "Carga inicial: 80% de bateria"
 }

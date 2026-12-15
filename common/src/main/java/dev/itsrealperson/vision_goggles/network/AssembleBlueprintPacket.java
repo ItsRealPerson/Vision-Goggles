@@ -22,12 +22,18 @@ public class AssembleBlueprintPacket {
     private final Action action;
     private final String blueprintId;
     private final int index;
+    private final boolean perfectQuality;
 
     public AssembleBlueprintPacket(BlockPos pos, Action action, String blueprintId, int index) {
+        this(pos, action, blueprintId, index, true);
+    }
+
+    public AssembleBlueprintPacket(BlockPos pos, Action action, String blueprintId, int index, boolean perfectQuality) {
         this.pos = pos;
         this.action = (action != null) ? action : Action.FINALIZE_ASSEMBLY;
         this.blueprintId = (blueprintId != null) ? blueprintId : "";
         this.index = index;
+        this.perfectQuality = perfectQuality;
     }
 
     public AssembleBlueprintPacket(FriendlyByteBuf buf) {
@@ -35,6 +41,7 @@ public class AssembleBlueprintPacket {
         this.action = buf.readEnum(Action.class);
         this.blueprintId = buf.readUtf(64);
         this.index = buf.readVarInt();
+        this.perfectQuality = buf.isReadable() ? buf.readBoolean() : true;
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -42,6 +49,7 @@ public class AssembleBlueprintPacket {
         buf.writeEnum(this.action);
         buf.writeUtf(this.blueprintId, 64);
         buf.writeVarInt(this.index);
+        buf.writeBoolean(this.perfectQuality);
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
@@ -55,7 +63,7 @@ public class AssembleBlueprintPacket {
                         case SELECT_BLUEPRINT -> station.selectBlueprint(serverPlayer, this.blueprintId);
                         case ADD_INGREDIENT -> station.addIngredient(serverPlayer, this.index);
                         case REMOVE_INGREDIENT -> station.removeIngredient(serverPlayer, this.index);
-                        case FINALIZE_ASSEMBLY -> station.finalizeAssembly(serverPlayer);
+                        case FINALIZE_ASSEMBLY -> station.finalizeAssembly(serverPlayer, this.perfectQuality);
                     }
                 }
             }

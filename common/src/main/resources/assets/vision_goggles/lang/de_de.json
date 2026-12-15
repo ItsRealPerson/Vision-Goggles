@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Halte Klick auf jedem Rotor bis RPM grün ist.",
   "gui.vision_goggles.minigame.hint.telemetry": "Klicke oder LEERTASTE in der grünen Zone.",
   "gui.vision_goggles.minigame.hint.connect": "Verbinde alle 3 farbigen Busleitungen.",
-  "gui.vision_goggles.minigame.hint.frequency": "Klicke oder LEERTASTE zum Abstimmen der RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Klicke oder LEERTASTE zum Abstimmen der RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Gehäuse platzieren",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Ziehe zuerst das Basisgehäuse in die Mitte.",
+  "gui.vision_goggles.minigame.temp_label": "TEMP",
+  "gui.vision_goggles.minigame.overheat": "ÜBERHITZT! Loslassen!",
+  "gui.vision_goggles.minigame.sync_title": "SYNC-SEQUENZ",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Drücke Schalter 1 -> 2 -> 3 der Reihe nach.",
+  "gui.vision_goggles.minigame.complete_perfect": "PERFEKTE MONTAGE!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "Bonus: 100% Akkuladung!",
+  "gui.vision_goggles.minigame.complete_good": "KALIBRIERT!",
+  "gui.vision_goggles.minigame.complete_good_sub": "80% Akkuladung"
 }

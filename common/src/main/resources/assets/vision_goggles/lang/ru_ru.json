@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Удерживайте клик на каждом роторе до зелёной зоны.",
   "gui.vision_goggles.minigame.hint.telemetry": "Клик или ПРОБЕЛ в зелёной/золотой зоне.",
   "gui.vision_goggles.minigame.hint.connect": "Соедините 3 цветные линии слева направо.",
-  "gui.vision_goggles.minigame.hint.frequency": "Клик или ПРОБЕЛ в зелёной зоне для настройки RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Клик или ПРОБЕЛ в зелёной зоне для настройки RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Установите корпус",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Сначала перетащите базовый корпус в центр.",
+  "gui.vision_goggles.minigame.temp_label": "ТЕМП",
+  "gui.vision_goggles.minigame.overheat": "ПЕРЕГРЕВ! Отпустите!",
+  "gui.vision_goggles.minigame.sync_title": "СИНХРОНИЗАЦИЯ",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Нажмите кнопки 1 -> 2 -> 3 по порядку.",
+  "gui.vision_goggles.minigame.complete_perfect": "ИДЕАЛЬНАЯ СБОРКА!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "Бонус: 100% заряда!",
+  "gui.vision_goggles.minigame.complete_good": "ОТКАЛИБРОВАНО!",
+  "gui.vision_goggles.minigame.complete_good_sub": "Заряд батареи: 80%"
 }

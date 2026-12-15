@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "各ローターを長押ししてRPMを緑にする。",
   "gui.vision_goggles.minigame.hint.telemetry": "緑/金の範囲でクリックまたはSPACE。",
   "gui.vision_goggles.minigame.hint.connect": "3本の色付きバスを左から右へ接続。",
-  "gui.vision_goggles.minigame.hint.frequency": "緑の帯でクリックまたはSPACEでRF同調。"
+  "gui.vision_goggles.minigame.hint.frequency": "緑の帯でクリックまたはSPACEでRF同調。",
+  "gui.vision_goggles.minigame.place_chassis": "ベース筐体を配置",
+  "gui.vision_goggles.minigame.hint.place_chassis": "最初にベース筐体を中央へドラッグしてください。",
+  "gui.vision_goggles.minigame.temp_label": "温度",
+  "gui.vision_goggles.minigame.overheat": "過熱！離してください",
+  "gui.vision_goggles.minigame.sync_title": "SYNCシーケンス",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "スイッチ 1 -> 2 -> 3 を順に押してください。",
+  "gui.vision_goggles.minigame.complete_perfect": "完璧な組立！",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "ボーナス：バッテリー100%！",
+  "gui.vision_goggles.minigame.complete_good": "調整完了！",
+  "gui.vision_goggles.minigame.complete_good_sub": "初期バッテリー：80%"
 }

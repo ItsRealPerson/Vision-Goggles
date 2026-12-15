@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "按住每个旋翼直到转速条变绿。",
   "gui.vision_goggles.minigame.hint.telemetry": "在绿/金区域点击或按空格校准遥测。",
   "gui.vision_goggles.minigame.hint.connect": "从左向右连接3条彩色总线。",
-  "gui.vision_goggles.minigame.hint.frequency": "在绿色频段点击或按空格调谐射频。"
+  "gui.vision_goggles.minigame.hint.frequency": "在绿色频段点击或按空格调谐射频。",
+  "gui.vision_goggles.minigame.place_chassis": "放置基础框架",
+  "gui.vision_goggles.minigame.hint.place_chassis": "请先将基础框架拖入中央虚线框。",
+  "gui.vision_goggles.minigame.temp_label": "温度",
+  "gui.vision_goggles.minigame.overheat": "过热！请松开！",
+  "gui.vision_goggles.minigame.sync_title": "同步序列",
+  "gui.vision_goggles.minigame.sync_counter": "同步: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "按顺序按下开关 1 -> 2 -> 3 锁定加密。",
+  "gui.vision_goggles.minigame.complete_perfect": "完美组装！",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "奖励：100% 电量！",
+  "gui.vision_goggles.minigame.complete_good": "校准完成！",
+  "gui.vision_goggles.minigame.complete_good_sub": "初始电量：80%"
 }

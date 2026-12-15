@@ -226,6 +226,10 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     }
 
     public void finalizeAssembly(ServerPlayer player) {
+        finalizeAssembly(player, true);
+    }
+
+    public void finalizeAssembly(ServerPlayer player, boolean perfectQuality) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
         if (!isStagingOwnerOrFree(player)) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
@@ -239,6 +243,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
                 built.setTag(null);
             }
         }
+        applyAssemblyBatteryBonus(built, perfectQuality);
 
         this.assemblingParts.clear();
         for (ItemStack s : this.stagedItems) {
@@ -255,6 +260,18 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         this.level.playSound(null, this.worldPosition, SoundEvents.ARMOR_EQUIP_IRON, SoundSource.BLOCKS, 0.80F, 1.15F);
         super.setChanged();
         syncToClient();
+    }
+
+    private static void applyAssemblyBatteryBonus(ItemStack built, boolean perfectQuality) {
+        if (built == null || built.isEmpty()) return;
+        float ratio = perfectQuality ? 1.0f : 0.80f;
+        if (built.getItem() instanceof dev.itsrealperson.vision_goggles.item.VisionGogglesItem gogglesItem) {
+            float maxBat = (float) gogglesItem.getBatteryCapacity(built);
+            built.getOrCreateTag().putFloat(ModConstants.TAG_BATTERY, maxBat * ratio);
+        } else if (built.getItem() instanceof dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem) {
+            dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.setBattery(
+                    built, dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY * ratio);
+        }
     }
 
     private void refundStagedItems(ServerPlayer player) {

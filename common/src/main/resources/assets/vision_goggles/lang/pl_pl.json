@@ -300,5 +300,16 @@
   "gui.vision_goggles.minigame.hint.rotors": "Przytrzymaj klik na wirnikach do zielonych RPM.",
   "gui.vision_goggles.minigame.hint.telemetry": "Kliknij lub SPACJA w zielonej/złotej strefie.",
   "gui.vision_goggles.minigame.hint.connect": "Połącz 3 kolorowe linie z lewej do prawej.",
-  "gui.vision_goggles.minigame.hint.frequency": "Kliknij lub SPACJA w zielonej strefie RF."
+  "gui.vision_goggles.minigame.hint.frequency": "Kliknij lub SPACJA w zielonej strefie RF.",
+  "gui.vision_goggles.minigame.place_chassis": "Umieść obudowę",
+  "gui.vision_goggles.minigame.hint.place_chassis": "Najpierw przeciągnij obudowę na środek.",
+  "gui.vision_goggles.minigame.temp_label": "TEMP",
+  "gui.vision_goggles.minigame.overheat": "PRZEGRZANIE! Puść!",
+  "gui.vision_goggles.minigame.sync_title": "SEKWENCJA SYNC",
+  "gui.vision_goggles.minigame.sync_counter": "SYNC: %s/%s",
+  "gui.vision_goggles.minigame.hint.sync": "Naciśnij przełączniki 1 -> 2 -> 3 po kolei.",
+  "gui.vision_goggles.minigame.complete_perfect": "PERFEKCYJNY MONTAŻ!",
+  "gui.vision_goggles.minigame.complete_perfect_sub": "Bonus: 100% baterii!",
+  "gui.vision_goggles.minigame.complete_good": "SKALIBROWANO!",
+  "gui.vision_goggles.minigame.complete_good_sub": "Naładowanie: 80% baterii"
 }
