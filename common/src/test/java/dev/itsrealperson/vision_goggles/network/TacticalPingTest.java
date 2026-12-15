@@ -1,9 +1,15 @@
 package dev.itsrealperson.vision_goggles.network;
 
+import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
 import dev.itsrealperson.vision_goggles.client.TacticalPingManager;
+import dev.itsrealperson.vision_goggles.util.TeamCompatibility;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiPredicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,6 +31,82 @@ class TacticalPingTest {
         assertFalse(TacticalPingPacket.shouldReceivePing(alpha, bravo, 50.0 * 50.0));
         assertFalse(TacticalPingPacket.shouldReceivePing(alpha, null, 50.0 * 50.0));
         assertFalse(TacticalPingPacket.shouldReceivePing(null, alpha, 50.0 * 50.0));
+    }
+
+    @Test
+    void squadChannelClampsToValidRange() {
+        assertEquals(0, TeamCompatibility.clampSquadChannel(-50));
+        assertEquals(0, TeamCompatibility.clampSquadChannel(-1));
+        assertEquals(0, TeamCompatibility.clampSquadChannel(0));
+        assertEquals(7, TeamCompatibility.clampSquadChannel(7));
+        assertEquals(99, TeamCompatibility.clampSquadChannel(99));
+        assertEquals(99, TeamCompatibility.clampSquadChannel(100));
+        assertEquals(99, TeamCompatibility.clampSquadChannel(9999));
+    }
+
+    @Test
+    void squadChannelFilteringOverridesTeamsWhenPrivateAndUsesAlliesOnZero() {
+        double near = 50.0 * 50.0;
+        double tooFar = 300.0 * 300.0;
+
+        // Private channel (> 0): matches only identical channel, never calls ally supplier
+        AtomicBoolean allyCalled = new AtomicBoolean(false);
+        assertTrue(TacticalPingPacket.shouldReceivePing(7, 7, near, () -> {
+            allyCalled.set(true);
+            return false;
+        }));
+        assertFalse(allyCalled.get(), "Private channel match must not require ally check");
+        assertFalse(TacticalPingPacket.shouldReceivePing(7, 8, near, () -> true));
+        assertFalse(TacticalPingPacket.shouldReceivePing(7, 0, near, () -> true));
+        assertFalse(TacticalPingPacket.shouldReceivePing(7, 7, tooFar, () -> true));
+
+        // Channel 0 (Auto/Team): recipient must also be on channel 0 AND be an ally
+        assertTrue(TacticalPingPacket.shouldReceivePing(0, 0, near, () -> true));
+        assertFalse(TacticalPingPacket.shouldReceivePing(0, 0, near, () -> false));
+        assertFalse(TacticalPingPacket.shouldReceivePing(0, 7, near, () -> true));
+        assertFalse(TacticalPingPacket.shouldReceivePing(0, 0, tooFar, () -> true));
+    }
+
+    @Test
+    void teamCompatibilityPrecedenceAndVanillaFallback() {
+        // Custom API predicate wins when decisive
+        assertTrue(TeamCompatibility.resolveAllyDecision(Boolean.TRUE, Boolean.FALSE, Boolean.FALSE, false));
+
+        // FTB Teams party result wins when custom is undecided (null)
+        assertTrue(TeamCompatibility.resolveAllyDecision(null, Boolean.TRUE, Boolean.FALSE, false));
+        assertFalse(TeamCompatibility.resolveAllyDecision(null, Boolean.FALSE, Boolean.TRUE, true));
+
+        // Solo FTB players (null) fall through to OPAC
+        assertTrue(TeamCompatibility.resolveAllyDecision(null, null, Boolean.TRUE, false));
+        assertFalse(TeamCompatibility.resolveAllyDecision(null, null, Boolean.FALSE, true));
+
+        // No FTB/OPAC party falls through to vanilla /team
+        assertTrue(TeamCompatibility.resolveAllyDecision(null, null, null, true));
+        assertFalse(TeamCompatibility.resolveAllyDecision(null, null, null, false));
+
+        // Vanilla helper
+        Scoreboard sb = new Scoreboard();
+        PlayerTeam red = sb.addPlayerTeam("red");
+        PlayerTeam blue = sb.addPlayerTeam("blue");
+        assertTrue(TeamCompatibility.areVanillaTeamAllies(null, null));
+        assertTrue(TeamCompatibility.areVanillaTeamAllies(red, red));
+        assertFalse(TeamCompatibility.areVanillaTeamAllies(red, blue));
+        assertFalse(TeamCompatibility.areVanillaTeamAllies(red, null));
+        assertFalse(TeamCompatibility.areVanillaTeamAllies(null, blue));
+    }
+
+    @Test
+    void allyPredicateRegistrationIgnoresNullAndExposesUnmodifiableList() {
+        int before = VisionGogglesAPI.getAllyPredicates().size();
+        VisionGogglesAPI.registerAllyPredicate(null);
+        assertEquals(before, VisionGogglesAPI.getAllyPredicates().size());
+
+        BiPredicate<ServerPlayer, ServerPlayer> pred = (a, b) -> false;
+        VisionGogglesAPI.registerAllyPredicate(pred);
+        assertEquals(before + 1, VisionGogglesAPI.getAllyPredicates().size());
+        assertTrue(VisionGogglesAPI.getAllyPredicates().contains(pred));
+        assertThrows(UnsupportedOperationException.class, () -> VisionGogglesAPI.getAllyPredicates().clear());
+        assertFalse(VisionGogglesAPI.areAllies(null, null));
     }
 
     @Test

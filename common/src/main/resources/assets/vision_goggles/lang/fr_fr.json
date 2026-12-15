@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Clic de lampe torche",
   "subtitles.vision_goggles.flashlight_mode": "Changement de mode de lampe",
   "gui.vision_goggles.manual.prev": "< Préc.",
-  "gui.vision_goggles.manual.next": "Suiv. >"
+  "gui.vision_goggles.manual.next": "Suiv. >",
+  "tooltip.vision_goggles.squad_channel": "Canal d’escouade : #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aCanal d’escouade défini sur §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aCanal d’escouade défini sur §fAuto (Équipe)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Canal d’escouade actuel : §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Canal d’escouade actuel : §fAuto (Équipe)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Équipez ou tenez des lunettes de vision pour définir un canal."
 }

@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Kliknięcie latarki",
   "subtitles.vision_goggles.flashlight_mode": "Zmiana trybu latarki",
   "gui.vision_goggles.manual.prev": "< Poprz.",
-  "gui.vision_goggles.manual.next": "Nast. >"
+  "gui.vision_goggles.manual.next": "Nast. >",
+  "tooltip.vision_goggles.squad_channel": "Kanał oddziału: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aUstawiono kanał oddziału na §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aUstawiono kanał oddziału na §fAuto (Drużyna)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Aktualny kanał oddziału: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Aktualny kanał oddziału: §fAuto (Drużyna)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Załóż lub trzymaj gogle, aby ustawić kanał oddziału."
 }

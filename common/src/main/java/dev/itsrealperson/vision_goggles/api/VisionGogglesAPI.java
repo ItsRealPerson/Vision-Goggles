@@ -9,16 +9,21 @@ import dev.itsrealperson.vision_goggles.util.FlashlightMode;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
 import dev.itsrealperson.vision_goggles.util.ModuleType;
 import dev.itsrealperson.vision_goggles.util.PlatformMethods;
+import dev.itsrealperson.vision_goggles.util.TeamCompatibility;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiPredicate;
 
 /**
  * Common/server-safe public API for Vision Goggles addons.
@@ -48,6 +53,7 @@ public final class VisionGogglesAPI {
     private static final Map<String, String> EXTERNAL_LUA_SCRIPTS = new ConcurrentHashMap<>();
     private static final Map<Item, String> ADDON_MODULE_ITEMS = new ConcurrentHashMap<>();
     private static final Map<String, Item> ADDON_MODULE_BY_ID = new ConcurrentHashMap<>();
+    private static final List<BiPredicate<ServerPlayer, ServerPlayer>> ALLY_PREDICATES = new CopyOnWriteArrayList<>();
 
     private VisionGogglesAPI() {
     }
@@ -458,5 +464,48 @@ public final class VisionGogglesAPI {
      */
     public static void registerLuaGlobalTable(String tableName, Map<String, Object> members) {
         dev.itsrealperson.vision_core.api.VisionCoreAPI.registerLuaGlobalTable(tableName, members);
+    }
+
+    /**
+     * Registers a custom server-side ally predicate consulted by tactical features such as 3D
+     * Tactical Pings when players are on Squad Channel {@code 0} (Auto/Team).
+     *
+     * <p>Predicates are evaluated in registration order before built-in team compatibility
+     * (FTB Teams, OPAC, vanilla {@code /team}). If any registered predicate returns {@code true},
+     * the two players are treated as allies; if none returns {@code true}, evaluation falls through
+     * to the built-in team checks. {@code null} predicates are ignored.</p>
+     *
+     * <p>Thread-safe; may be called during common mod initialization.</p>
+     *
+     * @param predicate predicate returning {@code true} when two players should be treated as allies
+     * @since 2.0.0
+     */
+    public static void registerAllyPredicate(BiPredicate<ServerPlayer, ServerPlayer> predicate) {
+        if (predicate != null) {
+            ALLY_PREDICATES.add(predicate);
+        }
+    }
+
+    /**
+     * Returns an unmodifiable view of all registered custom ally predicates.
+     *
+     * @return unmodifiable list of ally predicates
+     * @since 2.0.0
+     */
+    public static List<BiPredicate<ServerPlayer, ServerPlayer>> getAllyPredicates() {
+        return Collections.unmodifiableList(ALLY_PREDICATES);
+    }
+
+    /**
+     * Returns {@code true} if {@code a} and {@code b} are allies according to registered ally
+     * predicates, FTB Teams, OPAC, or vanilla {@code /team} scoreboard teams.
+     *
+     * @param a first player; may be {@code null}
+     * @param b second player; may be {@code null}
+     * @return {@code true} if allies
+     * @since 2.0.0
+     */
+    public static boolean areAllies(ServerPlayer a, ServerPlayer b) {
+        return TeamCompatibility.areAllies(a, b);
     }
 }

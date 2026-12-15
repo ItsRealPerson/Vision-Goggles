@@ -31,6 +31,8 @@ import software.bernie.geckolib.core.animation.RawAnimation;
 
 public class VisionGogglesItem extends Item implements GeoItem, CustomReequipItem {
     public static final int FLIP_DOWN_WARMUP_TICKS = 16; // 0.80s (matches GogglesFlipAnimator 0.78s flip-down)
+    public static final int MIN_SQUAD_CHANNEL = 0;
+    public static final int MAX_SQUAD_CHANNEL = 99;
     private static final java.util.Map<java.util.UUID, Integer> UNDERWATER_TICKS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<java.util.UUID, Boolean> LAST_ACTIVE_STATE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<java.util.UUID, Integer> WARMUP_TICKS = new java.util.concurrent.ConcurrentHashMap<>();
@@ -140,6 +142,7 @@ public class VisionGogglesItem extends Item implements GeoItem, CustomReequipIte
     @Override
     public void appendHoverText(ItemStack stack, @org.jetbrains.annotations.Nullable Level level, List<net.minecraft.network.chat.Component> tooltipComponents, net.minecraft.world.item.TooltipFlag isAdvanced) {
         super.appendHoverText(stack, level, tooltipComponents, isAdvanced);
+        appendSquadChannelTooltip(stack, tooltipComponents);
         CompoundTag tag = stack.getTag();
         if (tag != null && tag.contains(ModConstants.TAG_MODULES)) {
             net.minecraft.nbt.ListTag modules = tag.getList(ModConstants.TAG_MODULES, net.minecraft.nbt.Tag.TAG_STRING);
@@ -155,6 +158,38 @@ public class VisionGogglesItem extends Item implements GeoItem, CustomReequipIte
                     tooltipComponents.add(net.minecraft.network.chat.Component.literal("- ").append(addonItem.getDescription()).withStyle(net.minecraft.ChatFormatting.AQUA));
                 }
             }
+        }
+    }
+
+    public static int clampSquadChannel(int channel) {
+        return dev.itsrealperson.vision_goggles.util.TeamCompatibility.clampSquadChannel(channel);
+    }
+
+    public static int getSquadChannel(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof VisionGogglesItem)) {
+            return MIN_SQUAD_CHANNEL;
+        }
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains(ModConstants.TAG_SQUAD_CHANNEL)) {
+            return MIN_SQUAD_CHANNEL;
+        }
+        return clampSquadChannel(tag.getInt(ModConstants.TAG_SQUAD_CHANNEL));
+    }
+
+    public static void setSquadChannel(ItemStack stack, int channel) {
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof VisionGogglesItem)) {
+            return;
+        }
+        int clamped = clampSquadChannel(channel);
+        stack.getOrCreateTag().putInt(ModConstants.TAG_SQUAD_CHANNEL, clamped);
+    }
+
+    protected static void appendSquadChannelTooltip(ItemStack stack, List<net.minecraft.network.chat.Component> tooltipComponents) {
+        int channel = getSquadChannel(stack);
+        if (channel > 0) {
+            String formatted = String.format(java.util.Locale.ROOT, "%02d", channel);
+            tooltipComponents.add(net.minecraft.network.chat.Component.translatable("tooltip.vision_goggles.squad_channel", formatted)
+                    .withStyle(net.minecraft.ChatFormatting.AQUA));
         }
     }
 

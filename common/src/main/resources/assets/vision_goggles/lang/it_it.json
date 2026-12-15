@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Scatto della torcia",
   "subtitles.vision_goggles.flashlight_mode": "Cambio modalità torcia",
   "gui.vision_goggles.manual.prev": "< Prec.",
-  "gui.vision_goggles.manual.next": "Succ. >"
+  "gui.vision_goggles.manual.next": "Succ. >",
+  "tooltip.vision_goggles.squad_channel": "Canale Squadra: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aCanale squadra impostato su §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aCanale squadra impostato su §fAuto (Squadra)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Canale squadra attuale: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Canale squadra attuale: §fAuto (Squadra)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Equipaggia o tieni in mano dei visori per impostare il canale."
 }

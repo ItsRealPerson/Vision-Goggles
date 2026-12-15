@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "손전등 딸깍 소리",
   "subtitles.vision_goggles.flashlight_mode": "손전등 모드 전환",
   "gui.vision_goggles.manual.prev": "< 이전",
-  "gui.vision_goggles.manual.next": "다음 >"
+  "gui.vision_goggles.manual.next": "다음 >",
+  "tooltip.vision_goggles.squad_channel": "분대 채널: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §a분대 채널이 §f#%s§a(으)로 설정되었습니다",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §a분대 채널이 §f자동 (팀)§a(으)로 설정되었습니다",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7현재 분대 채널: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7현재 분대 채널: §f자동 (팀)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] 채널을 설정하려면 고글을 착용하거나 손에 드세요."
 }

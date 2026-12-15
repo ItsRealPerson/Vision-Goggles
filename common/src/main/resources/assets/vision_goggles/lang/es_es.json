@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Clic de linterna",
   "subtitles.vision_goggles.flashlight_mode": "Cambio de modo de linterna",
   "gui.vision_goggles.manual.prev": "< Ant.",
-  "gui.vision_goggles.manual.next": "Sig. >"
+  "gui.vision_goggles.manual.next": "Sig. >",
+  "tooltip.vision_goggles.squad_channel": "Canal Escuadrón: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aCanal de escuadrón fijado en §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aCanal de escuadrón fijado en §fAuto (Equipo)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Canal de escuadrón actual: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Canal de escuadrón actual: §fAuto (Equipo)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Equipa o sostén unas Gafas de Visión para configurar el canal."
 }

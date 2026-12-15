@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "手電筒開關聲",
   "subtitles.vision_goggles.flashlight_mode": "手電筒模式切換",
   "gui.vision_goggles.manual.prev": "< 上頁",
-  "gui.vision_goggles.manual.next": "下頁 >"
+  "gui.vision_goggles.manual.next": "下頁 >",
+  "tooltip.vision_goggles.squad_channel": "小隊頻道: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §a小隊頻道已設為 §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §a小隊頻道已設為 §f自動 (隊伍)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7目前小隊頻道: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7目前小隊頻道: §f自動 (隊伍)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] 請裝備或手持護目鏡以設定小隊頻道。"
 }

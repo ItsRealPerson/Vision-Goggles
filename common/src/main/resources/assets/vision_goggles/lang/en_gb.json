@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Flashlight clicks",
   "subtitles.vision_goggles.flashlight_mode": "Flashlight mode switches",
   "gui.vision_goggles.manual.prev": "< Prev",
-  "gui.vision_goggles.manual.next": "Next >"
+  "gui.vision_goggles.manual.next": "Next >",
+  "tooltip.vision_goggles.squad_channel": "Squad Channel: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aSquad channel set to §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aSquad channel set to §fAuto (Team)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Current squad channel: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Current squad channel: §fAuto (Team)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Equip or hold Vision Goggles to configure a squad channel."
 }

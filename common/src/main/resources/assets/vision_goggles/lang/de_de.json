@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Taschenlampe klickt",
   "subtitles.vision_goggles.flashlight_mode": "Taschenlampenmodus wechselt",
   "gui.vision_goggles.manual.prev": "< Zurück",
-  "gui.vision_goggles.manual.next": "Weiter >"
+  "gui.vision_goggles.manual.next": "Weiter >",
+  "tooltip.vision_goggles.squad_channel": "Trupp-Kanal: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aTrupp-Kanal gesetzt auf §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aTrupp-Kanal gesetzt auf §fAuto (Team)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Aktueller Trupp-Kanal: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Aktueller Trupp-Kanal: §fAuto (Team)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Rüste eine Sichtbrille aus oder halte sie, um den Kanal zu ändern."
 }

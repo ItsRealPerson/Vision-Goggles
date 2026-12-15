@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "ライトのスイッチ音",
   "subtitles.vision_goggles.flashlight_mode": "ライトのモード切替",
   "gui.vision_goggles.manual.prev": "< 前へ",
-  "gui.vision_goggles.manual.next": "次へ >"
+  "gui.vision_goggles.manual.next": "次へ >",
+  "tooltip.vision_goggles.squad_channel": "分隊チャンネル: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §a分隊チャンネルを §f#%s §aに設定しました",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §a分隊チャンネルを §f自動 (チーム) §aに設定しました",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7現在の分隊チャンネル: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7現在の分隊チャンネル: §f自動 (チーム)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] チャンネルを設定するにはゴーグルを装備するか手に持ってください。"
 }

@@ -1,8 +1,11 @@
 package dev.itsrealperson.vision_goggles.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.architectury.platform.Platform;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
+import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
 import dev.itsrealperson.vision_goggles.network.OpenLuaScreenPacket;
 import dev.itsrealperson.vision_goggles.scripting.LuaCustomModule;
@@ -26,6 +29,16 @@ public class CommandVisionGoggles {
             .executes(context -> openGui(context.getSource()))
             .then(Commands.literal("gui")
                 .executes(context -> openGui(context.getSource()))
+            )
+            .then(Commands.literal("channel")
+                .executes(context -> showChannel(context.getSource()))
+                .then(Commands.argument("channel", IntegerArgumentType.integer(
+                        VisionGogglesItem.MIN_SQUAD_CHANNEL,
+                        VisionGogglesItem.MAX_SQUAD_CHANNEL))
+                    .executes(context -> setChannel(
+                        context.getSource(),
+                        IntegerArgumentType.getInteger(context, "channel")))
+                )
             )
             .then(Commands.literal("reload")
                 .requires(source -> source.hasPermission(dev.itsrealperson.vision_goggles.util.ModConfig.getLuaAdminLevel()))
@@ -199,6 +212,61 @@ public class CommandVisionGoggles {
             source.sendFailure(Component.literal("§cError generando script: " + e.getMessage()));
         }
         return 0;
+    }
+
+    private static ItemStack findPlayerGoggles(ServerPlayer player) {
+        ItemStack equipped = VisionGogglesAPI.getEquippedGoggles(player);
+        if (!equipped.isEmpty()) {
+            return equipped;
+        }
+        ItemStack main = player.getMainHandItem();
+        if (!main.isEmpty() && main.getItem() instanceof VisionGogglesItem) {
+            return main;
+        }
+        ItemStack off = player.getOffhandItem();
+        if (!off.isEmpty() && off.getItem() instanceof VisionGogglesItem) {
+            return off;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static int showChannel(CommandSourceStack source) {
+        if (!(source.getEntity() instanceof ServerPlayer player)) {
+            return 0;
+        }
+        ItemStack goggles = findPlayerGoggles(player);
+        if (goggles.isEmpty()) {
+            source.sendFailure(Component.translatable("message.vision_goggles.channel_no_goggles"));
+            return 0;
+        }
+        int ch = VisionGogglesItem.getSquadChannel(goggles);
+        if (ch == 0) {
+            source.sendSuccess(() -> Component.translatable("message.vision_goggles.channel_current_auto"), false);
+        } else {
+            String formatted = String.format(java.util.Locale.ROOT, "%02d", ch);
+            source.sendSuccess(() -> Component.translatable("message.vision_goggles.channel_current", formatted), false);
+        }
+        return 1;
+    }
+
+    private static int setChannel(CommandSourceStack source, int channel) {
+        if (!(source.getEntity() instanceof ServerPlayer player)) {
+            return 0;
+        }
+        ItemStack goggles = findPlayerGoggles(player);
+        if (goggles.isEmpty()) {
+            source.sendFailure(Component.translatable("message.vision_goggles.channel_no_goggles"));
+            return 0;
+        }
+        int clamped = VisionGogglesItem.clampSquadChannel(channel);
+        VisionGogglesItem.setSquadChannel(goggles, clamped);
+        if (clamped == 0) {
+            source.sendSuccess(() -> Component.translatable("message.vision_goggles.channel_set_auto"), false);
+        } else {
+            String formatted = String.format(java.util.Locale.ROOT, "%02d", clamped);
+            source.sendSuccess(() -> Component.translatable("message.vision_goggles.channel_set", formatted), false);
+        }
+        return 1;
     }
 
     private static int openGui(CommandSourceStack source) {

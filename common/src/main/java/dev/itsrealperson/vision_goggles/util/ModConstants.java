@@ -8,6 +8,7 @@ public class ModConstants {
     public static final String TAG_SONAR_MODE = "sonar_mode";
     public static final String TAG_MODULES = "Modules";
     public static final String TAG_LAST_SYNC = "nvg_last_sync"; // For network optimization
+    public static final String TAG_SQUAD_CHANNEL = "SquadChannel";
 
     // Module Names (Legacy Strings for Migration)
     public static final String MODULE_SOLAR = "SOLAR";

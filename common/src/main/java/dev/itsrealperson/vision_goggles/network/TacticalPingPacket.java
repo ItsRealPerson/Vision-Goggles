@@ -3,6 +3,7 @@ package dev.itsrealperson.vision_goggles.network;
 import dev.architectury.networking.NetworkManager;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.util.PlatformMethods;
+import dev.itsrealperson.vision_goggles.util.TeamCompatibility;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -12,6 +13,7 @@ import net.minecraft.world.scores.Team;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -98,15 +100,23 @@ public class TacticalPingPacket {
                 return;
             }
 
-            Team senderTeam = sender.getTeam();
+            int senderCh = VisionGogglesItem.getSquadChannel(senderHelmet);
             List<ServerPlayer> recipients = new ArrayList<>();
+            recipients.add(sender);
             for (ServerPlayer other : sender.serverLevel().players()) {
+                if (other.getUUID().equals(sender.getUUID())) {
+                    continue;
+                }
                 double distSq = other.distanceToSqr(sender);
-                if (!shouldReceivePing(senderTeam, other.getTeam(), distSq)) {
+                if (distSq > MAX_BROADCAST_RANGE_SQ) {
                     continue;
                 }
                 ItemStack helmet = PlatformMethods.getEquippedHelmet(other);
-                if (!helmet.isEmpty() && helmet.getItem() instanceof VisionGogglesItem) {
+                if (helmet.isEmpty() || !(helmet.getItem() instanceof VisionGogglesItem)) {
+                    continue;
+                }
+                int otherCh = VisionGogglesItem.getSquadChannel(helmet);
+                if (shouldReceivePing(senderCh, otherCh, distSq, () -> TeamCompatibility.areAllies(sender, other))) {
                     recipients.add(other);
                 }
             }
@@ -127,13 +137,19 @@ public class TacticalPingPacket {
     }
 
     static boolean shouldReceivePing(Team senderTeam, Team recipientTeam, double distSq) {
+        return shouldReceivePing(0, 0, distSq, () -> TeamCompatibility.areVanillaTeamAllies(senderTeam, recipientTeam));
+    }
+
+    static boolean shouldReceivePing(int senderChannel, int recipientChannel, double distSq, BooleanSupplier areAllies) {
         if (distSq > MAX_BROADCAST_RANGE_SQ) {
             return false;
         }
-        if (senderTeam != null) {
-            return senderTeam.equals(recipientTeam);
+        int sCh = TeamCompatibility.clampSquadChannel(senderChannel);
+        int rCh = TeamCompatibility.clampSquadChannel(recipientChannel);
+        if (sCh > 0) {
+            return rCh == sCh;
         }
-        return recipientTeam == null;
+        return rCh == 0 && areAllies.getAsBoolean();
     }
 
     private static String truncate(String s, int maxLen) {

@@ -404,6 +404,7 @@ public class ModularGogglesItem extends VisionGogglesItem {
         tooltipComponents.add(Component.translatable("tooltip.vision_goggles.battery_info", current, max)
                 .append(Component.literal(" (" + percent + "%)"))
                 .withStyle(ChatFormatting.GOLD));
+        appendSquadChannelTooltip(stack, tooltipComponents);
 
         List<VisionMode> modes = getModes(stack);
         List<ModuleType> utils = getUtilityModules(stack);

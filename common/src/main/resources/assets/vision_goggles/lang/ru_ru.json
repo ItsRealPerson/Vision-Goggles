@@ -264,5 +264,11 @@
   "subtitles.vision_goggles.flashlight_switch": "Щелчок фонарика",
   "subtitles.vision_goggles.flashlight_mode": "Смена режима фонарика",
   "gui.vision_goggles.manual.prev": "< Назад",
-  "gui.vision_goggles.manual.next": "Далее >"
+  "gui.vision_goggles.manual.next": "Далее >",
+  "tooltip.vision_goggles.squad_channel": "Канал отряда: #%s",
+  "message.vision_goggles.channel_set": "§b[Vision Goggles] §aКанал отряда установлен: §f#%s",
+  "message.vision_goggles.channel_set_auto": "§b[Vision Goggles] §aКанал отряда установлен: §fАвто (Команда)",
+  "message.vision_goggles.channel_current": "§b[Vision Goggles] §7Текущий канал отряда: §f#%s",
+  "message.vision_goggles.channel_current_auto": "§b[Vision Goggles] §7Текущий канал отряда: §fАвто (Команда)",
+  "message.vision_goggles.channel_no_goggles": "§c[Vision Goggles] Наденьте или возьмите в руку очки, чтобы настроить канал."
 }
