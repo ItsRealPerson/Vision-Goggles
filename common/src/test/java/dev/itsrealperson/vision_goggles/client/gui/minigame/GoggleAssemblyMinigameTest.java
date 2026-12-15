@@ -24,11 +24,12 @@ class GoggleAssemblyMinigameTest {
     private static final int SCREEN_H = 320;
 
     private static final class RecordingSound implements GoggleAssemblyMinigame.SoundPlayer {
-        int snaps, clanks, solders, overheats, hits, perfects, misses, completes, motorSpins;
+        int snaps, clanks, fluxes, solders, drySolders, hits, perfects, misses, completes, motorSpins;
         @Override public void playSnap() { snaps++; }
         @Override public void playChassisClank() { clanks++; }
+        @Override public void playFlux(int count, int total) { fluxes++; }
         @Override public void playSolder(int count, int total) { solders++; }
-        @Override public void playOverheat() { overheats++; }
+        @Override public void playDrySolder() { drySolders++; }
         @Override public void playCalibrateHit(boolean perfect) { hits++; if (perfect) perfects++; }
         @Override public void playCalibrateMiss() { misses++; }
         @Override public void playComplete() { completes++; }
@@ -74,11 +75,27 @@ class GoggleAssemblyMinigameTest {
         assertEquals(3, sound.snaps);
         assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
 
-        // Step 2: Out-of-order node should NOT solder before its predecessor
+        // Step 2: Starts with FLUX applicator; apply flux to all 18 pads -> auto-switches to IRON
+        assertEquals(GoggleAssemblyMinigame.SolderTool.FLUX, game.getActiveSolderTool());
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            float nx = game.getSolderNodeX(i);
+            float ny = game.getSolderNodeY(i);
+            if (i == 0 || i == GoggleAssemblyMinigame.SOLDER_NODES_PER_TRACE) {
+                game.mouseClicked(mx + nx, my + ny, 0, SCREEN_W, SCREEN_H);
+            } else {
+                game.mouseDragged(mx + nx, my + ny, 0, SCREEN_W, SCREEN_H);
+            }
+            assertTrue(game.isSolderNodeFluxed(i), "PCB node " + i + " should be fluxed");
+        }
+        assertEquals(GoggleAssemblyMinigame.SOLDER_TOTAL_NODES, game.getFluxedCount());
+        assertEquals(GoggleAssemblyMinigame.SOLDER_TOTAL_NODES, sound.fluxes);
+        assertEquals(GoggleAssemblyMinigame.SolderTool.IRON, game.getActiveSolderTool());
+
+        // Out-of-order node should NOT solder before its predecessor
         assertFalse(game.trySolderAt(game.getSolderNodeX(3), game.getSolderNodeY(3)));
         assertEquals(0, game.getSolderedCount());
 
-        // Solder all 18 nodes in order along both PCB traces
+        // Solder all 18 fluxed nodes in order along both PCB traces
         for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
             float nx = game.getSolderNodeX(i);
             float ny = game.getSolderNodeY(i);
@@ -217,6 +234,11 @@ class GoggleAssemblyMinigameTest {
         }
         assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
 
+        // Flux then solder all 18 nodes
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
+        }
+        assertEquals(GoggleAssemblyMinigame.SolderTool.IRON, game.getActiveSolderTool());
         for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
             assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
         }
@@ -445,6 +467,8 @@ class GoggleAssemblyMinigameTest {
         assertTrue(game.isChassisPlaced(), "Chassis should now be mounted on mat");
         assertTrue(game.isPartSnapped(0));
         assertEquals(1, sound.clanks);
+        // Remaining 2 parts must be symmetrically centered vertically on left/right trays
+        assertEquals(game.getPartY(1), game.getPartY(2), 0.01f, "Remaining 2 parts must align symmetrically");
 
         // Now remaining pieces snap cleanly
         for (int i = 1; i < 3; i++) {
@@ -458,7 +482,7 @@ class GoggleAssemblyMinigameTest {
     }
 
     @Test
-    void solderingTemperatureBlocksWhenColdOrOverheatedUntilCooled() {
+    void fluxRequiredBeforeSolderingIronCanSolderAndCompletesStep2() {
         RecordingSound sound = new RecordingSound();
         GoggleAssemblyMinigame game = new GoggleAssemblyMinigame(sound);
         game.startHeadless("night_vision_goggles", 1, null);
@@ -468,30 +492,37 @@ class GoggleAssemblyMinigameTest {
         game.mouseClicked(mx + game.getPartX(0), my + game.getPartY(0), 0, SCREEN_W, SCREEN_H);
         game.mouseDragged(mx + game.getTargetX(0), my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
         assertEquals(GoggleAssemblyMinigame.Step.SOLDER, game.getStep());
+        assertEquals(GoggleAssemblyMinigame.SolderTool.FLUX, game.getActiveSolderTool());
 
-        // Cool down below optimal (< 0.35): cannot solder
-        for (int i = 0; i < 15; i++) game.update(0.05f);
-        assertTrue(game.getSolderTemp() < GoggleAssemblyMinigame.SOLDER_TEMP_MIN_OPT);
-        assertFalse(game.isSolderTempOptimal());
+        // Manually switch to IRON via tool dock button before applying flux -> dry sizzle, does NOT solder
+        game.mouseClicked(mx + GoggleAssemblyMinigame.TOOL_BTN_X + 5, my + GoggleAssemblyMinigame.IRON_BTN_Y + 5, 0, SCREEN_W, SCREEN_H);
+        assertEquals(GoggleAssemblyMinigame.SolderTool.IRON, game.getActiveSolderTool());
         assertFalse(game.trySolderAt(game.getSolderNodeX(0), game.getSolderNodeY(0)));
+        assertFalse(game.isSolderNodeDone(0));
+        assertEquals(0, game.getSolderedCount());
+        assertTrue(game.isNeedFluxWarningActive(), "Trying to solder without flux should show warning");
+        assertEquals(1, sound.drySolders);
 
-        // Hold click to heat back into optimal zone (0.35..0.85) -> soldering succeeds
-        game.mouseClicked(mx + GoggleAssemblyMinigame.WORK_X + 20, my + GoggleAssemblyMinigame.WORK_Y + 20, 0, SCREEN_W, SCREEN_H);
-        for (int i = 0; i < 14; i++) game.update(0.05f);
-        assertTrue(game.isSolderTempOptimal());
-        assertTrue(game.trySolderAt(game.getSolderNodeX(0), game.getSolderNodeY(0)));
+        // Switch back to FLUX via tool dock button and coat all 18 pads
+        game.mouseClicked(mx + GoggleAssemblyMinigame.TOOL_BTN_X + 5, my + GoggleAssemblyMinigame.FLUX_BTN_Y + 5, 0, SCREEN_W, SCREEN_H);
+        assertEquals(GoggleAssemblyMinigame.SolderTool.FLUX, game.getActiveSolderTool());
+        assertFalse(game.isNeedFluxWarningActive());
 
-        // Continue holding until overheat (>= 0.90) -> blocks soldering & plays overheat
-        for (int i = 0; i < 20; i++) game.update(0.05f);
-        assertTrue(game.isSolderOverheated());
-        assertEquals(1, sound.overheats);
-        assertFalse(game.trySolderAt(game.getSolderNodeX(1), game.getSolderNodeY(1)));
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
+            assertTrue(game.isSolderNodeFluxed(i));
+        }
+        assertEquals(GoggleAssemblyMinigame.SOLDER_TOTAL_NODES, game.getFluxedCount());
+        assertEquals(GoggleAssemblyMinigame.SOLDER_TOTAL_NODES, sound.fluxes);
+        assertEquals(GoggleAssemblyMinigame.SolderTool.IRON, game.getActiveSolderTool(), "Should auto-switch to IRON once all pads have flux");
 
-        // Cool below 0.78 -> recovers and allows soldering again
-        for (int i = 0; i < 10; i++) game.update(0.05f);
-        assertFalse(game.isSolderOverheated());
-        assertTrue(game.isSolderTempOptimal());
-        assertTrue(game.trySolderAt(game.getSolderNodeX(1), game.getSolderNodeY(1)));
+        // Now soldering iron solders all 18 pads cleanly and advances to CALIBRATE
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
+            assertTrue(game.isSolderNodeDone(i));
+        }
+        assertEquals(GoggleAssemblyMinigame.SOLDER_TOTAL_NODES, sound.solders);
+        assertEquals(GoggleAssemblyMinigame.Step.CALIBRATE, game.getStep());
     }
 
     @Test
@@ -502,6 +533,11 @@ class GoggleAssemblyMinigameTest {
         int my = game.getModalY(SCREEN_H);
         game.mouseClicked(mx + game.getPartX(0), my + game.getPartY(0), 0, SCREEN_W, SCREEN_H);
         game.mouseDragged(mx + game.getTargetX(0), my + game.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        // Flux then solder all 18 nodes
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
+        }
+        assertEquals(GoggleAssemblyMinigame.SolderTool.IRON, game.getActiveSolderTool());
         for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
             assertTrue(game.trySolderAt(game.getSolderNodeX(i), game.getSolderNodeY(i)));
         }
@@ -531,6 +567,9 @@ class GoggleAssemblyMinigameTest {
         goodOnly.startHeadless("night_vision_goggles", 1, null);
         goodOnly.mouseClicked(mx + goodOnly.getPartX(0), my + goodOnly.getPartY(0), 0, SCREEN_W, SCREEN_H);
         goodOnly.mouseDragged(mx + goodOnly.getTargetX(0), my + goodOnly.getTargetY(0), 0, SCREEN_W, SCREEN_H);
+        for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
+            assertTrue(goodOnly.trySolderAt(goodOnly.getSolderNodeX(i), goodOnly.getSolderNodeY(i)));
+        }
         for (int i = 0; i < GoggleAssemblyMinigame.SOLDER_TOTAL_NODES; i++) {
             assertTrue(goodOnly.trySolderAt(goodOnly.getSolderNodeX(i), goodOnly.getSolderNodeY(i)));
         }

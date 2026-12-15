@@ -55,6 +55,11 @@ public class GoggleAssemblyMinigame {
         PERFECT
     }
 
+    public enum SolderTool {
+        FLUX,
+        IRON
+    }
+
     /**
      * Visual and gameplay profile for each blueprint in {@link StationBlueprints} (built-in or addon-registered).
      */
@@ -94,8 +99,9 @@ public class GoggleAssemblyMinigame {
         void playSnap();
         default void playSnap(int placedCount) { playSnap(); }
         default void playChassisClank() { playSnap(); }
+        default void playFlux(int count, int total) {}
         void playSolder(int count, int total);
-        default void playOverheat() {}
+        default void playDrySolder() {}
         void playCalibrateHit(boolean perfect);
         void playCalibrateMiss();
         void playComplete();
@@ -126,6 +132,15 @@ public class GoggleAssemblyMinigame {
                 }
 
                 @Override
+                public void playFlux(int count, int total) {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null && mc.getSoundManager() != null) {
+                        float pitch = 1.05f + 0.35f * (count / (float) Math.max(1, total));
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, pitch, 0.32f));
+                    }
+                }
+
+                @Override
                 public void playSolder(int count, int total) {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null && mc.getSoundManager() != null) {
@@ -135,10 +150,10 @@ public class GoggleAssemblyMinigame {
                 }
 
                 @Override
-                public void playOverheat() {
+                public void playDrySolder() {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIRE_EXTINGUISH, 1.5f, 0.25f));
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIRE_EXTINGUISH, 1.65f, 0.18f));
                     }
                 }
 
@@ -361,26 +376,27 @@ public class GoggleAssemblyMinigame {
     // Sprite layout offsets inside work area (2x integer scale)
     private static final int CHASSIS_OFF_X = WORK_X + 16; // (224 - 192) / 2
     private static final int CHASSIS_OFF_Y = WORK_Y + 16; // (128 - 96) / 2
-    private static final int PCB_OFF_X = WORK_X + 16;
+    private static final int PCB_OFF_X = WORK_X + 6;      // Leaves 24px tool dock on right side of mat
     private static final int PCB_OFF_Y = WORK_Y + 8;
     private static final int OPTICS_OFF_X = WORK_X + 16;
     private static final int OPTICS_OFF_Y = WORK_Y + 1;
+
+    // Step 2 right-side tool dock buttons (modal-local)
+    public static final int TOOL_BTN_X = WORK_X + WORK_W - 23;
+    public static final int TOOL_BTN_W = 21;
+    public static final int TOOL_BTN_H = 29;
+    public static final int FLUX_BTN_Y = PCB_OFF_Y + 10;
+    public static final int IRON_BTN_Y = PCB_OFF_Y + 46;
 
     // Step 1 constants
     public static final int PART_SIZE = 28; // Slot & drag hit area around 1.5x (24px) Minecraft ItemStack
     public static final double SNAP_RADIUS = 14.0;
     public static final double CHASSIS_SNAP_RADIUS = 18.0;
 
-    // Step 2 constants (PCB: 2 traces x 9 nodes = 18 + temp; Drone: 4 rotors; Data-Link: 3 bus wires + 3 sync switches)
+    // Step 2 constants (PCB: 2 traces x 9 nodes = 18 with Flux + Iron; Drone: 4 rotors; Data-Link: 3 bus wires + 3 sync switches)
     public static final int SOLDER_NODES_PER_TRACE = 9;
     public static final int SOLDER_TOTAL_NODES = SOLDER_NODES_PER_TRACE * 2;
     public static final double SOLDER_HIT_RADIUS = 11.5;
-    public static final float SOLDER_TEMP_MIN_OPT = 0.35f;
-    public static final float SOLDER_TEMP_MAX_OPT = 0.85f;
-    public static final float SOLDER_OVERHEAT_THRESHOLD = 0.90f;
-    public static final float SOLDER_OVERHEAT_RECOVER = 0.78f;
-    public static final float SOLDER_HEAT_RATE = 0.55f;
-    public static final float SOLDER_COOL_RATE = 0.42f;
 
     public static final int ROTOR_COUNT = 4;
     public static final float ROTOR_HIT_RADIUS = 22.0f;
@@ -438,15 +454,17 @@ public class GoggleAssemblyMinigame {
     private float dragOffsetX = 0.0f;
     private float dragOffsetY = 0.0f;
 
-    // Step 2: PCB Soldering (18 nodes: 0..8 trace A, 9..17 trace B) + Active Iron Temp
+    // Step 2: PCB Soldering (18 nodes: 0..8 trace A, 9..17 trace B) with Flux + Soldering Iron
     private final float[] nodeX = new float[SOLDER_TOTAL_NODES];
     private final float[] nodeY = new float[SOLDER_TOTAL_NODES];
+    private final boolean[] nodeFluxed = new boolean[SOLDER_TOTAL_NODES];
     private final boolean[] nodeSoldered = new boolean[SOLDER_TOTAL_NODES];
+    private SolderTool activeSolderTool = SolderTool.FLUX;
     private boolean solderingDrag = false;
     private float lastSolderMouseX = -1.0f;
     private float lastSolderMouseY = -1.0f;
-    private float solderTemp = 0.50f;
-    private boolean solderOverheated = false;
+    private float needFluxFeedbackTimer = 0.0f;
+    private float drySizzleCooldown = 0.0f;
 
     // Step 2 (DRONE): 4-corner rotor RPM balancing
     private final float[] rotorX = new float[ROTOR_COUNT];
@@ -650,45 +668,15 @@ public class GoggleAssemblyMinigame {
         float centerX = WORK_X + WORK_W * 0.5f;
         float centerY = WORK_Y + WORK_H * 0.5f;
 
-        // Tray origins: up to 4 cleanly spaced per side; overflow (>8) placed in compact bottom/top strips
-        int sideTotal = Math.min(8, n);
-        int leftCount = (sideTotal + 1) / 2;
-        int rightCount = sideTotal - leftCount;
-        int maxSide = Math.max(leftCount, rightCount);
-        float sideTopY = (maxSide >= 4) ? (WORK_Y + 15) : (WORK_Y + 20);
-        float sideBotY = (maxSide >= 4) ? (WORK_Y + WORK_H - 15) : (WORK_Y + WORK_H - 20);
-
-        for (int i = 0; i < leftCount; i++) {
-            partOriginX[i] = leftColX;
-            partOriginY[i] = distributeSpan(sideTopY, sideBotY, leftCount, i);
-        }
-        for (int i = 0; i < rightCount; i++) {
-            int idx = leftCount + i;
-            partOriginX[idx] = rightColX;
-            partOriginY[idx] = distributeSpan(sideTopY, sideBotY, rightCount, i);
-        }
-        int overflow = n - sideTotal;
-        if (overflow > 0) {
-            int bottomCount = Math.min(4, overflow);
-            for (int i = 0; i < bottomCount; i++) {
-                int idx = sideTotal + i;
-                partOriginX[idx] = distributeSpan(WORK_X + 52, WORK_X + WORK_W - 52, bottomCount, i);
-                partOriginY[idx] = WORK_Y + WORK_H - 14;
-            }
-            int topCount = overflow - bottomCount;
-            for (int i = 0; i < topCount; i++) {
-                int idx = sideTotal + bottomCount + i;
-                partOriginX[idx] = distributeSpan(WORK_X + 52, WORK_X + WORK_W - 52, topCount, i);
-                partOriginY[idx] = WORK_Y + 14;
-            }
-        }
-
         // Target bay coordinates over the central chassis (strictly clear of side trays, zero overlap)
         boolean isDatalink = (profile.type() == AssemblyMinigameType.DATALINK);
         float bayCenterY = isDatalink ? (centerY + 9.0f) : centerY;
 
         List<Integer> bayIndices = new ArrayList<>(n);
         if (chassisPieceIndex >= 0) {
+            // Phase A places chassis alone on left-center tray; Phase B distributes remaining parts symmetrically
+            partOriginX[chassisPieceIndex] = leftColX;
+            partOriginY[chassisPieceIndex] = centerY;
             targetX[chassisPieceIndex] = centerX;
             targetY[chassisPieceIndex] = bayCenterY;
             for (int i = 0; i < n; i++) {
@@ -696,6 +684,41 @@ public class GoggleAssemblyMinigame {
             }
         } else {
             for (int i = 0; i < n; i++) bayIndices.add(i);
+        }
+
+        // Tray origins for bayIndices: symmetric left/right columns (up to 4 per side), overflow on bottom/top strips
+        int trayCount = bayIndices.size();
+        int sideTotal = Math.min(8, trayCount);
+        int leftCount = (sideTotal + 1) / 2;
+        int rightCount = sideTotal - leftCount;
+        int maxSide = Math.max(leftCount, rightCount);
+        float sideTopY = (maxSide >= 4) ? (WORK_Y + 15) : (WORK_Y + 20);
+        float sideBotY = (maxSide >= 4) ? (WORK_Y + WORK_H - 15) : (WORK_Y + WORK_H - 20);
+
+        for (int i = 0; i < leftCount; i++) {
+            int idx = bayIndices.get(i);
+            partOriginX[idx] = leftColX;
+            partOriginY[idx] = distributeSpan(sideTopY, sideBotY, leftCount, i);
+        }
+        for (int i = 0; i < rightCount; i++) {
+            int idx = bayIndices.get(leftCount + i);
+            partOriginX[idx] = rightColX;
+            partOriginY[idx] = distributeSpan(sideTopY, sideBotY, rightCount, i);
+        }
+        int overflow = trayCount - sideTotal;
+        if (overflow > 0) {
+            int bottomCount = Math.min(4, overflow);
+            for (int i = 0; i < bottomCount; i++) {
+                int idx = bayIndices.get(sideTotal + i);
+                partOriginX[idx] = distributeSpan(WORK_X + 52, WORK_X + WORK_W - 52, bottomCount, i);
+                partOriginY[idx] = WORK_Y + WORK_H - 14;
+            }
+            int topCount = overflow - bottomCount;
+            for (int i = 0; i < topCount; i++) {
+                int idx = bayIndices.get(sideTotal + bottomCount + i);
+                partOriginX[idx] = distributeSpan(WORK_X + 52, WORK_X + WORK_W - 52, topCount, i);
+                partOriginY[idx] = WORK_Y + 14;
+            }
         }
         assignTargetBays(bayIndices, centerX, centerY, bayCenterY, isDatalink, overflow);
 
@@ -817,18 +840,21 @@ public class GoggleAssemblyMinigame {
         for (int i = 0; i < SOLDER_NODES_PER_TRACE; i++) {
             nodeX[i] = PCB_OFF_X + traceAPx[i][0] * 2;
             nodeY[i] = PCB_OFF_Y + traceAPx[i][1] * 2;
+            nodeFluxed[i] = false;
             nodeSoldered[i] = false;
 
             int j = SOLDER_NODES_PER_TRACE + i;
             nodeX[j] = PCB_OFF_X + traceBPx[i][0] * 2;
             nodeY[j] = PCB_OFF_Y + traceBPx[i][1] * 2;
+            nodeFluxed[j] = false;
             nodeSoldered[j] = false;
         }
+        activeSolderTool = SolderTool.FLUX;
         solderingDrag = false;
         lastSolderMouseX = -1.0f;
         lastSolderMouseY = -1.0f;
-        solderTemp = 0.50f;
-        solderOverheated = false;
+        needFluxFeedbackTimer = 0.0f;
+        drySizzleCooldown = 0.0f;
     }
 
     private void initCalibrationState() {
@@ -896,10 +922,14 @@ public class GoggleAssemblyMinigame {
         }
 
         if (step == Step.SOLDER) {
+            if (needFluxFeedbackTimer > 0.0f) {
+                needFluxFeedbackTimer = Math.max(0.0f, needFluxFeedbackTimer - dt);
+            }
+            if (drySizzleCooldown > 0.0f) {
+                drySizzleCooldown = Math.max(0.0f, drySizzleCooldown - dt);
+            }
             if (profile.type() == AssemblyMinigameType.DRONE) {
                 updateDroneRotors(dt);
-            } else if (profile.type() != AssemblyMinigameType.DATALINK) {
-                updateSolderTemp(dt);
             }
         } else if (step == Step.CALIBRATE) {
             cursorPos += cursorDir * cursorSpeed * dt;
@@ -964,13 +994,15 @@ public class GoggleAssemblyMinigame {
                 return handleDroneRotorClick(lx, ly);
             } else if (profile.type() == AssemblyMinigameType.DATALINK) {
                 return handleDatalinkWireClick(lx, ly);
+            } else if (isInsideToolButton(lx, ly, FLUX_BTN_Y)) {
+                selectSolderTool(SolderTool.FLUX);
+            } else if (isInsideToolButton(lx, ly, IRON_BTN_Y)) {
+                selectSolderTool(SolderTool.IRON);
             } else if (isInsideWorkArea(lx, ly)) {
-                if (!solderOverheated) {
-                    solderingDrag = true;
-                    lastSolderMouseX = lx;
-                    lastSolderMouseY = ly;
-                    trySolderAt(lx, ly);
-                }
+                solderingDrag = true;
+                lastSolderMouseX = lx;
+                lastSolderMouseY = ly;
+                trySolderAt(lx, ly);
             }
             return true;
         } else if (step == Step.CALIBRATE) {
@@ -1108,26 +1140,20 @@ public class GoggleAssemblyMinigame {
         return false;
     }
 
-    // ─── Step 2 Logic ─────────────────────────────────────────────────────────
+    // ─── Step 2 Logic (Flux + Soldering Iron) ─────────────────────────────────
 
-    private void updateSolderTemp(float dt) {
-        if (solderingDrag && !solderOverheated) {
-            solderTemp = Math.min(1.0f, solderTemp + SOLDER_HEAT_RATE * dt);
-            if (solderTemp >= SOLDER_OVERHEAT_THRESHOLD) {
-                solderOverheated = true;
-                solderingDrag = false;
-                triggerShake(1.8f);
-                float sx = (lastSolderMouseX > 0.0f) ? lastSolderMouseX : (WORK_X + WORK_W * 0.5f);
-                float sy = (lastSolderMouseY > 0.0f) ? lastSolderMouseY : (WORK_Y + WORK_H * 0.5f);
-                spawnSparks(sx, sy, 8, 0xFFFF3B3B);
-                sound.playOverheat();
-            }
-        } else {
-            solderTemp = Math.max(0.0f, solderTemp - SOLDER_COOL_RATE * dt);
-            if (solderOverheated && solderTemp < SOLDER_OVERHEAT_RECOVER) {
-                solderOverheated = false;
-            }
+    public void selectSolderTool(SolderTool tool) {
+        if (tool == null) return;
+        this.activeSolderTool = tool;
+        this.solderingDrag = false;
+        if (tool == SolderTool.FLUX) {
+            this.needFluxFeedbackTimer = 0.0f;
         }
+    }
+
+    private static boolean isInsideToolButton(float lx, float ly, int btnY) {
+        return lx >= TOOL_BTN_X && lx <= TOOL_BTN_X + TOOL_BTN_W
+                && ly >= btnY && ly <= btnY + TOOL_BTN_H;
     }
 
     private void trySolderSegment(float x0, float y0, float x1, float y1) {
@@ -1148,21 +1174,54 @@ public class GoggleAssemblyMinigame {
 
     public boolean trySolderAt(float lx, float ly) {
         if (!active || step != Step.SOLDER) return false;
-        if (!isSolderTempOptimal()) return false;
+        if (activeSolderTool == SolderTool.FLUX) {
+            return tryApplyFluxAt(lx, ly);
+        }
         boolean any = false;
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             if (nodeSoldered[i]) continue;
+            double d = Math.hypot(lx - nodeX[i], ly - nodeY[i]);
+            if (d > SOLDER_HIT_RADIUS) continue;
+            if (!nodeFluxed[i]) {
+                needFluxFeedbackTimer = 1.25f;
+                if (drySizzleCooldown <= 0.0f) {
+                    drySizzleCooldown = 0.22f;
+                    spawnSparks(nodeX[i], nodeY[i], 3, 0xFF8C7A6B);
+                    sound.playDrySolder();
+                }
+                continue;
+            }
             if (!isSolderNodeUnlockable(i)) continue;
+            nodeSoldered[i] = true;
+            needFluxFeedbackTimer = 0.0f;
+            any = true;
+            int count = getSolderedCount();
+            spawnSparks(nodeX[i], nodeY[i], 5, (count % 2 == 0) ? 0xFFFFD84D : 0xFFFFE87A);
+            sound.playSolder(count, SOLDER_TOTAL_NODES);
+            if (count >= SOLDER_TOTAL_NODES) {
+                solderingDrag = false;
+                step = Step.CALIBRATE;
+                return true;
+            }
+        }
+        return any;
+    }
+
+    private boolean tryApplyFluxAt(float lx, float ly) {
+        boolean any = false;
+        for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
+            if (nodeFluxed[i] || nodeSoldered[i]) continue;
             double d = Math.hypot(lx - nodeX[i], ly - nodeY[i]);
             if (d <= SOLDER_HIT_RADIUS) {
-                nodeSoldered[i] = true;
+                nodeFluxed[i] = true;
+                needFluxFeedbackTimer = 0.0f;
                 any = true;
-                int count = getSolderedCount();
-                spawnSparks(nodeX[i], nodeY[i], 5, (count % 2 == 0) ? 0xFFFFD84D : 0xFFFFE87A);
-                sound.playSolder(count, SOLDER_TOTAL_NODES);
-                if (count >= SOLDER_TOTAL_NODES) {
+                int fluxCount = getFluxedCount();
+                spawnSparks(nodeX[i], nodeY[i], 4, (fluxCount % 2 == 0) ? 0xFFFFB833 : 0xFFFFE066);
+                sound.playFlux(fluxCount, SOLDER_TOTAL_NODES);
+                if (fluxCount >= SOLDER_TOTAL_NODES) {
+                    activeSolderTool = SolderTool.IRON;
                     solderingDrag = false;
-                    step = Step.CALIBRATE;
                     return true;
                 }
             }
@@ -1178,6 +1237,11 @@ public class GoggleAssemblyMinigame {
     }
 
     private int getNextGuideNode() {
+        if (activeSolderTool == SolderTool.FLUX) {
+            for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
+                if (!nodeFluxed[i] && !nodeSoldered[i]) return i;
+            }
+        }
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             if (!nodeSoldered[i]) return i;
         }
@@ -1371,6 +1435,16 @@ public class GoggleAssemblyMinigame {
     public boolean isChassisPlaced() { return chassisPlaced; }
     public int getChassisPieceIndex() { return chassisPieceIndex; }
 
+    public int getFluxedCount() {
+        int c = 0;
+        for (boolean b : nodeFluxed) if (b) c++;
+        return c;
+    }
+
+    public boolean isSolderNodeFluxed(int idx) {
+        return idx >= 0 && idx < SOLDER_TOTAL_NODES && nodeFluxed[idx];
+    }
+
     public int getSolderedCount() {
         int c = 0;
         for (boolean b : nodeSoldered) if (b) c++;
@@ -1383,11 +1457,8 @@ public class GoggleAssemblyMinigame {
 
     public float getSolderNodeX(int idx) { return nodeX[idx]; }
     public float getSolderNodeY(int idx) { return nodeY[idx]; }
-    public float getSolderTemp() { return solderTemp; }
-    public boolean isSolderOverheated() { return solderOverheated; }
-    public boolean isSolderTempOptimal() {
-        return !solderOverheated && solderTemp >= SOLDER_TEMP_MIN_OPT && solderTemp <= SOLDER_TEMP_MAX_OPT;
-    }
+    public SolderTool getActiveSolderTool() { return activeSolderTool; }
+    public boolean isNeedFluxWarningActive() { return needFluxFeedbackTimer > 0.0f; }
 
     // Drone Step 2 accessors
     public int getBalancedRotorCount() {
@@ -1574,9 +1645,10 @@ public class GoggleAssemblyMinigame {
             String prefix = done ? "✓ " : ((i + 1) + ". ");
             String label = prefix + Component.translatable(keys[i]).getString();
             int textCol = current ? 0xFFFFE58F : (done ? 0xFF8CFFAD : 0xFF7B838E);
+            float tabScale = Math.min(0.72f, (stepW - 6.0f) / Math.max(1, font.width(label)));
             g.pose().pushPose();
             g.pose().translate(sx + stepW / 2.0f, sy + 3.5f, 0);
-            g.pose().scale(0.72f, 0.72f, 1.0f);
+            g.pose().scale(tabScale, tabScale, 1.0f);
             g.drawCenteredString(font, label, 0, 0, textCol);
             g.pose().popPose();
         }
@@ -1653,8 +1725,16 @@ public class GoggleAssemblyMinigame {
                     hoveredStack = piece.stack();
                 }
             } else {
-                float tint = (draggingPart == i) ? 1.0f : pulse;
-                RenderSystem.setShaderColor(tint, tint, 1.0f, 1.0f);
+                boolean isTargetOfDragged = (draggingPart == i);
+                boolean otherDragged = (draggingPart >= 0 && draggingPart != i);
+                if (isTargetOfDragged) {
+                    g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, 0x33FFE58F);
+                    RenderSystem.setShaderColor(1.0f, 0.94f, 0.55f, 1.0f);
+                } else if (otherDragged) {
+                    RenderSystem.setShaderColor(0.55f, 0.65f, 0.75f, 0.45f);
+                } else {
+                    RenderSystem.setShaderColor(pulse, pulse, 1.0f, 1.0f);
+                }
                 blitToolSprite(g, 3, 0, tx, ty, PART_SIZE);
                 RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
                 if (hoveredStack == null && isPointInBox(mouseX, mouseY, tx, ty, PART_SIZE, PART_SIZE) && piece.hasStack()) {
@@ -1745,70 +1825,88 @@ public class GoggleAssemblyMinigame {
             }
         }
 
-        // Draw realistic silver-tin solder domes (2, 0) & next-node highlight
+        // Draw flux glaze, silver-tin solder domes (2, 0), and next-node highlight
         int nextGuide = getNextGuideNode();
+        boolean shimmer = ((int) (elapsedSeconds * 5.0f) % 2) == 0;
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             int nx = mx + Math.round(nodeX[i]);
             int ny = my + Math.round(nodeY[i]);
             if (nodeSoldered[i]) {
                 blitToolSprite(g, 2, 0, nx - 8, ny - 8, 16);
-            } else if (isSolderNodeUnlockable(i)) {
-                g.fill(nx - 5, ny - 5, nx + 5, ny - 4, accent);
-                g.fill(nx - 5, ny + 4, nx + 5, ny + 5, accent);
-                g.fill(nx - 5, ny - 4, nx - 4, ny + 4, accent);
-                g.fill(nx + 4, ny - 4, nx + 5, ny + 4, accent);
+            } else if (nodeFluxed[i]) {
+                // Warm translucent amber flux glaze over cleaned copper pad
+                g.fill(nx - 5, ny - 5, nx + 5, ny + 5, 0x77E89A24);
+                g.fill(nx - 4, ny - 4, nx + 4, ny + 4, 0x99FFB833);
+                g.fill(nx - 3, ny - 3, nx - 1, ny - 1, shimmer ? 0xDDFFF4B8 : 0xAAFFE066);
+                if (activeSolderTool == SolderTool.IRON && isSolderNodeUnlockable(i)) {
+                    g.fill(nx - 6, ny - 6, nx + 6, ny - 5, accent);
+                    g.fill(nx - 6, ny + 5, nx + 6, ny + 6, accent);
+                    g.fill(nx - 6, ny - 5, nx - 5, ny + 5, accent);
+                    g.fill(nx + 5, ny - 5, nx + 6, ny + 5, accent);
+                }
+            } else if (activeSolderTool == SolderTool.FLUX) {
+                int ringCol = (i == nextGuide) ? 0xFFFFD84D : 0x88E89A24;
+                g.fill(nx - 5, ny - 5, nx + 5, ny - 4, ringCol);
+                g.fill(nx - 5, ny + 4, nx + 5, ny + 5, ringCol);
+                g.fill(nx - 5, ny - 4, nx - 4, ny + 4, ringCol);
+                g.fill(nx + 4, ny - 4, nx + 5, ny + 4, ringCol);
             }
         }
 
-        // Animated pixel guide arrow pointing at the next unsoldered pad
+        // Animated pixel guide arrow pointing at the next target pad
         if (nextGuide >= 0) {
             int gx = mx + Math.round(nodeX[nextGuide]);
             int gy = my + Math.round(nodeY[nextGuide]) - 13 - (int) (Math.sin(elapsedSeconds * 7.0f) * 2.0f);
-            g.fill(gx - 3, gy, gx + 4, gy + 2, 0xFFFFE066);
-            g.fill(gx - 2, gy + 2, gx + 3, gy + 4, 0xFFFFE066);
-            g.fill(gx - 1, gy + 4, gx + 2, gy + 5, 0xFFFFE066);
-            g.fill(gx, gy + 5, gx + 1, gy + 6, 0xFFFFE066);
+            int arrowCol = (activeSolderTool == SolderTool.FLUX) ? 0xFFFFB833 : 0xFFFFE066;
+            g.fill(gx - 3, gy, gx + 4, gy + 2, arrowCol);
+            g.fill(gx - 2, gy + 2, gx + 3, gy + 4, arrowCol);
+            g.fill(gx - 1, gy + 4, gx + 2, gy + 5, arrowCol);
+            g.fill(gx, gy + 5, gx + 1, gy + 6, arrowCol);
         }
 
-        // Compact vertical TEMP gauge beside PCB (optimal zone 0.35..0.85, overheat >= 0.90)
-        int gx = mx + WORK_X + WORK_W - 13;
-        int gy = my + PCB_OFF_Y + 8;
-        int gw = 9;
-        int gh = 78;
-        drawRecessedBox(g, gx, gy, gw, gh, 0xFF101418);
-        int innerH = gh - 2;
-        int optTop = gy + 1 + Math.round((1.0f - SOLDER_TEMP_MAX_OPT) * innerH);
-        int optBot = gy + 1 + Math.round((1.0f - SOLDER_TEMP_MIN_OPT) * innerH);
-        int hotTop = gy + 1;
-        int hotBot = gy + 1 + Math.round((1.0f - SOLDER_OVERHEAT_THRESHOLD) * innerH);
-        g.fill(gx + 1, optTop, gx + gw - 1, optBot, 0x443AD86A);
-        g.fill(gx + 1, hotTop, gx + gw - 1, hotBot, 0x55FF3B3B);
+        // Right-side tactile tool selector dock: [FLUX] and [CAUTIN / IRON]
+        renderSolderToolButton(g, font, mx + TOOL_BTN_X, my + FLUX_BTN_Y,
+                1, 1, "gui.vision_goggles.minigame.tool.flux",
+                activeSolderTool == SolderTool.FLUX, 0xFFFFB833);
+        renderSolderToolButton(g, font, mx + TOOL_BTN_X, my + IRON_BTN_Y,
+                0, 0, "gui.vision_goggles.minigame.tool.iron",
+                activeSolderTool == SolderTool.IRON, 0xFF58C8F0);
 
-        int fillH = Math.round(clamp(solderTemp, 0.0f, 1.0f) * innerH);
-        boolean flashHot = solderOverheated && (((int) (elapsedSeconds * 12.0f) % 2) == 0);
-        int fillCol = solderOverheated
-                ? (flashHot ? 0xFFFF3B3B : 0xFFAA2222)
-                : (solderTemp < SOLDER_TEMP_MIN_OPT ? 0xFF4CA8FF
-                : (solderTemp <= SOLDER_TEMP_MAX_OPT ? 0xFFFFA833 : 0xFFFF5533));
-        if (fillH > 0) {
-            g.fill(gx + 2, gy + gh - 1 - fillH, gx + gw - 2, gy + gh - 1, fillCol);
-        }
-        g.pose().pushPose();
-        g.pose().translate(gx + gw / 2.0f, gy - 6, 0);
-        g.pose().scale(0.55f, 0.55f, 1.0f);
-        g.drawCenteredString(font, Component.translatable("gui.vision_goggles.minigame.temp_label"), 0, 0,
-                solderOverheated ? 0xFFFF5555 : 0xFFFFD877);
-        g.pose().popPose();
-
-        // Bottom recessed counter bar inside work area: Circuit: X/18 (or OVERHEAT warning)
-        int barW = 124;
+        // Bottom recessed counter bar inside work area: Flux: X/18, Soldered: X/18, or subtle Apply Flux warning
+        int barW = 136;
         int barX = mx + WORK_X + (WORK_W - barW) / 2;
         int barY = my + WORK_Y + WORK_H - 19;
-        drawRecessedBox(g, barX, barY, barW, 13, solderOverheated ? 0xDD3D1414 : 0xDD141B18);
-        Component counter = solderOverheated
-                ? Component.translatable("gui.vision_goggles.minigame.overheat")
-                : Component.translatable("gui.vision_goggles.minigame.solder_counter", getSolderedCount(), SOLDER_TOTAL_NODES);
-        g.drawCenteredString(font, counter, mx + WORK_X + WORK_W / 2, barY + 3, solderOverheated ? 0xFFFF7070 : 0xFFE8F5E8);
+        boolean warn = needFluxFeedbackTimer > 0.0f;
+        drawRecessedBox(g, barX, barY, barW, 13, warn ? 0xDD3D2412 : 0xDD141B18);
+        Component counter = warn
+                ? Component.translatable("gui.vision_goggles.minigame.need_flux")
+                : (activeSolderTool == SolderTool.FLUX
+                ? Component.translatable("gui.vision_goggles.minigame.flux_counter", getFluxedCount(), SOLDER_TOTAL_NODES)
+                : Component.translatable("gui.vision_goggles.minigame.solder_counter", getSolderedCount(), SOLDER_TOTAL_NODES));
+        int textCol = warn ? 0xFFFFC966 : (activeSolderTool == SolderTool.FLUX ? 0xFFFFE08A : 0xFFE8F5E8);
+        float cScale = Math.min(1.0f, (barW - 8.0f) / Math.max(1, font.width(counter)));
+        g.pose().pushPose();
+        g.pose().translate(mx + WORK_X + WORK_W / 2.0f, barY + 3.0f, 0);
+        g.pose().scale(cScale, cScale, 1.0f);
+        g.drawCenteredString(font, counter, 0, 0, textCol);
+        g.pose().popPose();
+    }
+
+    private void renderSolderToolButton(GuiGraphics g, Font font, int bx, int by, int iconCol, int iconRow,
+                                        String labelKey, boolean selected, int highlightCol) {
+        if (selected) {
+            drawBevelPanel(g, bx, by, TOOL_BTN_W, TOOL_BTN_H, 0xFF364552, highlightCol, 0xFF1A222B, 0xFF0E1012);
+        } else {
+            drawRecessedBox(g, bx, by, TOOL_BTN_W, TOOL_BTN_H, 0xCC1E242B);
+        }
+        blitToolSprite(g, iconCol, iconRow, bx + 2, by + 2, 16);
+        String label = Component.translatable(labelKey).getString();
+        float s = Math.min(0.54f, (TOOL_BTN_W - 2.0f) / Math.max(1, font.width(label)));
+        g.pose().pushPose();
+        g.pose().translate(bx + TOOL_BTN_W / 2.0f, by + 20.5f, 0);
+        g.pose().scale(s, s, 1.0f);
+        g.drawCenteredString(font, label, 0, 0, selected ? 0xFFFFFFFF : 0xFF8B98A6);
+        g.pose().popPose();
     }
 
     private void renderDroneRotorsStep(GuiGraphics g, Font font, int mx, int my) {
@@ -2086,6 +2184,7 @@ public class GoggleAssemblyMinigame {
 
     private void renderToolCursor(GuiGraphics g, int mx, int my, int mouseX, int mouseY) {
         if (step == Step.COMPLETE) return;
+        if (step == Step.ASSEMBLE && draggingPart >= 0) return;
         float lx = mouseX - mx;
         float ly = mouseY - my;
         if (!isInsideWorkArea(lx, ly)) return;
@@ -2094,8 +2193,12 @@ public class GoggleAssemblyMinigame {
         int drawX = mouseX - 2;
         int drawY = mouseY - 28;
         if (step == Step.SOLDER && profile.type() != AssemblyMinigameType.DRONE && profile.type() != AssemblyMinigameType.DATALINK) {
-            int jitter = solderingDrag ? (int) (Math.sin(elapsedSeconds * 45.0f) * 1.0f) : 0;
-            blitToolSprite(g, 0, 0, drawX + jitter, drawY, 32); // Soldering iron / cautin
+            if (activeSolderTool == SolderTool.FLUX) {
+                blitToolSprite(g, 1, 1, drawX, drawY, 32); // Flux syringe applicator
+            } else {
+                int jitter = solderingDrag ? (int) (Math.sin(elapsedSeconds * 45.0f) * 1.0f) : 0;
+                blitToolSprite(g, 0, 0, drawX + jitter, drawY, 32); // Soldering iron / cautin
+            }
         } else {
             blitToolSprite(g, 1, 0, drawX, drawY, 32); // Screwdriver / calibration wrench
         }
@@ -2147,7 +2250,9 @@ public class GoggleAssemblyMinigame {
                 case DATALINK -> isDatalinkSyncPhase()
                         ? Component.translatable("gui.vision_goggles.minigame.hint.sync")
                         : Component.translatable("gui.vision_goggles.minigame.hint.connect");
-                default -> Component.translatable("gui.vision_goggles.minigame.hint.solder");
+                default -> (activeSolderTool == SolderTool.FLUX)
+                        ? Component.translatable("gui.vision_goggles.minigame.hint.flux")
+                        : Component.translatable("gui.vision_goggles.minigame.hint.solder");
             };
             case CALIBRATE -> switch (profile.type()) {
                 case DRONE -> Component.translatable("gui.vision_goggles.minigame.hint.telemetry");
