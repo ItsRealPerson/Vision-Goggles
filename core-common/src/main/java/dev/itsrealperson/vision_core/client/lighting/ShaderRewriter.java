@@ -201,7 +201,7 @@ public class ShaderRewriter {
         if (source.contains("u_VGLightCount")) return source;
         if (!source.contains("#version 150") || source.contains("iris_") || source.contains("IRIS_")) return source;
         if (!source.contains("lightMapColor") && !source.contains("vertexColor") && !source.contains("ColorModulator")) return source;
-        source = source.replaceFirst("#version 150", "#version 150\n" + "in vec3 v_VisionPos;\n" + FLASHLIGHT_GLSL);
+        source = source.replaceFirst("#version 150", "#version 150\n" + "in vec3 v_VisionPos;\nin vec3 v_VisionAlbedo;\n" + FLASHLIGHT_GLSL);
 
         int mainIdx = source.indexOf("void main()");
         if (mainIdx != -1) {
@@ -211,7 +211,7 @@ public class ShaderRewriter {
             if (afterMain.contains("lightMapColor")) {
                 afterMain = afterMain.replace("lightMapColor", "min(lightMapColor + vec4(getVisionFlashlight(v_VisionPos), 0.0), vec4(1.0))");
             } else if (afterMain.contains("vertexColor")) {
-                afterMain = afterMain.replace("vertexColor", "min(vertexColor + vec4(getVisionFlashlight(v_VisionPos), 0.0), vec4(1.0))");
+                afterMain = afterMain.replace("vertexColor", "min(vertexColor + vec4(getVisionFlashlight(v_VisionPos) * v_VisionAlbedo, 0.0), vec4(1.0))");
             } else if (afterMain.contains("ColorModulator")) {
                 afterMain = afterMain.replace("ColorModulator", "min(ColorModulator + vec4(getVisionFlashlight(v_VisionPos), 0.0), vec4(1.0))");
             }
@@ -224,7 +224,7 @@ public class ShaderRewriter {
         if (source.contains("v_VisionPos")) return source;
         if (!source.contains("#version 150") || !source.contains("Position") || source.contains("iris_") || source.contains("IRIS_")) return source;
 
-        String declaration = "#version 150\nout vec3 v_VisionPos;\n";
+        String declaration = "#version 150\nout vec3 v_VisionPos;\nout vec3 v_VisionAlbedo;\n";
         if (!source.contains("ChunkOffset") && source.contains("ModelViewMat") && !source.contains("IViewRotMat")) {
             declaration += "uniform mat3 IViewRotMat;\n";
         }
@@ -232,11 +232,12 @@ public class ShaderRewriter {
 
         int mainEnd = source.lastIndexOf("}");
         if (mainEnd != -1) {
-            String transform = "    v_VisionPos = Position;\n}\n";
+            String albedoAssign = source.contains("in vec4 Color") ? "    v_VisionAlbedo = Color.rgb;\n" : "    v_VisionAlbedo = vec3(1.0);\n";
+            String transform = "    v_VisionPos = Position;\n" + albedoAssign + "}\n";
             if (source.contains("ChunkOffset")) {
-                transform = "    v_VisionPos = Position + ChunkOffset;\n}\n";
+                transform = "    v_VisionPos = Position + ChunkOffset;\n" + albedoAssign + "}\n";
             } else if (source.contains("ModelViewMat")) {
-                transform = "    v_VisionPos = IViewRotMat * (ModelViewMat * vec4(Position, 1.0)).xyz;\n}\n";
+                transform = "    v_VisionPos = IViewRotMat * (ModelViewMat * vec4(Position, 1.0)).xyz;\n" + albedoAssign + "}\n";
             }
             source = source.substring(0, mainEnd) + transform;
         }
