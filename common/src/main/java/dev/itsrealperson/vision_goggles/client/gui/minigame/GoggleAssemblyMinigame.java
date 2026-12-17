@@ -1,5 +1,6 @@
 package dev.itsrealperson.vision_goggles.client.gui.minigame;
 
+import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
@@ -233,7 +234,7 @@ public class GoggleAssemblyMinigame {
             AssemblyMinigameType.GOGGLES,
             TEX_OPTICS_MODULAR,
             TEX_CHASSIS_GOGGLES,
-            0xFF58C8F0,
+            VisionGuiTheme.ACCENT_INFO,
             0xFFA8ECFF,
             new int[][]{{24, 33}, {72, 33}},
             false
@@ -273,7 +274,7 @@ public class GoggleAssemblyMinigame {
         ));
         map.put("pro_modular_goggles", new BlueprintVisualProfile(
                 "pro_modular_goggles", AssemblyMinigameType.GOGGLES, TEX_OPTICS_PRO_MODULAR, TEX_CHASSIS_GOGGLES,
-                0xFF58C8F0, 0xFFBDF2FF,
+                VisionGuiTheme.ACCENT_INFO, 0xFFBDF2FF,
                 new int[][]{{24, 33}, {48, 19}, {72, 33}},
                 false
         ));
@@ -1248,7 +1249,7 @@ public class GoggleAssemblyMinigame {
                 needFluxFeedbackTimer = 0.0f;
                 any = true;
                 int fluxCount = getFluxedCount();
-                spawnSparks(nodeX[i], nodeY[i], 4, (fluxCount % 2 == 0) ? 0xFFFFB833 : 0xFFFFE066);
+                spawnSparks(nodeX[i], nodeY[i], 4, (fluxCount % 2 == 0) ? 0xFFFFB833 : VisionGuiTheme.ACCENT_WARN);
                 sound.playFlux(fluxCount, SOLDER_TOTAL_NODES);
                 if (fluxCount >= SOLDER_TOTAL_NODES) {
                     activeSolderTool = SolderTool.IRON;
@@ -1324,7 +1325,7 @@ public class GoggleAssemblyMinigame {
                     activeRotorIndex = -1;
                     int done = getBalancedRotorCount();
                     triggerShake(1.6f);
-                    spawnSparks(rotorX[i], rotorY[i], 8, 0xFF4CFF88);
+                    spawnSparks(rotorX[i], rotorY[i], 8, VisionGuiTheme.ACCENT_OK);
                     sound.playSolder(done, ROTOR_COUNT);
                     if (done >= ROTOR_COUNT) {
                         step = Step.CALIBRATE;
@@ -1428,7 +1429,7 @@ public class GoggleAssemblyMinigame {
         feedbackTimer = 0.65f;
         float sparkX = WORK_X + 16 + cursorPos * (WORK_W - 32);
         float sparkY = WORK_Y + 94;
-        spawnSparks(sparkX, sparkY, perfect ? 12 : 6, perfect ? 0xFFFFE066 : profile.accentColor());
+        spawnSparks(sparkX, sparkY, perfect ? 12 : 6, perfect ? VisionGuiTheme.ACCENT_WARN : profile.accentColor());
         sound.playCalibrateHit(perfect);
 
         int required = profile.requiredCalibrations();
@@ -1437,7 +1438,7 @@ public class GoggleAssemblyMinigame {
             completeTimer = 0.0f;
             sound.playComplete();
             spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 16,
-                    isPerfectQuality() ? 0xFFFFE066 : profile.accentColor());
+                    isPerfectQuality() ? VisionGuiTheme.ACCENT_WARN : profile.accentColor());
         } else {
             // Shift target zone across lenses (0.50 -> 0.34 -> 0.66) and accelerate progressively
             float[] centers = {0.50f, 0.34f, 0.66f};
@@ -1557,27 +1558,27 @@ public class GoggleAssemblyMinigame {
         g.fill(0, 0, screenW, screenH, 0x900A0C0F);
 
         // Outer authentic Minecraft 2px 3D-beveled tactical steel frame (matches modification_station.png)
-        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, 0xFF4D5560, 0xFF828D9B, 0xFF2D333B, 0xFF1E2228);
+        drawBevelPanel(g, mx, my, MODAL_W, MODAL_H, VisionGuiTheme.BG_PANEL, VisionGuiTheme.BEVEL_LIGHT, VisionGuiTheme.BG_BUTTON, VisionGuiTheme.BG_INSET);
         // Corner steel rivets
-        g.fill(mx + 4, my + 4, mx + 6, my + 6, 0xFF2D333B);
-        g.fill(mx + MODAL_W - 6, my + 4, mx + MODAL_W - 4, my + 6, 0xFF2D333B);
-        g.fill(mx + 4, my + MODAL_H - 6, mx + 6, my + MODAL_H - 4, 0xFF2D333B);
-        g.fill(mx + MODAL_W - 6, my + MODAL_H - 6, mx + MODAL_W - 4, my + MODAL_H - 4, 0xFF2D333B);
+        g.fill(mx + 4, my + 4, mx + 6, my + 6, VisionGuiTheme.BG_BUTTON);
+        g.fill(mx + MODAL_W - 6, my + 4, mx + MODAL_W - 4, my + 6, VisionGuiTheme.BG_BUTTON);
+        g.fill(mx + 4, my + MODAL_H - 6, mx + 6, my + MODAL_H - 4, VisionGuiTheme.BG_BUTTON);
+        g.fill(mx + MODAL_W - 6, my + MODAL_H - 6, mx + MODAL_W - 4, my + MODAL_H - 4, VisionGuiTheme.BG_BUTTON);
 
         // Title bar (with blueprint accent LED dot & close [X] button)
         g.fill(mx + 10, my + 8, mx + 14, my + 12, profile.accentColor());
         Component title = (resultIcon != null && !resultIcon.isEmpty())
                 ? resultIcon.getHoverName()
                 : Component.translatable("gui.vision_goggles.minigame.title");
-        g.drawString(font, title, mx + 17, my + 6, 0xFFE6ECF5, true);
+        g.drawString(font, title, mx + 17, my + 6, VisionGuiTheme.TEXT_PRIMARY, true);
 
         boolean hoverClose = mouseX >= mx + MODAL_W - 18 && mouseX <= mx + MODAL_W - 4
                 && mouseY >= my + 4 && mouseY <= my + 16;
         if (step != Step.COMPLETE) {
             drawBevelPanel(g, mx + MODAL_W - 18, my + 4, 13, 12,
-                    hoverClose ? 0xFF7A3232 : 0xFF4D5560,
-                    hoverClose ? 0xFFB85454 : 0xFF828D9B,
-                    0xFF2D333B, 0xFF1E2228);
+                    hoverClose ? 0xFF7A3232 : VisionGuiTheme.BG_PANEL,
+                    hoverClose ? 0xFFB85454 : VisionGuiTheme.BEVEL_LIGHT,
+                    VisionGuiTheme.BG_BUTTON, VisionGuiTheme.BG_INSET);
             g.drawCenteredString(font, "x", mx + MODAL_W - 11, my + 6, 0xFFFFFFFF);
         }
 
@@ -1585,7 +1586,7 @@ public class GoggleAssemblyMinigame {
         renderStepper(g, font, mx, my);
 
         // Recessed Minecraft-style frame border around workbench mat (exact 2x nearest-neighbor 112x64 -> 224x128)
-        drawRecessedBox(g, mx + WORK_X - 1, my + WORK_Y - 1, WORK_W + 2, WORK_H + 2, 0xFF1E2228);
+        drawRecessedBox(g, mx + WORK_X - 1, my + WORK_Y - 1, WORK_W + 2, WORK_H + 2, VisionGuiTheme.BG_INSET);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -1670,7 +1671,7 @@ public class GoggleAssemblyMinigame {
             } else if (done) {
                 drawBevelPanel(g, sx, sy, stepW, sh, 0xFF244B34, 0xFF478C63, 0xFF162E20, 0xFF1A1E24);
             } else {
-                drawRecessedBox(g, sx, sy, stepW, sh, 0xFF323840);
+                drawRecessedBox(g, sx, sy, stepW, sh, VisionGuiTheme.BG_BUTTON);
             }
 
             String prefix = done ? "✓ " : ((i + 1) + ". ");
@@ -1807,7 +1808,7 @@ public class GoggleAssemblyMinigame {
             g.pose().popPose();
         } else {
             // Headless / fallback placeholder cube
-            drawBevelPanel(g, centerX - 9, centerY - 9, 18, 18, 0xFF3E4652, 0xFF6B7787, 0xFF1F242B, 0xFF0E1012);
+            drawBevelPanel(g, centerX - 9, centerY - 9, 18, 18, VisionGuiTheme.BG_BUTTON_HOVER, 0xFF6B7787, 0xFF1F242B, VisionGuiTheme.BORDER_OUTER);
         }
 
         if (piece.count() > 1) {
@@ -1837,8 +1838,8 @@ public class GoggleAssemblyMinigame {
 
         // Right-side twin SMD status LEDs tinted to blueprint accent
         boolean ledBlink = ((int) (elapsedSeconds * 4.0f) % 2) == 0;
-        int led1 = (progress >= 0.5f || ledBlink) ? accent : 0xFF283038;
-        int led2 = (progress >= 1.0f || !ledBlink) ? profile.lensGlowColor() : 0xFF283038;
+        int led1 = (progress >= 0.5f || ledBlink) ? accent : VisionGuiTheme.BG_SLOT;
+        int led2 = (progress >= 1.0f || !ledBlink) ? profile.lensGlowColor() : VisionGuiTheme.BG_SLOT;
         g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 21 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 22 * 2 + 1, led1);
         g.fill(mx + PCB_OFF_X + 80 * 2, my + PCB_OFF_Y + 27 * 2, mx + PCB_OFF_X + 84 * 2, my + PCB_OFF_Y + 28 * 2 + 1, led2);
 
@@ -1888,7 +1889,7 @@ public class GoggleAssemblyMinigame {
         if (nextGuide >= 0) {
             int gx = mx + Math.round(nodeX[nextGuide]);
             int gy = my + Math.round(nodeY[nextGuide]) - 13 - (int) (Math.sin(elapsedSeconds * 7.0f) * 2.0f);
-            int arrowCol = (activeSolderTool == SolderTool.FLUX) ? 0xFFFFB833 : 0xFFFFE066;
+            int arrowCol = (activeSolderTool == SolderTool.FLUX) ? 0xFFFFB833 : VisionGuiTheme.ACCENT_WARN;
             g.fill(gx - 3, gy, gx + 4, gy + 2, arrowCol);
             g.fill(gx - 2, gy + 2, gx + 3, gy + 4, arrowCol);
             g.fill(gx - 1, gy + 4, gx + 2, gy + 5, arrowCol);
@@ -1901,7 +1902,7 @@ public class GoggleAssemblyMinigame {
                 activeSolderTool == SolderTool.FLUX, 0xFFFFB833);
         renderSolderToolButton(g, font, mx + TOOL_BTN_X, my + IRON_BTN_Y,
                 0, 0, "gui.vision_goggles.minigame.tool.iron",
-                activeSolderTool == SolderTool.IRON, 0xFF58C8F0);
+                activeSolderTool == SolderTool.IRON, VisionGuiTheme.ACCENT_INFO);
 
         // Bottom recessed counter bar inside work area: Flux: X/18, Soldered: X/18, or subtle Apply Flux warning
         int barW = 136;
@@ -1926,7 +1927,7 @@ public class GoggleAssemblyMinigame {
     private void renderSolderToolButton(GuiGraphics g, Font font, int bx, int by, int iconCol, int iconRow,
                                         String labelKey, boolean selected, int highlightCol) {
         if (selected) {
-            drawBevelPanel(g, bx, by, TOOL_BTN_W, TOOL_BTN_H, 0xFF364552, highlightCol, 0xFF1A222B, 0xFF0E1012);
+            drawBevelPanel(g, bx, by, TOOL_BTN_W, TOOL_BTN_H, 0xFF364552, highlightCol, 0xFF1A222B, VisionGuiTheme.BORDER_OUTER);
         } else {
             drawRecessedBox(g, bx, by, TOOL_BTN_W, TOOL_BTN_H, 0xCC1E242B);
         }
@@ -1952,7 +1953,7 @@ public class GoggleAssemblyMinigame {
             boolean holding = (activeRotorIndex == i);
 
             // Outer rotor housing ring
-            int ringCol = done ? 0xFF3AD86A : (holding ? 0xFFFFE066 : profile.accentColor());
+            int ringCol = done ? 0xFF3AD86A : (holding ? VisionGuiTheme.ACCENT_WARN : profile.accentColor());
             drawRecessedBox(g, rx - 15, ry - 15, 30, 30, 0xCC12191E);
             g.fill(rx - 15, ry - 15, rx + 15, ry - 14, ringCol);
             g.fill(rx - 15, ry + 14, rx + 15, ry + 15, ringCol);
@@ -1976,13 +1977,13 @@ public class GoggleAssemblyMinigame {
             int by = ry + 17;
             drawRecessedBox(g, bx, by, barW, 5, 0xFF111518);
             int fillW = Math.round((barW - 2) * rotorRpm[i]);
-            int fillCol = done ? 0xFF3AD86A : (rotorRpm[i] >= ROTOR_LOCK_THRESHOLD ? 0xFF4CFF88 : (rotorRpm[i] > 0.50f ? 0xFFFFD644 : 0xFFE85A4A));
+            int fillCol = done ? 0xFF3AD86A : (rotorRpm[i] >= ROTOR_LOCK_THRESHOLD ? VisionGuiTheme.ACCENT_OK : (rotorRpm[i] > 0.50f ? 0xFFFFD644 : 0xFFE85A4A));
             if (fillW > 0) {
                 g.fill(bx + 1, by + 1, bx + 1 + fillW, by + 4, fillCol);
             }
             // Green lock threshold tick at 85%
             int lockX = bx + 1 + Math.round((barW - 2) * ROTOR_LOCK_THRESHOLD);
-            g.fill(lockX, by, lockX + 1, by + 5, 0xFF4CFF88);
+            g.fill(lockX, by, lockX + 1, by + 5, VisionGuiTheme.ACCENT_OK);
             if (done) {
                 blitToolSprite(g, 0, 1, rx + 4, ry + 2, 14);
             }
@@ -2036,10 +2037,10 @@ public class GoggleAssemblyMinigame {
             int ex = mx + Math.round(wireEndX[i]);
             int ey = my + Math.round(wireEndY[i]);
 
-            drawBevelPanel(g, sx - 10, sy - 8, 20, 16, 0xFF283038, 0xFF53606E, 0xFF151A1F, 0xFF0B0E11);
+            drawBevelPanel(g, sx - 10, sy - 8, 20, 16, VisionGuiTheme.BG_SLOT, VisionGuiTheme.BEVEL_LIGHT, VisionGuiTheme.BEVEL_SHADOW, VisionGuiTheme.BORDER_OUTER);
             g.fill(sx - 6, sy - 4, sx + 6, sy + 4, col);
 
-            drawBevelPanel(g, ex - 10, ey - 8, 20, 16, 0xFF283038, 0xFF53606E, 0xFF151A1F, 0xFF0B0E11);
+            drawBevelPanel(g, ex - 10, ey - 8, 20, 16, VisionGuiTheme.BG_SLOT, VisionGuiTheme.BEVEL_LIGHT, VisionGuiTheme.BEVEL_SHADOW, VisionGuiTheme.BORDER_OUTER);
             g.fill(ex - 6, ey - 4, ex + 6, ey + 4, col);
 
             if (wireConnected[i]) {
@@ -2069,13 +2070,13 @@ public class GoggleAssemblyMinigame {
                 boolean pressed = syncSwitchPressed[i];
                 boolean isNext = (i == nextSyncSwitch);
                 if (pressed) {
-                    drawBevelPanel(g, sx, sy, 26, 20, 0xFF215235, 0xFF48B572, 0xFF122E1E, 0xFF0B0E11);
+                    drawBevelPanel(g, sx, sy, 26, 20, 0xFF215235, 0xFF48B572, 0xFF122E1E, VisionGuiTheme.BORDER_OUTER);
                 } else if (isNext && pulse) {
-                    drawBevelPanel(g, sx, sy, 26, 20, 0xFF2C4A5E, 0xFF66E0FF, 0xFF152530, 0xFF0B0E11);
+                    drawBevelPanel(g, sx, sy, 26, 20, 0xFF2C4A5E, 0xFF66E0FF, 0xFF152530, VisionGuiTheme.BORDER_OUTER);
                 } else {
-                    drawBevelPanel(g, sx, sy, 26, 20, 0xFF283038, 0xFF53606E, 0xFF151A1F, 0xFF0B0E11);
+                    drawBevelPanel(g, sx, sy, 26, 20, VisionGuiTheme.BG_SLOT, VisionGuiTheme.BEVEL_LIGHT, VisionGuiTheme.BEVEL_SHADOW, VisionGuiTheme.BORDER_OUTER);
                 }
-                g.drawCenteredString(font, String.valueOf(i + 1), sx + 13, sy + 6, pressed ? 0xFF8CFFAD : (isNext ? 0xFFFFE066 : 0xFFD0DCE6));
+                g.drawCenteredString(font, String.valueOf(i + 1), sx + 13, sy + 6, pressed ? 0xFF8CFFAD : (isNext ? VisionGuiTheme.ACCENT_WARN : VisionGuiTheme.TEXT_PRIMARY));
             }
         }
 
@@ -2121,7 +2122,7 @@ public class GoggleAssemblyMinigame {
             int tilt = (int) Math.round((cursorPos - targetCenter) * 14.0f);
             g.fill(cx - 26, hy + tilt / 2, cx - 8, hy + tilt / 2 + 1, profile.accentColor());
             g.fill(cx + 8, hy - tilt / 2, cx + 26, hy - tilt / 2 + 1, profile.accentColor());
-            g.fill(cx - 2, hy, cx + 2, hy + 1, 0xFFFFE066);
+            g.fill(cx - 2, hy, cx + 2, hy + 1, VisionGuiTheme.ACCENT_WARN);
         }
 
         // Horizontal Minecrafty beveled calibration bar (positioned cleanly below lenses)
@@ -2131,7 +2132,7 @@ public class GoggleAssemblyMinigame {
         int barH = 16;
 
         boolean missFlash = (lastRating == CalibrationRating.MISS && feedbackTimer > 0.25f);
-        int borderFill = missFlash ? 0xFF4A1E1E : 0xFF13161B;
+        int borderFill = missFlash ? 0xFF4A1E1E : VisionGuiTheme.BG_INSET;
         drawRecessedBox(g, barX, barY, barW, barH, borderFill);
 
         int innerX = barX + 2;
@@ -2149,7 +2150,7 @@ public class GoggleAssemblyMinigame {
         int perfL = innerX + Math.round(clamp(targetCenter - PERFECT_HALF_WIDTH, 0.0f, 1.0f) * innerW);
         int perfR = innerX + Math.round(clamp(targetCenter + PERFECT_HALF_WIDTH, 0.0f, 1.0f) * innerW);
         g.fill(perfL, innerY, perfR, innerY + innerH, 0xFFCFA026);
-        g.fill(perfL, innerY, perfR, innerY + 2, 0xFFFFE066);
+        g.fill(perfL, innerY, perfR, innerY + 2, VisionGuiTheme.ACCENT_WARN);
 
         // Tick marks along bottom of track
         for (int t = 1; t < 10; t++) {
@@ -2159,7 +2160,7 @@ public class GoggleAssemblyMinigame {
 
         // Sliding beveled iron needle cursor
         int needleX = innerX + Math.round(cursorPos * innerW);
-        g.fill(needleX - 3, barY - 2, needleX + 3, barY + barH + 2, 0xFF0E1012);
+        g.fill(needleX - 3, barY - 2, needleX + 3, barY + barH + 2, VisionGuiTheme.BORDER_OUTER);
         g.fill(needleX - 2, barY - 1, needleX + 2, barY + barH + 1, 0xFFFFFFFF);
         g.fill(needleX - 1, barY, needleX + 1, barY + barH, 0xFFD0E8FF);
 
@@ -2177,7 +2178,7 @@ public class GoggleAssemblyMinigame {
             int col;
             if (lastRating == CalibrationRating.PERFECT) {
                 key = "gui.vision_goggles.minigame.rating.perfect";
-                col = 0xFFFFE066;
+                col = VisionGuiTheme.ACCENT_WARN;
             } else if (lastRating == CalibrationRating.GOOD) {
                 key = "gui.vision_goggles.minigame.rating.good";
                 col = 0xFF66FF88;
@@ -2249,9 +2250,9 @@ public class GoggleAssemblyMinigame {
         boolean perfect = isPerfectQuality();
 
         if (perfect) {
-            drawBevelPanel(g, wx + 14, cy - 30, WORK_W - 28, 60, 0xFF3E3316, 0xFFFFD84D, 0xFF241D0B, 0xFF0E1012);
+            drawBevelPanel(g, wx + 14, cy - 30, WORK_W - 28, 60, 0xFF3E3316, 0xFFFFD84D, 0xFF241D0B, VisionGuiTheme.BORDER_OUTER);
         } else {
-            drawBevelPanel(g, wx + 18, cy - 30, WORK_W - 36, 60, 0xFF203D2B, 0xFF4AA86E, 0xFF122419, 0xFF0E1012);
+            drawBevelPanel(g, wx + 18, cy - 30, WORK_W - 36, 60, 0xFF203D2B, 0xFF4AA86E, 0xFF122419, VisionGuiTheme.BORDER_OUTER);
         }
         if (resultIcon != null && !resultIcon.isEmpty()) {
             g.renderItem(resultIcon, cx - 8, cy - 22);
@@ -2259,7 +2260,7 @@ public class GoggleAssemblyMinigame {
         Component banner = Component.translatable(perfect
                 ? "gui.vision_goggles.minigame.complete_perfect"
                 : "gui.vision_goggles.minigame.complete_good");
-        g.drawCenteredString(font, banner, cx, cy + 2, perfect ? 0xFFFFE066 : 0xFF7CFF88);
+        g.drawCenteredString(font, banner, cx, cy + 2, perfect ? VisionGuiTheme.ACCENT_WARN : 0xFF7CFF88);
         Component sub = Component.translatable(perfect
                 ? "gui.vision_goggles.minigame.complete_perfect_sub"
                 : "gui.vision_goggles.minigame.complete_good_sub");
@@ -2305,7 +2306,7 @@ public class GoggleAssemblyMinigame {
         g.pose().pushPose();
         g.pose().translate(mx + 10, my + MODAL_H - 15, 0);
         g.pose().scale(hintScale, hintScale, 1.0f);
-        g.drawString(font, hintComp, 0, 0, 0xFFE6ECF5, true);
+        g.drawString(font, hintComp, 0, 0, VisionGuiTheme.TEXT_PRIMARY, true);
         g.pose().popPose();
 
         if (step != Step.COMPLETE) {
@@ -2313,7 +2314,7 @@ public class GoggleAssemblyMinigame {
             g.pose().translate(mx + MODAL_W - 10, my + MODAL_H - 15, 0);
             g.pose().scale(escScale, escScale, 1.0f);
             int w = font.width(esc);
-            g.drawString(font, esc, -w, 0, 0xFFC5D0DC, true);
+            g.drawString(font, esc, -w, 0, VisionGuiTheme.TEXT_MUTED, true);
             g.pose().popPose();
         }
     }

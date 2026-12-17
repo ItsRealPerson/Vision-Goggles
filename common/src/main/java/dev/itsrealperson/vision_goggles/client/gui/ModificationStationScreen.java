@@ -9,6 +9,7 @@ import dev.itsrealperson.vision_goggles.network.AssembleBlueprintPacket;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
+import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -363,7 +364,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     @Override
     protected void renderLabels(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-        guiGraphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0xFFB8C0C8, true);
+        guiGraphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, VisionGuiTheme.TEXT_MUTED, true);
     }
 
     @Override
@@ -373,7 +374,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         int y = this.topPos;
 
         // Industrial Gunmetal 3D-Beveled Minecraft Workstation Frame
-        drawBevelPanel(guiGraphics, x, y, GUI_W, GUI_H, 0xFF2B2F36, 0xFF545B66, 0xFF191C20, 0xFF0E1012);
+        VisionGuiTheme.drawBeveledPanel(guiGraphics, x, y, GUI_W, GUI_H);
         // Subtle corner rivets
         guiGraphics.fill(x + 3, y + 3, x + 5, y + 5, 0xFF424852);
         guiGraphics.fill(x + GUI_W - 5, y + 3, x + GUI_W - 3, y + 5, 0xFF424852);
@@ -476,7 +477,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             guiGraphics.pose().popPose();
 
             String label = placed + "/" + req.count();
-            int textColor = done ? 0xFF55FF55 : (canAddMore ? 0xFFFFFFFF : 0xFFFF5555);
+            int textColor = done ? VisionGuiTheme.ACCENT_OK : (canAddMore ? VisionGuiTheme.TEXT_PRIMARY : VisionGuiTheme.ACCENT_DANGER);
             guiGraphics.pose().pushPose();
             guiGraphics.pose().translate(ix + 19, iy + 4, 200);
             guiGraphics.pose().scale(0.72f, 0.72f, 1.0f);
@@ -493,28 +494,14 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         drawSlotBox(guiGraphics, x + 69, y + 41);
         drawSlotBox(guiGraphics, x + 105, y + 41);
 
-        // Classic Minecraft Anvil/Smithing "+" (symmetrical 8x8 with 1px shadow)
-        guiGraphics.fill(x + 57, y + 50, x + 65, y + 52, 0xFF101215);
-        guiGraphics.fill(x + 60, y + 47, x + 62, y + 55, 0xFF101215);
-        guiGraphics.fill(x + 56, y + 49, x + 64, y + 51, 0xFF8B8B8B);
-        guiGraphics.fill(x + 59, y + 46, x + 61, y + 54, 0xFF8B8B8B);
-
-        // Classic Minecraft Crafting/Furnace "->" arrow (gray with 1px shadow)
-        guiGraphics.fill(x + 91, y + 50, x + 99, y + 52, 0xFF101215);
-        guiGraphics.fill(x + 98, y + 48, x + 100, y + 54, 0xFF101215);
-        guiGraphics.fill(x + 100, y + 49, x + 102, y + 53, 0xFF101215);
-        guiGraphics.fill(x + 102, y + 50, x + 103, y + 52, 0xFF101215);
-
-        guiGraphics.fill(x + 90, y + 49, x + 98, y + 51, 0xFF8B8B8B);
-        guiGraphics.fill(x + 97, y + 47, x + 99, y + 53, 0xFF8B8B8B);
-        guiGraphics.fill(x + 99, y + 48, x + 101, y + 52, 0xFF8B8B8B);
-        guiGraphics.fill(x + 101, y + 49, x + 102, y + 51, 0xFF8B8B8B);
+        guiGraphics.drawCenteredString(this.font, "+", x + 60, y + 46, VisionGuiTheme.TEXT_MUTED);
+        guiGraphics.drawCenteredString(this.font, "\u2192", x + 96, y + 46, VisionGuiTheme.TEXT_MUTED);
 
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(x + 10, y + 66, 0);
         guiGraphics.pose().scale(0.68f, 0.68f, 1.0f);
-        guiGraphics.drawString(this.font, Component.translatable("gui.vision_goggles.modify.hint1"), 0, 0, 0xFFB0B8C2, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.vision_goggles.modify.hint2"), 0, 12, 0xFF7D8794, false);
+        guiGraphics.drawString(this.font, Component.translatable("gui.vision_goggles.modify.hint1"), 0, 0, VisionGuiTheme.TEXT_PRIMARY, true);
+        guiGraphics.drawString(this.font, Component.translatable("gui.vision_goggles.modify.hint2"), 0, 12, VisionGuiTheme.TEXT_MUTED, true);
         guiGraphics.pose().popPose();
     }
 
@@ -562,36 +549,21 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             guiGraphics.drawCenteredString(this.font, symbol, bx + 6, by + 5, textCol);
         } else {
             drawRecessedBox(guiGraphics, bx, by, 12, 18, 0xFF1D2025);
-            guiGraphics.drawCenteredString(this.font, symbol, bx + 6, by + 5, 0xFF4D545E);
+            guiGraphics.drawCenteredString(this.font, symbol, bx + 6, by + 5, VisionGuiTheme.TEXT_DISABLED);
         }
     }
 
     private static void drawSlotBox(GuiGraphics guiGraphics, int x, int y) {
-        guiGraphics.fill(x, y, x + 18, y + 18, 0xFF1D2025);
-        // Classic Minecraft recessed 3D slot border
-        guiGraphics.fill(x, y, x + 17, y + 1, 0xFF101215);
-        guiGraphics.fill(x, y, x + 1, y + 17, 0xFF101215);
-        guiGraphics.fill(x + 1, y + 17, x + 18, y + 18, 0xFF4A505A);
-        guiGraphics.fill(x + 17, y + 1, x + 18, y + 18, 0xFF4A505A);
+        VisionGuiTheme.drawBeveledPanel(guiGraphics, x, y, 18, 18, VisionGuiTheme.BG_SLOT, VisionGuiTheme.BEVEL_SHADOW, VisionGuiTheme.BEVEL_LIGHT);
     }
 
     private static void drawRecessedBox(GuiGraphics guiGraphics, int x, int y, int w, int h, int fill) {
-        guiGraphics.fill(x, y, x + w, y + h, fill);
-        guiGraphics.fill(x, y, x + w - 1, y + 1, 0xFF101215);
-        guiGraphics.fill(x, y, x + 1, y + h - 1, 0xFF101215);
-        guiGraphics.fill(x + 1, y + h - 1, x + w, y + h, 0xFF444A54);
-        guiGraphics.fill(x + w - 1, y + 1, x + w, y + h, 0xFF444A54);
+        VisionGuiTheme.drawBeveledPanel(guiGraphics, x, y, w, h, fill, VisionGuiTheme.BEVEL_SHADOW, VisionGuiTheme.BEVEL_LIGHT);
     }
 
     private static void drawBevelPanel(GuiGraphics guiGraphics, int x, int y, int w, int h, int body, int light, int dark, int outline) {
-        guiGraphics.fill(x, y, x + w, y + h, outline);
-        guiGraphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, body);
-        guiGraphics.fill(x + 1, y + 1, x + w - 2, y + 2, light);
-        guiGraphics.fill(x + 1, y + 1, x + 2, y + h - 2, light);
-        guiGraphics.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, dark);
-        guiGraphics.fill(x + w - 2, y + 2, x + w - 1, y + h - 1, dark);
+        VisionGuiTheme.drawBeveledPanel(guiGraphics, x, y, w, h, body, light, dark);
     }
-
     private final class WorkstationButton extends Button {
         private final boolean isTab;
 
@@ -620,13 +592,13 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                 guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, textCol);
             } else {
                 if (this.active) {
-                    int body = this.isHovered() ? 0xFF33734B : 0xFF295D3D;
-                    int light = this.isHovered() ? 0xFF5BC282 : 0xFF49A36B;
+                    int body = this.isHovered() ? VisionGuiTheme.BG_BUTTON_HOVER : VisionGuiTheme.BG_BUTTON;
+                    int light = this.isHovered() ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.ACCENT_OK;
                     drawBevelPanel(guiGraphics, bx, by, bw, bh, body, light, 0xFF183825, 0xFF0E1012);
-                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, 0xFFF4FFF7);
+                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, VisionGuiTheme.TEXT_PRIMARY);
                 } else {
                     drawRecessedBox(guiGraphics, bx, by, bw, bh, 0xFF1F2329);
-                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, 0xFF666E78);
+                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, VisionGuiTheme.TEXT_DISABLED);
                 }
             }
         }

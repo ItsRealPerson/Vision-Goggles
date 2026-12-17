@@ -3,6 +3,7 @@ package dev.itsrealperson.vision_goggles.client.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
 import dev.itsrealperson.vision_goggles.client.ModKeyMappings;
 import dev.itsrealperson.vision_goggles.client.VisionRenderer;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
@@ -109,7 +110,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.nvg").getString(),
                         Component.translatable("gui.vision_goggles.radial.nvg.desc").getString(),
-                        0xFF55FF55,
+                        VisionGuiTheme.ACCENT_OK,
                         ModItems.NVG_MODULE.get().getDefaultInstance(),
                         true,
                         () -> NetworkManager.INSTANCE.sendToServer(new SelectVisionModePacket(VisionMode.NIGHT_VISION.getId()))
@@ -118,7 +119,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.thermal").getString(),
                         Component.translatable("gui.vision_goggles.radial.thermal.desc").getString(),
-                        0xFFFF5555,
+                        VisionGuiTheme.ACCENT_DANGER,
                         ModItems.THERMAL_MODULE.get().getDefaultInstance(),
                         true,
                         () -> NetworkManager.INSTANCE.sendToServer(new SelectVisionModePacket(VisionMode.THERMAL.getId()))
@@ -127,7 +128,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.bio").getString(),
                         Component.translatable("gui.vision_goggles.radial.bio.desc").getString(),
-                        0xFFFFAA00,
+                        VisionGuiTheme.ACCENT_WARN,
                         ModItems.BIO_MODULE.get().getDefaultInstance(),
                         true,
                         () -> NetworkManager.INSTANCE.sendToServer(new SelectVisionModePacket(VisionMode.BIOMETRIC.getId()))
@@ -136,7 +137,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.hydro").getString(),
                         Component.translatable("gui.vision_goggles.radial.hydro.desc").getString(),
-                        0xFF55FFFF,
+                        VisionGuiTheme.ACCENT_INFO,
                         ModItems.HYDRO_MODULE.get().getDefaultInstance(),
                         true,
                         () -> NetworkManager.INSTANCE.sendToServer(new SelectVisionModePacket(VisionMode.HYDRO.getId()))
@@ -148,7 +149,7 @@ public class TacticalRadialScreen extends Screen {
             options.add(new RadialOption(
                     Component.translatable("gui.vision_goggles.radial.standby").getString(),
                     Component.translatable("gui.vision_goggles.radial.standby.desc").getString(),
-                    0xFFAAAAAA,
+                    VisionGuiTheme.TEXT_MUTED,
                     ModItems.MODULAR_GOGGLES.get().getDefaultInstance(),
                     true,
                     () -> NetworkManager.INSTANCE.sendToServer(new SelectVisionModePacket(-1))
@@ -161,7 +162,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.sonar").getString(),
                         modeDesc,
-                        0xFF55FFFF,
+                        VisionGuiTheme.ACCENT_INFO,
                         ModItems.SONAR_MODULE.get().getDefaultInstance(),
                         true,
                         () -> NetworkManager.INSTANCE.sendToServer(new ToggleSonarPacket())
@@ -174,7 +175,7 @@ public class TacticalRadialScreen extends Screen {
                 options.add(new RadialOption(
                         Component.translatable("gui.vision_goggles.radial.zoom").getString(),
                         zoomDesc,
-                        0xFF55FFFF,
+                        VisionGuiTheme.ACCENT_INFO,
                         ModItems.ZOOM_MODULE.get().getDefaultInstance(),
                         true,
                         () -> VisionRenderer.toggleZoomLock(mc)
@@ -186,7 +187,7 @@ public class TacticalRadialScreen extends Screen {
             options.add(new RadialOption(
                     Component.translatable("gui.vision_goggles.radial.flashlight").getString(),
                     Component.translatable("gui.vision_goggles.radial.flashlight.desc").getString(),
-                    0xFFFFFF55,
+                    VisionGuiTheme.ACCENT_WARN,
                     ModItems.TACTICAL_FLASHLIGHT.get().getDefaultInstance(),
                     true,
                     () -> NetworkManager.INSTANCE.sendToServer(new ToggleFlashlightPacket())
@@ -198,7 +199,7 @@ public class TacticalRadialScreen extends Screen {
             options.add(new RadialOption(
                     Component.translatable("gui.vision_goggles.radial.battery").getString(),
                     Component.translatable("gui.vision_goggles.radial.battery.desc").getString(),
-                    0xFF55FF55,
+                    VisionGuiTheme.ACCENT_OK,
                     ModItems.NVG_BATTERY.get().getDefaultInstance(),
                     true,
                     () -> NetworkManager.INSTANCE.sendToServer(new BatteryPacket())
@@ -209,7 +210,7 @@ public class TacticalRadialScreen extends Screen {
             options.add(new RadialOption(
                     Component.translatable("gui.vision_goggles.radial.no_gear").getString(),
                     Component.translatable("gui.vision_goggles.radial.no_gear.desc").getString(),
-                    0xFF888888,
+                    VisionGuiTheme.TEXT_DISABLED,
                     ItemStack.EMPTY,
                     false,
                     () -> {}
@@ -351,10 +352,14 @@ public class TacticalRadialScreen extends Screen {
                 guiGraphics.renderItem(opt.icon, nodeCx - 8, nodeCy - 10);
             }
             if (isSel && opt.enabled) {
-                guiGraphics.fill(nodeCx - 8, nodeCy - 10, nodeCx + 8, nodeCy + 6, 0x38FFFFFF);
+                int ix = nodeCx - 9, iy = nodeCy - 11;
+                guiGraphics.fill(ix, iy, ix + 18, iy + 1, VisionGuiTheme.ACCENT_INFO);
+                guiGraphics.fill(ix, iy + 17, ix + 18, iy + 18, VisionGuiTheme.ACCENT_INFO);
+                guiGraphics.fill(ix, iy, ix + 1, iy + 18, VisionGuiTheme.ACCENT_INFO);
+                guiGraphics.fill(ix + 17, iy, ix + 18, iy + 18, VisionGuiTheme.ACCENT_INFO);
             }
 
-            int textColor = !opt.enabled ? 0xFF777777 : (isSel ? 0xFFFFFF55 : 0xFFE0E0E0);
+            int textColor = !opt.enabled ? VisionGuiTheme.TEXT_DISABLED : (isSel ? VisionGuiTheme.ACCENT_WARN : VisionGuiTheme.TEXT_PRIMARY);
             drawCenteredScaledText(guiGraphics, opt.title, nodeCx, nodeCy + 11, 44, textColor);
         }
 
@@ -362,17 +367,17 @@ public class TacticalRadialScreen extends Screen {
         if (selectedIndex >= 0 && selectedIndex < count) {
             RadialOption sel = options.get(selectedIndex);
             int titleCol = sel.enabled ? sel.color : 0xFF888888;
-            drawCenteredScaledText(guiGraphics, sel.title, cx, cy - 9, 48, titleCol);
-            drawCenteredScaledText(guiGraphics, sel.subtitle, cx, cy + 2, 48, 0xFFB0B8C2);
+            drawCenteredScaledText(guiGraphics, sel.title, cx, cy - 8, 44, titleCol);
+            drawCenteredScaledText(guiGraphics, sel.subtitle, cx, cy + 3, 44, VisionGuiTheme.TEXT_MUTED);
         } else {
-            drawCenteredScaledText(guiGraphics, this.title.getString(), cx, cy - 4, 48, 0xFFD0D6DE);
+            drawCenteredScaledText(guiGraphics, this.title.getString(), cx, cy - 4, 44, VisionGuiTheme.TEXT_PRIMARY);
         }
     }
 
     private void drawCenteredScaledText(GuiGraphics guiGraphics, String text, int centerX, int y, int maxWidth, int color) {
         int strW = this.font.width(text);
         if (strW > maxWidth && maxWidth > 0) {
-            float scale = Math.max(0.62f, (float) maxWidth / (float) strW);
+            float scale = Math.max(0.6f, (float) maxWidth / (float) strW);
             PoseStack pose = guiGraphics.pose();
             pose.pushPose();
             pose.translate(centerX, y, 200);

@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles.client.gui;
 
 import dev.itsrealperson.vision_goggles.registry.ModItems;
+import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -132,21 +133,21 @@ public class TacticalManualScreen extends Screen {
         int y = this.topPos;
 
         // Main 3D-beveled gunmetal panel
-        drawBeveledPanel(g, x, y, GUI_W, GUI_H, 0xFF2B2F36, 0xFF545B66, 0xFF14171B);
+        VisionGuiTheme.drawBeveledPanel(g, x, y, GUI_W, GUI_H);
 
         // Header title
-        g.drawString(this.font, Component.translatable("item.vision_goggles.tactical_manual"), x + 10, y + 7, 0xFFE6EDF3, false);
+        g.drawString(this.font, Component.translatable("item.vision_goggles.tactical_manual"), x + 10, y + 7, VisionGuiTheme.TEXT_PRIMARY, true);
 
         // Active tab indicator bar
         int tabX = x + 8 + activeTab * 75;
-        g.fill(tabX, y + 34, tabX + 73, y + 36, 0xFF39C5BB);
+        g.fill(tabX, y + 34, tabX + 73, y + 36, VisionGuiTheme.ACCENT_INFO);
 
         // Recessed content area
         int boxX = x + 8;
         int boxY = y + 38;
         int boxW = GUI_W - 16;
         int boxH = GUI_H - 64;
-        drawBeveledPanel(g, boxX, boxY, boxW, boxH, 0xFF1B1E23, 0xFF111317, 0xFF3A414C);
+        VisionGuiTheme.drawRecessedBox(g, boxX, boxY, boxW, boxH);
 
         List<Entry> entries = switch (activeTab) {
             case TAB_MODULES -> modulePage == 0 ? MODULE_ENTRIES.subList(0, 5) : MODULE_ENTRIES.subList(5, 10);
@@ -160,28 +161,28 @@ public class TacticalManualScreen extends Screen {
         for (int i = 0; i < rowCount; i++) {
             Entry e = entries.get(i);
             int ry = boxY + 4 + i * rowH;
-            drawBeveledPanel(g, boxX + 4, ry, boxW - 8, rowH - 2, 0xFF23272E, 0xFF363D47, 0xFF15181D);
+            VisionGuiTheme.drawBeveledPanel(g, boxX + 4, ry, boxW - 8, rowH - 2, VisionGuiTheme.BG_PANEL, VisionGuiTheme.BEVEL_LIGHT, VisionGuiTheme.BEVEL_SHADOW);
 
             // Recessed 18x18 icon slot
             int slotX = boxX + 8;
             int slotY = ry + Math.max(2, (rowH - 20) / 2);
-            drawBeveledPanel(g, slotX, slotY, 18, 18, 0xFF16191E, 0xFF0E1013, 0xFF3A414C);
+            VisionGuiTheme.drawRecessedBox(g, slotX, slotY, 18, 18);
             g.renderItem(new ItemStack(e.icon().get()), slotX + 1, slotY + 1);
 
             int textX = slotX + 23;
             int textW = boxW - 40;
-            g.drawString(this.font, Component.translatable(e.titleKey()), textX, ry + 3, 0xFF7BE0D6, false);
+            g.drawString(this.font, Component.translatable(e.titleKey()), textX, ry + 3, VisionGuiTheme.ACCENT_INFO, false);
 
             List<FormattedCharSequence> lines = this.font.split(Component.translatable(e.descKey()), textW);
             int maxLines = Math.max(1, (rowH - 14) / 9);
             for (int l = 0; l < Math.min(maxLines, lines.size()); l++) {
-                g.drawString(this.font, lines.get(l), textX, ry + 13 + l * 9, 0xFFC5CED9, false);
+                g.drawString(this.font, lines.get(l), textX, ry + 13 + l * 9, VisionGuiTheme.TEXT_PRIMARY, false);
             }
         }
 
         if (activeTab == TAB_MODULES) {
             String pageStr = (modulePage + 1) + " / 2";
-            g.drawString(this.font, pageStr, x + 128, y + GUI_H - 18, 0xFF9AA5B4, false);
+            g.drawString(this.font, pageStr, x + 128, y + GUI_H - 18, VisionGuiTheme.TEXT_MUTED, false);
         }
 
         super.render(g, mouseX, mouseY, partialTick);
@@ -192,14 +193,6 @@ public class TacticalManualScreen extends Screen {
         return false;
     }
 
-    private static void drawBeveledPanel(GuiGraphics g, int x, int y, int w, int h, int fill, int hi, int sh) {
-        g.fill(x, y, x + w, y + h, fill);
-        g.fill(x, y, x + w, y + 1, hi);
-        g.fill(x, y, x + 1, y + h, hi);
-        g.fill(x, y + h - 1, x + w, y + h, sh);
-        g.fill(x + w - 1, y, x + w, y + h, sh);
-    }
-
     private static class ManualButton extends Button {
         ManualButton(int x, int y, int w, int h, Component msg, OnPress onPress) {
             super(x, y, w, h, msg, onPress, DEFAULT_NARRATION);
@@ -207,12 +200,10 @@ public class TacticalManualScreen extends Screen {
 
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int bg = !this.active ? 0xFF1E2228 : (this.isHoveredOrFocused() ? 0xFF3E4652 : 0xFF313640);
-            int hi = this.isHoveredOrFocused() && this.active ? 0xFF6A7585 : 0xFF4B525E;
-            int sh = 0xFF14171B;
-            drawBeveledPanel(g, getX(), getY(), getWidth(), getHeight(), bg, hi, sh);
-            int col = this.active ? 0xFFE6EDF3 : 0xFF6E7681;
+            VisionGuiTheme.drawButton(g, getX(), getY(), getWidth(), getHeight(), this.isHoveredOrFocused(), this.active);
+            int col = this.active ? VisionGuiTheme.TEXT_PRIMARY : VisionGuiTheme.TEXT_DISABLED;
             g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), getX() + getWidth() / 2, getY() + (getHeight() - 8) / 2, col);
         }
     }
 }
+
