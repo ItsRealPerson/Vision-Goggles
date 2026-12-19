@@ -329,5 +329,9 @@
   "subtitles.vision_goggles.minigame.calibrate_hit": "Lente calibrada",
   "subtitles.vision_goggles.minigame.rank_stamp": "Sello de rango aplicado",
   "subtitles.vision_goggles.minigame.count_tick": "Contador avanzando",
-  "subtitles.vision_goggles.minigame.reveal_sting": "Ensamblaje completado"
+  "subtitles.vision_goggles.minigame.reveal_sting": "Ensamblaje completado",
+  "gui.vision_goggles.minigame.stability": "Estabilidad",
+  "gui.vision_goggles.minigame.unfocused": "¡Desenfocado!",
+  "gui.vision_goggles.minigame.combo_perfect": "PERFECTO ×%s",
+  "gui.vision_goggles.minigame.combo_good": "BIEN ×%s"
 }

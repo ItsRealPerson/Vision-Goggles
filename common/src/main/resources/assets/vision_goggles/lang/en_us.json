@@ -329,5 +329,9 @@
   "subtitles.vision_goggles.minigame.calibrate_hit": "Optical lens calibrated",
   "subtitles.vision_goggles.minigame.rank_stamp": "Quality rank stamped",
   "subtitles.vision_goggles.minigame.count_tick": "Counter ticks",
-  "subtitles.vision_goggles.minigame.reveal_sting": "Assembly finalized"
+  "subtitles.vision_goggles.minigame.reveal_sting": "Assembly finalized",
+  "gui.vision_goggles.minigame.stability": "Stability",
+  "gui.vision_goggles.minigame.unfocused": "Unfocused!",
+  "gui.vision_goggles.minigame.combo_perfect": "PERFECT ×%s",
+  "gui.vision_goggles.minigame.combo_good": "GOOD ×%s"
 }

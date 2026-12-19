@@ -111,7 +111,9 @@ public class GoggleAssemblyMinigame {
         void playSolder(int count, int total);
         default void playDrySolder() {}
         void playCalibrateHit(boolean perfect);
+        default void playCalibrateHit(boolean perfect, int combo) { playCalibrateHit(perfect); }
         void playCalibrateMiss();
+        default void playCalibrateUnfocus() { playCalibrateMiss(); }
         void playComplete();
         default void playMotorSpin(float rpm) {}
         default void playStepTransition() {}
@@ -174,13 +176,28 @@ public class GoggleAssemblyMinigame {
 
                 @Override
                 public void playCalibrateHit(boolean perfect) {
+                    playCalibrateHit(perfect, perfect ? 2 : 1);
+                }
+
+                @Override
+                public void playCalibrateHit(boolean perfect, int combo) {
+                    float pitch = switch (Math.max(1, combo)) {
+                        case 1 -> 1.00f;
+                        case 2 -> 1.26f;
+                        default -> 1.50f;
+                    };
                     playUi(resolveOr(ModSounds.MINIGAME_CALIBRATE_HIT, SoundEvents.EXPERIENCE_ORB_PICKUP),
-                            perfect ? 1.30f : 1.00f, 0.62f);
+                            pitch, perfect ? 0.70f : 0.62f);
                 }
 
                 @Override
                 public void playCalibrateMiss() {
                     playUi(SoundEvents.NOTE_BLOCK_BASS.value(), 0.75f, 0.55f);
+                }
+
+                @Override
+                public void playCalibrateUnfocus() {
+                    playUi(SoundEvents.NOTE_BLOCK_BASS.value(), 0.48f, 0.78f);
                 }
 
                 @Override
@@ -442,8 +459,15 @@ public class GoggleAssemblyMinigame {
     private static final int[] WIRE_COLORS = {0xFFE84A4A, 0xFFFFD644, 0xFF38E4FF}; // Red, Yellow, Cyan
 
     // Step 3 constants
+    public static final int MAX_STABILITY_PIPS = 3;
     public static final float GOOD_HALF_WIDTH = 0.14f;
     public static final float PERFECT_HALF_WIDTH = 0.045f;
+    public static final float TARGET_CENTER_MIN = 0.24f;
+    public static final float TARGET_CENTER_MAX = 0.76f;
+    private static final float TARGET_CENTER_MIN_SEP = 0.14f;
+    private static final float TELEGRAPH_RANGE = 0.12f;
+    private static final float SPEED_WAVE_AMPLITUDE = 0.15f;
+    private static final float SPEED_WAVE_FREQ = 4.2f;
     public static final float COMPLETE_BANNER_SECONDS = 0.65f;
     public static final float REVEAL_DURATION_SECONDS = 2.60f;
     public static final float REVEAL_SKIP_THRESHOLD_SECONDS = 0.80f;
@@ -531,12 +555,20 @@ public class GoggleAssemblyMinigame {
     private int calibrationsDone = 0;
     private int perfectHits = 0;
     private int calibrationMisses = 0;
+    private int stabilityPips = MAX_STABILITY_PIPS;
+    private int calibrationCombo = 0;
+    private long calibrationSeed = 0L;
+    private boolean customCalibrationSeed = false;
+    private int roundResetCounter = 0;
+    private float calibrationPhase = 0.0f;
+    private float calibrationWaveOffset = 0.0f;
     private float cursorPos = 0.0f;
     private float cursorDir = 1.0f;
     private float cursorSpeed = BASE_CALIBRATE_SPEED;
     private float targetCenter = 0.50f;
     private CalibrationRating lastRating = CalibrationRating.NONE;
     private float feedbackTimer = 0.0f;
+    private String cachedStabilityLabel = null;
 
     public GoggleAssemblyMinigame() {
         this(SoundPlayer.minecraft());
@@ -945,12 +977,76 @@ public class GoggleAssemblyMinigame {
         calibrationsDone = 0;
         perfectHits = 0;
         calibrationMisses = 0;
-        cursorPos = 0.08f;
-        cursorDir = 1.0f;
-        cursorSpeed = getCalibrationSpeedForIndex(0);
-        targetCenter = 0.50f;
+        stabilityPips = MAX_STABILITY_PIPS;
+        calibrationCombo = 0;
+        roundResetCounter = 0;
+        if (!customCalibrationSeed) {
+            calibrationSeed = System.nanoTime() ^ ((long) blueprintId.hashCode() * 0x9E3779B97F4A7C15L);
+        }
+        setupCalibrationRound(0, Float.NaN);
         lastRating = CalibrationRating.NONE;
         feedbackTimer = 0.0f;
+        cachedStabilityLabel = null;
+    }
+
+    public void setCalibrationSeed(long seed) {
+        this.calibrationSeed = seed;
+        this.customCalibrationSeed = true;
+        this.roundResetCounter = 0;
+        float prev = Float.NaN;
+        for (int r = 0; r <= calibrationsDone; r++) {
+            prev = computeSeededTargetCenter(r, prev);
+        }
+        this.targetCenter = prev;
+        this.cursorSpeed = getCalibrationSpeedForIndex(calibrationsDone);
+        resetCalibrationCursorForRound(calibrationsDone);
+    }
+
+    private void setupCalibrationRound(int round, float prevCenter) {
+        targetCenter = computeSeededTargetCenter(round, prevCenter);
+        cursorSpeed = getCalibrationSpeedForIndex(round);
+        resetCalibrationCursorForRound(round);
+    }
+
+    private float computeSeededTargetCenter(int round, float prevCenter) {
+        float span = TARGET_CENTER_MAX - TARGET_CENTER_MIN;
+        float candidate = TARGET_CENTER_MIN + hashFloat01(calibrationSeed, 100 + round * 17) * span;
+        if (!Float.isNaN(prevCenter)) {
+            for (int attempt = 1; attempt <= 4 && Math.abs(candidate - prevCenter) < TARGET_CENTER_MIN_SEP; attempt++) {
+                candidate = TARGET_CENTER_MIN + hashFloat01(calibrationSeed, 100 + round * 17 + attempt) * span;
+            }
+            if (Math.abs(candidate - prevCenter) < TARGET_CENTER_MIN_SEP) {
+                float pushed = (prevCenter >= 0.50f) ? (prevCenter - TARGET_CENTER_MIN_SEP) : (prevCenter + TARGET_CENTER_MIN_SEP);
+                candidate = clamp(pushed, TARGET_CENTER_MIN, TARGET_CENTER_MAX);
+            }
+        }
+        return clamp(candidate, TARGET_CENTER_MIN, TARGET_CENTER_MAX);
+    }
+
+    private void resetCalibrationCursorForRound(int round) {
+        int salt = 300 + round * 31 + roundResetCounter * 97;
+        calibrationWaveOffset = hashFloat01(calibrationSeed, salt) * (float) (Math.PI * 2.0);
+        calibrationPhase = 0.0f;
+        float jitter = hashFloat01(calibrationSeed, salt + 1) * 0.10f;
+        boolean startLeft = ((roundResetCounter & 1) == 0) ? (targetCenter >= 0.50f) : (targetCenter < 0.50f);
+        if (startLeft) {
+            cursorPos = 0.06f + jitter;
+            cursorDir = 1.0f;
+        } else {
+            cursorPos = 0.94f - jitter;
+            cursorDir = -1.0f;
+        }
+    }
+
+    private static long mix64(long z) {
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
+    }
+
+    private static float hashFloat01(long seed, int salt) {
+        long h = mix64(seed + (long) salt * 0x9E3779B97F4A7C15L);
+        return ((h >>> 40) & 0xFFFFFFL) / (float) (1 << 24);
     }
 
     private static float getCalibrationSpeedForIndex(int index) {
@@ -1000,7 +1096,9 @@ public class GoggleAssemblyMinigame {
                 updateDroneRotors(dt);
             }
         } else if (step == Step.CALIBRATE) {
-            cursorPos += cursorDir * cursorSpeed * dt;
+            calibrationPhase += dt;
+            float waveMod = 1.0f + SPEED_WAVE_AMPLITUDE * (float) Math.sin(calibrationPhase * SPEED_WAVE_FREQ + calibrationWaveOffset);
+            cursorPos += cursorDir * (cursorSpeed * waveMod) * dt;
             if (cursorPos >= 1.0f) {
                 cursorPos = 1.0f;
                 cursorDir = -1.0f;
@@ -1476,34 +1574,71 @@ public class GoggleAssemblyMinigame {
     public CalibrationRating triggerCalibration() {
         if (!active || step != Step.CALIBRATE) return CalibrationRating.NONE;
         float dist = Math.abs(cursorPos - targetCenter);
+        float goodHalf = getCurrentGoodHalfWidth();
         if (dist <= PERFECT_HALF_WIDTH) {
             lastRating = CalibrationRating.PERFECT;
             onCalibrationSuccess(true);
-        } else if (dist <= GOOD_HALF_WIDTH) {
+        } else if (dist <= goodHalf) {
             lastRating = CalibrationRating.GOOD;
             onCalibrationSuccess(false);
         } else {
             lastRating = CalibrationRating.MISS;
             calibrationMisses++;
-            feedbackTimer = 0.55f;
-            sound.playCalibrateMiss();
+            calibrationCombo = 0;
+            stabilityPips = Math.max(0, stabilityPips - 1);
+            if (stabilityPips <= 0) {
+                stabilityPips = MAX_STABILITY_PIPS;
+                roundResetCounter++;
+                resetCalibrationCursorForRound(calibrationsDone);
+                feedbackTimer = 0.65f;
+                shake.trigger(4.0f, 0.30f);
+                fx.flash(0.45f, 0.22f, VisionGuiTheme.ACCENT_DANGER & 0x00FFFFFF);
+                fx.floatText(WORK_X + WORK_W * 0.5f, WORK_Y + 76.0f,
+                        safeTranslate("gui.vision_goggles.minigame.unfocused", "Unfocused!"),
+                        VisionGuiTheme.ACCENT_DANGER, 0.95f);
+                sound.playCalibrateUnfocus();
+            } else {
+                feedbackTimer = 0.55f;
+                triggerShake(1.5f);
+                sound.playCalibrateMiss();
+            }
         }
         return lastRating;
     }
 
     private void onCalibrationSuccess(boolean perfect) {
+        int completedLensIndex = calibrationsDone;
         calibrationsDone++;
+        calibrationCombo++;
         if (perfect) {
             perfectHits++;
-            triggerShake(2.0f);
+            triggerShake(3.0f);
         } else {
-            triggerShake(1.0f);
+            triggerShake(1.5f);
         }
         feedbackTimer = 0.65f;
-        float sparkX = WORK_X + 16 + cursorPos * (WORK_W - 32);
-        float sparkY = WORK_Y + 94;
-        spawnSparks(sparkX, sparkY, perfect ? 12 : 6, perfect ? VisionGuiTheme.ACCENT_WARN : profile.accentColor());
-        sound.playCalibrateHit(perfect);
+        float sparkX = WORK_X + 18.0f + cursorPos * (WORK_W - 36.0f);
+        float sparkY = WORK_Y + 94.0f;
+        int fxCol = perfect ? VisionGuiTheme.ACCENT_WARN : VisionGuiTheme.ACCENT_OK;
+        spawnSparks(sparkX, sparkY, perfect ? 14 : 8, fxCol);
+
+        String floatLabel;
+        if (perfect) {
+            floatLabel = (calibrationCombo >= 2)
+                    ? safeTranslate("gui.vision_goggles.minigame.combo_perfect", "PERFECT ×%s", calibrationCombo)
+                    : safeTranslate("gui.vision_goggles.minigame.rating.perfect", "PERFECT!");
+        } else {
+            floatLabel = (calibrationCombo >= 2)
+                    ? safeTranslate("gui.vision_goggles.minigame.combo_good", "GOOD ×%s", calibrationCombo)
+                    : safeTranslate("gui.vision_goggles.minigame.rating.good", "GOOD!");
+        }
+        fx.floatText(clamp(sparkX, WORK_X + 34.0f, WORK_X + WORK_W - 34.0f), sparkY - 12.0f, floatLabel, fxCol, 0.85f);
+        sound.playCalibrateHit(perfect, calibrationCombo);
+
+        int[][] lenses = profile.lensCentersPx();
+        int lensIdx = Math.min(Math.max(0, completedLensIndex), lenses.length - 1);
+        float lensX = OPTICS_OFF_X + lenses[lensIdx][0] * 2.0f;
+        float lensY = OPTICS_OFF_Y + lenses[lensIdx][1] * 2.0f;
 
         int required = profile.requiredCalibrations();
         if (calibrationsDone >= required) {
@@ -1512,6 +1647,8 @@ public class GoggleAssemblyMinigame {
             completeTimer = 0.0f;
             revealStampTriggered = false;
             lastCountTickStep = -1;
+            sound.playLensFocus();
+            fx.ring(lensX, lensY, 4.0f, 34.0f, 0.42f, profile.lensGlowColor());
             sound.playComplete();
             sound.playRevealSting();
             int rank = getRank();
@@ -1520,10 +1657,8 @@ public class GoggleAssemblyMinigame {
             fx.ring(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 6.0f, 62.0f, 0.45f, getRankAccentColor(rank));
             spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 16, getRankAccentColor(rank));
         } else {
-            // Shift target zone across lenses (0.50 -> 0.34 -> 0.66) and accelerate progressively
-            float[] centers = {0.50f, 0.34f, 0.66f};
-            targetCenter = centers[calibrationsDone % centers.length];
-            cursorSpeed = getCalibrationSpeedForIndex(calibrationsDone);
+            fx.ring(lensX, lensY, 3.0f, 20.0f, 0.30f, fxCol);
+            setupCalibrationRound(calibrationsDone, targetCenter);
         }
     }
 
@@ -1654,6 +1789,14 @@ public class GoggleAssemblyMinigame {
     public float getCalibrationCursor() { return cursorPos; }
     public float getCalibrationSpeed() { return cursorSpeed; }
     public float getTargetZoneCenter() { return targetCenter; }
+    public float getCalibrationTargetCenter() { return targetCenter; }
+    public long getCalibrationSeed() { return calibrationSeed; }
+    public int getStabilityPips() { return stabilityPips; }
+    public int getCalibrationCombo() { return calibrationCombo; }
+    public float getCurrentGoodHalfWidth() {
+        float scale = (calibrationsDone <= 0) ? 1.0f : (calibrationsDone == 1 ? 0.9f : 0.8f);
+        return GOOD_HALF_WIDTH * scale;
+    }
     public CalibrationRating getLastRating() { return lastRating; }
 
     public void setCalibrationCursorForTest(float pos) {
@@ -2222,12 +2365,15 @@ public class GoggleAssemblyMinigame {
             drawOpticalLensOverlay(g, lx, ly, calibrationsDone > k, calibrationsDone == k, profile.lensGlowColor());
         }
 
+        float goodHalf = getCurrentGoodHalfWidth();
+        int fxLevel = fx.getFxLevel();
+
         if (profile.type() == AssemblyMinigameType.DATALINK) {
-            // Subtle RF waveform preview strip just above the tuning bar
-            int waveY = wy + 86;
+            // Subtle RF waveform preview strip above the stability bar
+            int waveY = wy + 77;
             for (int px = 0; px < WORK_W - 44; px += 4) {
                 float phase = (px * 0.14f) + elapsedSeconds * 7.5f;
-                int amp = (int) Math.round(Math.sin(phase) * (Math.abs(cursorPos - targetCenter) <= GOOD_HALF_WIDTH ? 4.0 : 2.0));
+                int amp = (int) Math.round(Math.sin(phase) * (Math.abs(cursorPos - targetCenter) <= goodHalf ? 4.0 : 2.0));
                 g.fill(wx + 22 + px, waveY - amp, wx + 24 + px, waveY - amp + 2, profile.accentColor());
             }
         } else if (profile.type() == AssemblyMinigameType.DRONE) {
@@ -2245,6 +2391,35 @@ public class GoggleAssemblyMinigame {
         int barW = WORK_W - 36;
         int barH = 16;
 
+        // Stability indicator (label + 3 clear beveled pips) cleanly above left side of calibration bar
+        if (cachedStabilityLabel == null) {
+            cachedStabilityLabel = safeTranslate("gui.vision_goggles.minigame.stability", "Stability");
+        }
+        int pipActiveCol = (stabilityPips >= 3) ? VisionGuiTheme.ACCENT_OK
+                : (stabilityPips == 2 ? VisionGuiTheme.ACCENT_WARN : VisionGuiTheme.ACCENT_DANGER);
+        int stabLabelCol = (stabilityPips <= 1) ? VisionGuiTheme.ACCENT_DANGER : VisionGuiTheme.TEXT_MUTED;
+        float stabScale = 0.62f;
+        int stabY = barY - 10;
+        g.pose().pushPose();
+        g.pose().translate(barX, stabY, 0);
+        g.pose().scale(stabScale, stabScale, 1.0f);
+        g.drawString(font, cachedStabilityLabel, 0, 0, stabLabelCol, true);
+        g.pose().popPose();
+
+        int pipStartX = barX + Math.round(font.width(cachedStabilityLabel) * stabScale) + 5;
+        int pipY = barY - 10;
+        for (int p = 0; p < MAX_STABILITY_PIPS; p++) {
+            int px = pipStartX + p * 9;
+            boolean filled = p < stabilityPips;
+            g.fill(px, pipY, px + 7, pipY + 6, VisionGuiTheme.BORDER_OUTER);
+            if (filled) {
+                g.fill(px + 1, pipY + 1, px + 6, pipY + 5, pipActiveCol);
+                g.fill(px + 1, pipY + 1, px + 6, pipY + 2, 0x55FFFFFF);
+            } else {
+                g.fill(px + 1, pipY + 1, px + 6, pipY + 5, VisionGuiTheme.BG_INSET);
+            }
+        }
+
         boolean missFlash = (lastRating == CalibrationRating.MISS && feedbackTimer > 0.25f);
         int borderFill = missFlash ? 0xFF4A1E1E : VisionGuiTheme.BG_INSET;
         drawRecessedBox(g, barX, barY, barW, barH, borderFill);
@@ -2254,9 +2429,9 @@ public class GoggleAssemblyMinigame {
         int innerW = barW - 4;
         int innerH = barH - 4;
 
-        // Good (emerald green) zone
-        int goodL = innerX + Math.round(clamp(targetCenter - GOOD_HALF_WIDTH, 0.0f, 1.0f) * innerW);
-        int goodR = innerX + Math.round(clamp(targetCenter + GOOD_HALF_WIDTH, 0.0f, 1.0f) * innerW);
+        // Good (emerald green) zone — shrinks per round (1.0 / 0.9 / 0.8)
+        int goodL = innerX + Math.round(clamp(targetCenter - goodHalf, 0.0f, 1.0f) * innerW);
+        int goodR = innerX + Math.round(clamp(targetCenter + goodHalf, 0.0f, 1.0f) * innerW);
         g.fill(goodL, innerY, goodR, innerY + innerH, 0xFF266E2E);
         g.fill(goodL, innerY, goodR, innerY + 2, 0xFF46B348);
 
@@ -2265,6 +2440,25 @@ public class GoggleAssemblyMinigame {
         int perfR = innerX + Math.round(clamp(targetCenter + PERFECT_HALF_WIDTH, 0.0f, 1.0f) * innerW);
         g.fill(perfL, innerY, perfR, innerY + innerH, 0xFFCFA026);
         g.fill(perfL, innerY, perfR, innerY + 2, VisionGuiTheme.ACCENT_WARN);
+
+        // Telegraph border pulse when cursor approaches < 0.12 of target zone
+        float edgeDist = Math.max(0.0f, Math.abs(cursorPos - targetCenter) - goodHalf);
+        if (edgeDist < TELEGRAPH_RANGE) {
+            float prox = 1.0f - clamp(edgeDist / TELEGRAPH_RANGE, 0.0f, 1.0f);
+            float pulseWave = (fxLevel <= 0) ? 0.65f : (0.50f + 0.50f * (float) Math.sin(elapsedSeconds * 14.0f));
+            float strength = prox * pulseWave * (fxLevel == 1 ? 0.60f : 1.0f);
+            int glowAlpha = Math.max(0, Math.min(255, Math.round(strength * 235.0f)));
+            if (glowAlpha > 12) {
+                int glowRgb = (Math.abs(cursorPos - targetCenter) <= PERFECT_HALF_WIDTH)
+                        ? (VisionGuiTheme.ACCENT_WARN & 0x00FFFFFF)
+                        : (VisionGuiTheme.ACCENT_OK & 0x00FFFFFF);
+                int glowCol = (glowAlpha << 24) | glowRgb;
+                g.fill(goodL - 1, innerY - 1, goodR + 1, innerY, glowCol);
+                g.fill(goodL - 1, innerY + innerH, goodR + 1, innerY + innerH + 1, glowCol);
+                g.fill(goodL - 1, innerY, goodL, innerY + innerH, glowCol);
+                g.fill(goodR, innerY, goodR + 1, innerY + innerH, glowCol);
+            }
+        }
 
         // Tick marks along bottom of track
         for (int t = 1; t < 10; t++) {
@@ -2286,8 +2480,9 @@ public class GoggleAssemblyMinigame {
         g.drawCenteredString(font, legend, 0, 0, 0xFFC5D6CD);
         g.pose().popPose();
 
-        // Floating rating feedback
-        if (feedbackTimer > 0.0f && lastRating != CalibrationRating.NONE) {
+        // Static rating fallback (shown on MISS or minimal FX where floatText is subdued)
+        if (feedbackTimer > 0.0f && lastRating != CalibrationRating.NONE
+                && (lastRating == CalibrationRating.MISS || fxLevel == 0)) {
             String key;
             int col;
             if (lastRating == CalibrationRating.PERFECT) {
@@ -2295,12 +2490,12 @@ public class GoggleAssemblyMinigame {
                 col = VisionGuiTheme.ACCENT_WARN;
             } else if (lastRating == CalibrationRating.GOOD) {
                 key = "gui.vision_goggles.minigame.rating.good";
-                col = 0xFF66FF88;
+                col = VisionGuiTheme.ACCENT_OK;
             } else {
                 key = "gui.vision_goggles.minigame.rating.miss";
-                col = 0xFFFF6666;
+                col = VisionGuiTheme.ACCENT_DANGER;
             }
-            g.drawCenteredString(font, Component.translatable(key), cx, barY - 11, col);
+            g.drawCenteredString(font, Component.translatable(key), cx + 26, barY - 11, col);
         }
     }
 
@@ -2308,15 +2503,43 @@ public class GoggleAssemblyMinigame {
         if (calibrated) {
             int softGlow = (0x38 << 24) | (glowColor & 0x00FFFFFF);
             int brightCross = (0xCC << 24) | (glowColor & 0x00FFFFFF);
+            int lockedRing = (0xDD << 24) | (VisionGuiTheme.ACCENT_OK & 0x00FFFFFF);
             g.fill(cx - 10, cy - 10, cx + 10, cy + 10, softGlow);
             g.fill(cx - 8, cy, cx + 9, cy + 1, brightCross);
             g.fill(cx, cy - 8, cx + 1, cy + 9, brightCross);
+            drawPixelRing(g, cx, cy, 8, lockedRing);
             // Crisp OK green LED badge (0, 1) on bottom-right rim of lens
             blitToolSprite(g, 0, 1, cx + 5, cy + 4, 16);
         } else if (activeTarget) {
-            float dist = Math.min(1.0f, Math.abs(cursorPos - targetCenter) * 2.5f);
-            int spread = 4 + Math.round(dist * 7.0f);
-            int col = (Math.abs(cursorPos - targetCenter) <= GOOD_HALF_WIDTH) ? 0xEEFFE066 : 0xCC8FD2FF;
+            int fxLevel = fx.getFxLevel();
+            float absDist = Math.abs(cursorPos - targetCenter);
+            float goodHalf = getCurrentGoodHalfWidth();
+            float normDist = Math.min(1.0f, absDist * 2.5f);
+            boolean inGood = absDist <= goodHalf;
+            boolean inPerfect = absDist <= PERFECT_HALF_WIDTH;
+            float hitFocus = calibrationsDone / (float) Math.max(1, profile.requiredCalibrations());
+
+            // Concentric focus rings tighten and shift from defocused amber to crisp green-accent
+            int innerRgb = inPerfect ? VisionGuiTheme.ACCENT_OK
+                    : (inGood ? VisionGuiTheme.ACCENT_OK : (hitFocus >= 0.5f ? profile.accentColor() : VisionGuiTheme.ACCENT_WARN));
+            int outerRgb = inGood ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.ACCENT_WARN;
+
+            int innerR = Math.max(4, 5 + Math.round(normDist * 3.0f) - Math.round(hitFocus));
+            drawPixelRing(g, cx, cy, innerR, (0xDD << 24) | (innerRgb & 0x00FFFFFF));
+
+            if (fxLevel >= 1) {
+                int midR = Math.max(innerR + 3, 9 + Math.round(normDist * 4.0f) - Math.round(hitFocus * 2.0f));
+                drawPixelRing(g, cx, cy, midR, (0x99 << 24) | (outerRgb & 0x00FFFFFF));
+            }
+            if (fxLevel >= 2) {
+                int outerR = Math.max(innerR + 6, 13 + Math.round(normDist * 5.0f) - Math.round(hitFocus * 2.0f));
+                drawPixelRing(g, cx, cy, outerR, (0x55 << 24) | (outerRgb & 0x00FFFFFF));
+            }
+
+            // Crisp corner reticle brackets
+            int spread = 4 + Math.round(normDist * 7.0f);
+            int col = inGood ? ((0xEE << 24) | (VisionGuiTheme.ACCENT_OK & 0x00FFFFFF))
+                    : ((0xCC << 24) | (VisionGuiTheme.ACCENT_WARN & 0x00FFFFFF));
             g.fill(cx - spread, cy - spread, cx - spread + 4, cy - spread + 1, col);
             g.fill(cx - spread, cy - spread, cx - spread + 1, cy - spread + 4, col);
             g.fill(cx + spread - 3, cy - spread, cx + spread + 1, cy - spread + 1, col);
@@ -2325,6 +2548,30 @@ public class GoggleAssemblyMinigame {
             g.fill(cx - spread, cy + spread - 3, cx - spread + 1, cy + spread + 1, col);
             g.fill(cx + spread - 3, cy + spread, cx + spread + 1, cy + spread + 1, col);
             g.fill(cx + spread, cy + spread - 3, cx + spread + 1, cy + spread + 1, col);
+        }
+    }
+
+    private static void drawPixelRing(GuiGraphics g, int cx, int cy, int radius, int color) {
+        if (radius <= 0) return;
+        int x = radius;
+        int y = 0;
+        int err = 1 - radius;
+        while (x >= y) {
+            g.fill(cx + x, cy + y, cx + x + 1, cy + y + 1, color);
+            g.fill(cx + y, cy + x, cx + y + 1, cy + x + 1, color);
+            g.fill(cx - y, cy + x, cx - y + 1, cy + x + 1, color);
+            g.fill(cx - x, cy + y, cx - x + 1, cy + y + 1, color);
+            g.fill(cx - x, cy - y, cx - x + 1, cy - y + 1, color);
+            g.fill(cx - y, cy - x, cx - y + 1, cy - x + 1, color);
+            g.fill(cx + y, cy - x, cx + y + 1, cy - x + 1, color);
+            g.fill(cx + x, cy - y, cx + x + 1, cy - y + 1, color);
+            y++;
+            if (err < 0) {
+                err += 2 * y + 1;
+            } else {
+                x--;
+                err += 2 * (y - x + 1);
+            }
         }
     }
 
@@ -2550,6 +2797,19 @@ public class GoggleAssemblyMinigame {
 
     private static float clamp(float v, float min, float max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    private static String safeTranslate(String key, String fallback, Object... args) {
+        try {
+            String s = (args.length == 0)
+                    ? Component.translatable(key).getString()
+                    : Component.translatable(key, args).getString();
+            if (s != null && !s.isEmpty() && !s.equals(key)) {
+                return s;
+            }
+        } catch (Throwable ignored) {
+        }
+        return (args.length == 0) ? fallback : String.format(Locale.ROOT, fallback, args);
     }
 
     private static void drawPixelLine(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
