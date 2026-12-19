@@ -51,14 +51,15 @@ class RemoteSceneCodecTest {
     }
 
     @Test
-    void scene39x21x39RoundTripsAndStaysCompact() {
+    void scene57x29x57RoundTripsAndStaysCompact() {
         Scene s = sample();
-        assertEquals(39, s.sizeX);
-        assertEquals(21, s.sizeY);
-        assertEquals(39, s.sizeZ);
+        assertEquals(57, s.sizeX);
+        assertEquals(29, s.sizeY);
+        assertEquals(57, s.sizeZ);
 
         byte[] data = RemoteSceneCodec.encodeScene(s);
-        assertTrue(data.length > 0 && data.length < 16_000, "compressed size " + data.length);
+        assertTrue(data.length > 0 && data.length < RemoteSceneCodec.MAX_COMPRESSED_BYTES,
+                "compressed size " + data.length);
 
         Scene d = RemoteSceneCodec.decodeScene(data);
         assertNotNull(d);
@@ -93,6 +94,10 @@ class RemoteSceneCodecTest {
         assertEquals(a.contentHash(), b.contentHash());
         b.cells[100] = 3;
         assertNotEquals(a.contentHash(), b.contentHash());
+
+        Scene shifted = sample();
+        shifted.originX += 12;
+        assertNotEquals(a.contentHash(), shifted.contentHash());
     }
 
     @Test

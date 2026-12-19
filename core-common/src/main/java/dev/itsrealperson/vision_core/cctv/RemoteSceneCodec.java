@@ -20,16 +20,16 @@ import java.util.zip.InflaterInputStream;
  * remote entity snapshots.
  */
 public final class RemoteSceneCodec {
-    public static final int DEFAULT_SCENE_SIZE_X = 39;
-    public static final int DEFAULT_SCENE_SIZE_Y = 21;
-    public static final int DEFAULT_SCENE_SIZE_Z = 39;
+    public static final int DEFAULT_SCENE_SIZE_X = 57;
+    public static final int DEFAULT_SCENE_SIZE_Y = 29;
+    public static final int DEFAULT_SCENE_SIZE_Z = 57;
 
     public static final int MAX_CELLS = 64 * 64 * 64;
     public static final int MAX_PALETTE = 4096;
     public static final int MAX_ENTITIES = 48;
     public static final int MAX_ITEM_STACK_BYTES = 1024;
     public static final int MAX_PLAYER_NAME_LEN = 32;
-    public static final int MAX_COMPRESSED_BYTES = 30_000;
+    public static final int MAX_COMPRESSED_BYTES = 131_072;
     public static final int EQUIPMENT_SLOT_COUNT = 6;
     public static final byte DEFAULT_PLAYER_MODEL_MASK = 0x7F;
     public static final byte[] EMPTY_BYTES = new byte[0];
@@ -69,11 +69,14 @@ public final class RemoteSceneCodec {
             return (y * sizeZ + z) * sizeX + x;
         }
 
-        /** Content hash of the volume (blocks + light + tints); ignores dayTime and camera pose. */
+        /** Content hash of the volume (origin + blocks + light + tints); ignores dayTime and camera pose. */
         public int contentHash() {
             int h = Arrays.hashCode(cells);
             h = 31 * h + Arrays.hashCode(light);
             h = 31 * h + Arrays.hashCode(palette);
+            h = 31 * h + originX;
+            h = 31 * h + originY;
+            h = 31 * h + originZ;
             h = 31 * h + grassColor;
             h = 31 * h + foliageColor;
             h = 31 * h + waterColor;

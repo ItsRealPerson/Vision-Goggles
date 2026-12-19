@@ -454,7 +454,7 @@ public final class RemoteSceneRenderer {
         RemoteSceneWorld world = entry.world;
         BlockRenderDispatcher dispatcher = mc.getBlockRenderer();
 
-        BufferBuilder solidBuf = new BufferBuilder(65536);
+        BufferBuilder solidBuf = new BufferBuilder(131072);
         BufferBuilder translucentBuf = new BufferBuilder(16384);
         solidBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
         translucentBuf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
@@ -617,7 +617,7 @@ public final class RemoteSceneRenderer {
                     (float) Math.toRadians(FOV_DEG),
                     (float) w / (float) h,
                     0.05f,
-                    128.0f
+                    160.0f
             );
             RenderSystem.setProjectionMatrix(proj, VertexSorting.DISTANCE_TO_ORIGIN);
 

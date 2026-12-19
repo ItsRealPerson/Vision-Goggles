@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -59,8 +59,8 @@ public final class CoreFeedManager {
     /** Grace period (500 ms) after exiting FPV so local chunk meshes rebuild without FBO stalls. */
     public static final long FPV_RETURN_GRACE_MS = 500L;
 
-    private static final double UPDATE_RANGE = 24.0;
-    private static final double FREE_RANGE = 28.0;
+    private static final double UPDATE_RANGE = 32.0;
+    private static final double FREE_RANGE = 36.0;
     private static final double ALWAYS_VISIBLE_RANGE_SQ = 16.0;
     private static final double MIN_VIEW_DOT = 0.15;
 
@@ -131,11 +131,18 @@ public final class CoreFeedManager {
         }
     }
 
+    private static final class DisplayWatcher {
+        Object sourceKey;
+        Vec3 displayWorldPos;
+        long lastSeenTick;
+        boolean nativeEligible;
+    }
+
+    /** Shared per-camera FBOs keyed by {@code sourceKey} (capped at {@value #MAX_FEEDS} unique sources). */
     private static final Map<Object, FeedTarget> FEEDS = new HashMap<>();
-    private static final Map<Object, List<FeedTarget>> SCRATCH_BY_SOURCE = new HashMap<>(MAX_FEEDS);
+    /** Lightweight per-display subscriptions keyed by {@code displayKey}; many displays share one {@link FeedTarget}. */
+    private static final Map<Object, DisplayWatcher> WATCHERS = new HashMap<>();
     private static final Map<Object, Double> SCRATCH_SOURCE_MIN_DIST_SQ = new HashMap<>(MAX_FEEDS);
-    private static final List<ArrayList<FeedTarget>> SCRATCH_LIST_POOL = new ArrayList<>(MAX_FEEDS);
-    private static int scratchPoolUsed = 0;
     private static NativeCaptureHandler nativeCaptureHandler = null;
     private static long disabledUntilTick = 0L;
     private static long fpvReturnGraceUntilMs = 0L;
@@ -202,31 +209,47 @@ public final class CoreFeedManager {
         }
         int w = Math.max(64, desiredWidth);
         int h = Math.max(64, desiredHeight);
-        FeedTarget f = FEEDS.get(displayKey);
+
+        DisplayWatcher watcher = WATCHERS.get(displayKey);
+        Object prevSource = watcher != null ? watcher.sourceKey : null;
+        if (watcher == null) {
+            watcher = new DisplayWatcher();
+            WATCHERS.put(displayKey, watcher);
+        }
+        watcher.sourceKey = sourceKey;
+        watcher.displayWorldPos = displayWorldPos;
+        watcher.lastSeenTick = gameTime;
+        watcher.nativeEligible = nativeEligible;
+
+        if (prevSource != null && !prevSource.equals(sourceKey) && !hasWatcherForSource(prevSource)) {
+            FeedTarget orphan = FEEDS.remove(prevSource);
+            if (orphan != null) {
+                orphan.destroyTarget();
+            }
+        }
+
+        // Deduplicate FBOs by sourceKey so many screens watching the same camera share one slot and never evict each other
+        FeedTarget f = FEEDS.get(sourceKey);
         if (f == null) {
             if (FEEDS.size() >= MAX_FEEDS) {
                 evictOldestFeed();
             }
             f = new FeedTarget();
-            f.width = w;
-            f.height = h;
-            FEEDS.put(displayKey, f);
-        } else if (f.width != w || f.height != h) {
-            f.destroyTarget();
-            f.width = w;
-            f.height = h;
-        }
-        if (!sourceKey.equals(f.sourceKey)) {
             f.sourceKey = sourceKey;
-            f.hasFrame = false;
-            f.lastCapturedNs = 0L;
+            f.width = w;
+            f.height = h;
+            FEEDS.put(sourceKey, f);
+        } else if (w > f.width || h > f.height) {
+            // Grow to the largest active display watching this source (never shrink-thrash between 1x1 and 2x2)
+            f.destroyTarget();
+            f.width = Math.max(f.width, w);
+            f.height = Math.max(f.height, h);
         }
         f.displayWorldPos = displayWorldPos;
-        f.lastSeenTick = gameTime;
+        f.lastSeenTick = Math.max(f.lastSeenTick, gameTime);
         f.nativeEligible = nativeEligible;
 
-        boolean useNative = nativeEligible && !IrisCompat.isShaderPackInUse();
-        if (useNative && f.hasFrame && f.target != null) {
+        if (nativeEligible && f.hasFrame && f.target != null && !IrisCompat.isShaderPackInUse()) {
             return f.target.getColorTextureId();
         }
         return RemoteSceneRenderer.getTextureId(sourceKey, w, h);
@@ -240,10 +263,22 @@ public final class CoreFeedManager {
         if (displayKey == null) {
             return;
         }
-        FeedTarget removed = FEEDS.remove(displayKey);
-        if (removed != null) {
-            removed.destroyTarget();
+        DisplayWatcher removed = WATCHERS.remove(displayKey);
+        if (removed != null && removed.sourceKey != null && !hasWatcherForSource(removed.sourceKey)) {
+            FeedTarget feed = FEEDS.remove(removed.sourceKey);
+            if (feed != null) {
+                feed.destroyTarget();
+            }
         }
+    }
+
+    private static boolean hasWatcherForSource(Object sourceKey) {
+        for (DisplayWatcher w : WATCHERS.values()) {
+            if (sourceKey.equals(w.sourceKey)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static float getFeedContentAspect(long displayKey, long sourceKey, boolean nativeEligible) {
@@ -255,7 +290,7 @@ public final class CoreFeedManager {
             return (float) WIDTH / (float) HEIGHT;
         }
         if (nativeEligible && !IrisCompat.isShaderPackInUse()) {
-            FeedTarget f = FEEDS.get(displayKey);
+            FeedTarget f = FEEDS.get(sourceKey);
             if (f != null && f.hasFrame && f.target != null && f.sourceAspect > 0.01f) {
                 return f.sourceAspect;
             }
@@ -265,6 +300,10 @@ public final class CoreFeedManager {
 
     public static int getActiveFeedCount() {
         return FEEDS.size();
+    }
+
+    public static int getActiveWatcherCount() {
+        return WATCHERS.size();
     }
 
     /**
@@ -300,20 +339,28 @@ public final class CoreFeedManager {
      */
     public static void clientTick(Minecraft mc) {
         if (mc == null || mc.level == null || mc.player == null) {
-            if (!FEEDS.isEmpty() || RemoteSceneRenderer.hasPendingWork()) {
+            if (!FEEDS.isEmpty() || !WATCHERS.isEmpty() || RemoteSceneRenderer.hasPendingWork()) {
                 clear();
             }
             return;
         }
         long now = mc.level.getGameTime();
-        Iterator<Map.Entry<Object, FeedTarget>> it = FEEDS.entrySet().iterator();
-        while (it.hasNext()) {
-            FeedTarget f = it.next().getValue();
-            boolean far = f.displayWorldPos != null
-                    && mc.player.distanceToSqr(f.displayWorldPos) > FREE_RANGE * FREE_RANGE;
-            if (far || now - f.lastSeenTick > 40L) {
+        Iterator<Map.Entry<Object, DisplayWatcher>> wit = WATCHERS.entrySet().iterator();
+        while (wit.hasNext()) {
+            DisplayWatcher w = wit.next().getValue();
+            boolean far = w.displayWorldPos != null
+                    && mc.player.distanceToSqr(w.displayWorldPos) > FREE_RANGE * FREE_RANGE;
+            if (far || now - w.lastSeenTick > 40L) {
+                wit.remove();
+            }
+        }
+        Iterator<Map.Entry<Object, FeedTarget>> fit = FEEDS.entrySet().iterator();
+        while (fit.hasNext()) {
+            Map.Entry<Object, FeedTarget> e = fit.next();
+            FeedTarget f = e.getValue();
+            if (!hasWatcherForSource(e.getKey()) || now - f.lastSeenTick > 40L) {
                 f.destroyTarget();
-                it.remove();
+                fit.remove();
             }
         }
         if (now % 40L == 0L) {
@@ -339,7 +386,7 @@ public final class CoreFeedManager {
         }
 
         NativeCaptureHandler handler = nativeCaptureHandler;
-        if (handler == null || FEEDS.isEmpty()) {
+        if (handler == null || FEEDS.isEmpty() || WATCHERS.isEmpty()) {
             return;
         }
 
@@ -364,104 +411,75 @@ public final class CoreFeedManager {
 
         Vec3 playerEye = mc.player.getEyePosition(1.0f);
         Vec3 playerLook = mc.player.getViewVector(1.0f);
-        Map<Object, List<FeedTarget>> bySource = SCRATCH_BY_SOURCE;
         Map<Object, Double> sourceMinDistSq = SCRATCH_SOURCE_MIN_DIST_SQ;
-        bySource.clear();
         sourceMinDistSq.clear();
-        scratchPoolUsed = 0;
         double maxRangeSq = UPDATE_RANGE * UPDATE_RANGE;
 
         try {
-            for (FeedTarget f : FEEDS.values()) {
-                if (!f.nativeEligible || now - f.lastSeenTick > 10L || f.sourceKey == null) {
+            for (DisplayWatcher w : WATCHERS.values()) {
+                if (!w.nativeEligible || now - w.lastSeenTick > 10L || w.sourceKey == null) {
                     continue;
                 }
                 double distSq = 0.0;
-                if (f.displayWorldPos != null) {
-                    distSq = playerEye.distanceToSqr(f.displayWorldPos);
+                if (w.displayWorldPos != null) {
+                    distSq = playerEye.distanceToSqr(w.displayWorldPos);
                     if (distSq > maxRangeSq) {
                         continue;
                     }
                     if (distSq > ALWAYS_VISIBLE_RANGE_SQ) {
-                        Vec3 toDisplay = f.displayWorldPos.subtract(playerEye).normalize();
+                        Vec3 toDisplay = w.displayWorldPos.subtract(playerEye).normalize();
                         if (playerLook.dot(toDisplay) <= MIN_VIEW_DOT) {
                             continue;
                         }
                     }
                 }
-                List<FeedTarget> group = bySource.get(f.sourceKey);
-                if (group == null) {
-                    ArrayList<FeedTarget> pooled;
-                    if (scratchPoolUsed < SCRATCH_LIST_POOL.size()) {
-                        pooled = SCRATCH_LIST_POOL.get(scratchPoolUsed++);
-                        pooled.clear();
-                    } else {
-                        pooled = new ArrayList<>(4);
-                        SCRATCH_LIST_POOL.add(pooled);
-                        scratchPoolUsed++;
-                    }
-                    group = pooled;
-                    bySource.put(f.sourceKey, group);
-                }
-                group.add(f);
-                Double prevMin = sourceMinDistSq.get(f.sourceKey);
+                Double prevMin = sourceMinDistSq.get(w.sourceKey);
                 if (prevMin == null || distSq < prevMin) {
-                    sourceMinDistSq.put(f.sourceKey, distSq);
-                }
-                if (bySource.size() >= MAX_FEEDS) {
-                    break;
+                    sourceMinDistSq.put(w.sourceKey, distSq);
                 }
             }
-            if (bySource.isEmpty()) {
+            if (sourceMinDistSq.isEmpty()) {
                 return;
             }
 
             boolean allowSteadyState = sinceLastGlobalNs >= MIN_GLOBAL_CAPTURE_INTERVAL_NS;
             Object bestSource = null;
+            FeedTarget bestFeed = null;
             boolean bestMissingFrame = false;
             double bestScore = -1.0;
 
-            for (Map.Entry<Object, List<FeedTarget>> e : bySource.entrySet()) {
+            for (Map.Entry<Object, Double> e : sourceMinDistSq.entrySet()) {
                 Object src = e.getKey();
-                List<FeedTarget> group = e.getValue();
-                boolean anyMissing = false;
-                long oldestCaptureNs = Long.MAX_VALUE;
-                for (FeedTarget f : group) {
-                    if (!f.hasFrame || f.target == null) {
-                        anyMissing = true;
-                    }
-                    if (f.lastCapturedNs < oldestCaptureNs) {
-                        oldestCaptureNs = f.lastCapturedNs;
-                    }
-                }
-                if (!anyMissing && !allowSteadyState) {
+                FeedTarget f = FEEDS.get(src);
+                if (f == null || !f.nativeEligible) {
                     continue;
                 }
-                long ageNs = oldestCaptureNs == 0L ? Long.MAX_VALUE / 4L : Math.max(0L, nowNs - oldestCaptureNs);
-                if (!anyMissing && ageNs < MIN_PER_FEED_INTERVAL_NS) {
+                boolean missing = !f.hasFrame || f.target == null;
+                if (!missing && !allowSteadyState) {
                     continue;
                 }
-                double dist = Math.sqrt(sourceMinDistSq.getOrDefault(src, 0.0));
-                double score = anyMissing
+                long ageNs = f.lastCapturedNs == 0L ? Long.MAX_VALUE / 4L : Math.max(0L, nowNs - f.lastCapturedNs);
+                if (!missing && ageNs < MIN_PER_FEED_INTERVAL_NS) {
+                    continue;
+                }
+                double dist = Math.sqrt(e.getValue());
+                double score = missing
                         ? (1.0 / (1.0 + dist))
                         : ((double) ageNs / (1.0 + 0.04 * dist));
                 if (bestSource == null
-                        || (anyMissing && !bestMissingFrame)
-                        || (anyMissing == bestMissingFrame && score > bestScore)) {
+                        || (missing && !bestMissingFrame)
+                        || (missing == bestMissingFrame && score > bestScore)) {
                     bestSource = src;
-                    bestMissingFrame = anyMissing;
+                    bestFeed = f;
+                    bestMissingFrame = missing;
                     bestScore = score;
                 }
             }
-            if (bestSource == null) {
+            if (bestSource == null || bestFeed == null) {
                 return;
             }
 
-            List<FeedTarget> targets = bySource.get(bestSource);
-            if (targets == null || targets.isEmpty()) {
-                return;
-            }
-
+            List<FeedTarget> targets = Collections.singletonList(bestFeed);
             isRenderingFeed = true;
             try {
                 if (handler.capture(mc, bestSource, targets, nowNs)) {
@@ -470,18 +488,11 @@ public final class CoreFeedManager {
             } catch (Throwable t) {
                 System.err.println("[VisionCore/CoreFeedManager] Native CCTV capture failed (pausing 10s): " + t);
                 disabledUntilTick = now + 200L;
-                for (FeedTarget f : targets) {
-                    f.hasFrame = false;
-                }
+                bestFeed.hasFrame = false;
             } finally {
                 isRenderingFeed = false;
             }
         } finally {
-            for (int i = 0; i < scratchPoolUsed; i++) {
-                SCRATCH_LIST_POOL.get(i).clear();
-            }
-            scratchPoolUsed = 0;
-            bySource.clear();
             sourceMinDistSq.clear();
         }
     }
@@ -500,6 +511,8 @@ public final class CoreFeedManager {
             if (removed != null) {
                 removed.destroyTarget();
             }
+            Object evicted = oldestKey;
+            WATCHERS.values().removeIf(w -> evicted.equals(w.sourceKey));
         }
     }
 
@@ -512,6 +525,7 @@ public final class CoreFeedManager {
             f.destroyTarget();
         }
         FEEDS.clear();
+        WATCHERS.clear();
         RemoteSceneRenderer.clear();
         fpvReturnGraceUntilMs = 0L;
         lastFrameNs = 0L;
