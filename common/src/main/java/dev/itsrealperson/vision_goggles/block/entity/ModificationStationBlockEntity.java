@@ -46,6 +46,10 @@ import java.util.UUID;
 
 public class ModificationStationBlockEntity extends BlockEntity implements WorldlyContainer, dev.architectury.registry.menu.ExtendedMenuProvider {
     public static final int ASSEMBLY_DURATION_TICKS = 60;
+    public static final byte RANK_C = 0;
+    public static final byte RANK_B = 1;
+    public static final byte RANK_A = 2;
+    public static final byte RANK_S = 3;
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(3, ItemStack.EMPTY);
     private String activeBlueprintId = "night_vision_goggles";
@@ -55,6 +59,10 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     private ItemStack assemblingResult = ItemStack.EMPTY;
     @Nullable
     private UUID assemblingPlayerUuid = null;
+    @Nullable
+    private UUID sessionPlayerUuid = null;
+    private long sessionStartTick = -1L;
+    private int sessionRequiredCalibrations = 3;
 
     public ModificationStationBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MODIFICATION_STATION_BE.get(), pos, state);
@@ -127,6 +135,69 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     public void clearStagedItems() {
         this.stagedItems.clear();
         this.stagedOwnerUuid = null;
+        clearMinigameSession();
+    }
+
+    private void clearMinigameSession() {
+        this.sessionPlayerUuid = null;
+        this.sessionStartTick = -1L;
+        this.sessionRequiredCalibrations = 3;
+    }
+
+    public static int resolveRequiredCalibrations(String blueprintId) {
+        if (blueprintId == null || blueprintId.isEmpty()) return 3;
+        if (blueprintId.contains("flashlight")) return 1;
+        if (blueprintId.contains("bio")) return 2;
+        return 3;
+    }
+
+    public static int minSessionTicks(int requiredCalibrations) {
+        return 60 + 20 * Math.max(1, requiredCalibrations);
+    }
+
+    public static byte clampRank(byte rank) {
+        if (rank < RANK_C) return RANK_C;
+        if (rank > RANK_S) return RANK_S;
+        return rank;
+    }
+
+    public static float batteryRatioForRank(byte rank) {
+        return switch (clampRank(rank)) {
+            case RANK_S -> 1.00f;
+            case RANK_A -> 0.93f;
+            case RANK_B -> 0.86f;
+            default -> 0.80f;
+        };
+    }
+
+    public static byte validateSessionRank(
+            @Nullable UUID sessionPlayerUuid,
+            long sessionStartTick,
+            int sessionRequiredCalibrations,
+            @Nullable UUID callerUuid,
+            long currentGameTime,
+            byte clientRank) {
+        if (sessionPlayerUuid == null || callerUuid == null || !sessionPlayerUuid.equals(callerUuid)) {
+            return RANK_C;
+        }
+        if (sessionStartTick < 0L) {
+            return RANK_C;
+        }
+        long elapsed = currentGameTime - sessionStartTick;
+        if (elapsed < minSessionTicks(sessionRequiredCalibrations)) {
+            return RANK_C;
+        }
+        return clampRank(clientRank);
+    }
+
+    public void startMinigameSession(ServerPlayer player) {
+        if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
+        if (!isStagingOwnerOrFree(player)) return;
+        StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
+        if (bp == null || !StationBlueprints.areAllStaged(this.stagedItems, bp)) return;
+        this.sessionPlayerUuid = player.getUUID();
+        this.sessionStartTick = this.level.getGameTime();
+        this.sessionRequiredCalibrations = resolveRequiredCalibrations(bp.id());
     }
 
     private UUID stagedOwnerUuid = null;
@@ -146,6 +217,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
                 return;
             }
             refundStagedItems(player);
+            clearMinigameSession();
             this.activeBlueprintId = bp.id();
             super.setChanged();
             syncToClient();
@@ -213,6 +285,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
                 if (this.stagedItems.isEmpty()) {
                     this.stagedOwnerUuid = null;
                 }
+                clearMinigameSession();
                 if (!isCreativeStaged(removed)) {
                     player.getInventory().placeItemBackInInventory(removed);
                     player.inventoryMenu.broadcastChanges();
@@ -226,14 +299,24 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     }
 
     public void finalizeAssembly(ServerPlayer player) {
-        finalizeAssembly(player, true);
+        finalizeAssembly(player, RANK_C);
     }
 
-    public void finalizeAssembly(ServerPlayer player, boolean perfectQuality) {
+    public void finalizeAssembly(ServerPlayer player, byte clientRank) {
         if (this.level == null || this.level.isClientSide || player == null || isAssembling()) return;
         if (!isStagingOwnerOrFree(player)) return;
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
         if (bp == null || !StationBlueprints.areAllStaged(this.stagedItems, bp)) return;
+
+        byte validatedRank = validateSessionRank(
+                this.sessionPlayerUuid,
+                this.sessionStartTick,
+                this.sessionRequiredCalibrations,
+                player.getUUID(),
+                this.level.getGameTime(),
+                clientRank
+        );
+        clearMinigameSession();
 
         ItemStack built = StationBlueprints.buildResultFromStaged(this.stagedItems, bp);
         if (built.isEmpty()) return;
@@ -243,7 +326,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
                 built.setTag(null);
             }
         }
-        applyAssemblyBatteryBonus(built, perfectQuality);
+        applyAssemblyBatteryBonus(built, validatedRank);
 
         this.assemblingParts.clear();
         for (ItemStack s : this.stagedItems) {
@@ -262,9 +345,9 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         syncToClient();
     }
 
-    private static void applyAssemblyBatteryBonus(ItemStack built, boolean perfectQuality) {
+    private static void applyAssemblyBatteryBonus(ItemStack built, byte rank) {
         if (built == null || built.isEmpty()) return;
-        float ratio = perfectQuality ? 1.0f : 0.80f;
+        float ratio = batteryRatioForRank(rank);
         if (built.getItem() instanceof dev.itsrealperson.vision_goggles.item.VisionGogglesItem gogglesItem) {
             float maxBat = (float) gogglesItem.getBatteryCapacity(built);
             built.getOrCreateTag().putFloat(ModConstants.TAG_BATTERY, maxBat * ratio);

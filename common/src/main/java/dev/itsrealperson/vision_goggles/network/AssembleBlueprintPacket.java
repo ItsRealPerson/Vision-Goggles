@@ -15,25 +15,26 @@ public class AssembleBlueprintPacket {
         SELECT_BLUEPRINT,
         ADD_INGREDIENT,
         REMOVE_INGREDIENT,
-        FINALIZE_ASSEMBLY
+        FINALIZE_ASSEMBLY,
+        START_MINIGAME
     }
 
     private final BlockPos pos;
     private final Action action;
     private final String blueprintId;
     private final int index;
-    private final boolean perfectQuality;
+    private final byte rank;
 
     public AssembleBlueprintPacket(BlockPos pos, Action action, String blueprintId, int index) {
-        this(pos, action, blueprintId, index, true);
+        this(pos, action, blueprintId, index, ModificationStationBlockEntity.RANK_C);
     }
 
-    public AssembleBlueprintPacket(BlockPos pos, Action action, String blueprintId, int index, boolean perfectQuality) {
+    public AssembleBlueprintPacket(BlockPos pos, Action action, String blueprintId, int index, byte rank) {
         this.pos = pos;
         this.action = (action != null) ? action : Action.FINALIZE_ASSEMBLY;
         this.blueprintId = (blueprintId != null) ? blueprintId : "";
         this.index = index;
-        this.perfectQuality = perfectQuality;
+        this.rank = rank;
     }
 
     public AssembleBlueprintPacket(FriendlyByteBuf buf) {
@@ -41,7 +42,15 @@ public class AssembleBlueprintPacket {
         this.action = buf.readEnum(Action.class);
         this.blueprintId = buf.readUtf(64);
         this.index = buf.readVarInt();
-        this.perfectQuality = buf.isReadable() ? buf.readBoolean() : true;
+        this.rank = buf.isReadable() ? buf.readByte() : ModificationStationBlockEntity.RANK_C;
+    }
+
+    public byte getRank() {
+        return rank;
+    }
+
+    public Action getAction() {
+        return action;
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -49,7 +58,7 @@ public class AssembleBlueprintPacket {
         buf.writeEnum(this.action);
         buf.writeUtf(this.blueprintId, 64);
         buf.writeVarInt(this.index);
-        buf.writeBoolean(this.perfectQuality);
+        buf.writeByte(this.rank);
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
@@ -63,7 +72,16 @@ public class AssembleBlueprintPacket {
                         case SELECT_BLUEPRINT -> station.selectBlueprint(serverPlayer, this.blueprintId);
                         case ADD_INGREDIENT -> station.addIngredient(serverPlayer, this.index);
                         case REMOVE_INGREDIENT -> station.removeIngredient(serverPlayer, this.index);
-                        case FINALIZE_ASSEMBLY -> station.finalizeAssembly(serverPlayer, this.perfectQuality);
+                        case START_MINIGAME -> {
+                            if (PacketRateLimiter.allow(serverPlayer, "minigame_start")) {
+                                station.startMinigameSession(serverPlayer);
+                            }
+                        }
+                        case FINALIZE_ASSEMBLY -> {
+                            if (PacketRateLimiter.allow(serverPlayer, "assemble_finalize")) {
+                                station.finalizeAssembly(serverPlayer, this.rank);
+                            }
+                        }
                     }
                 }
             }

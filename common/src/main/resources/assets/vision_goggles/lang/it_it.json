@@ -314,5 +314,20 @@
   "gui.vision_goggles.minigame.tool.iron": "SALD.",
   "gui.vision_goggles.minigame.flux_counter": "Flussante: %s/%s",
   "gui.vision_goggles.minigame.need_flux": "Applica prima il flussante",
-  "gui.vision_goggles.minigame.hint.flux": "Tieni premuto per applicare il flussante sui pad di rame."
+  "gui.vision_goggles.minigame.hint.flux": "Tieni premuto per applicare il flussante sui pad di rame.",
+  "config.vision_goggles.minigame_fx": "Minigame Visual FX",
+  "config.vision_goggles.minigame_fx.tooltip": "Controls particles, screen shake and flash intensity in the assembly minigame (Minimal / Reduced / Full).",
+  "config.vision_goggles.minigame_fx.minimal": "Minimal",
+  "config.vision_goggles.minigame_fx.reduced": "Reduced",
+  "config.vision_goggles.minigame_fx.full": "Full",
+  "gui.vision_goggles.minigame.reveal.charge": "Initial Charge: %s%%",
+  "gui.vision_goggles.minigame.reveal.accuracy": "Precision: %s/%s",
+  "gui.vision_goggles.minigame.reveal.time": "Time: %ss",
+  "gui.vision_goggles.minigame.reveal.continue": "Click or press SPACE to continue",
+  "subtitles.vision_goggles.minigame.snap": "Component snaps into place",
+  "subtitles.vision_goggles.minigame.solder_sizzle": "Soldering iron sizzles",
+  "subtitles.vision_goggles.minigame.calibrate_hit": "Optical lens calibrated",
+  "subtitles.vision_goggles.minigame.rank_stamp": "Quality rank stamped",
+  "subtitles.vision_goggles.minigame.count_tick": "Counter ticks",
+  "subtitles.vision_goggles.minigame.reveal_sting": "Assembly finalized"
 }

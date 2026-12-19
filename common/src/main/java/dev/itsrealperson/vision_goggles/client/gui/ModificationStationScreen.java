@@ -168,20 +168,23 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             return;
         }
         if (ModConfig.shouldEnableCraftingMinigames()) {
-            this.assemblyMinigame.start(bp, () -> triggerFinalizeAssembly(this.assemblyMinigame.isPerfectQuality()));
+            NetworkManager.INSTANCE.sendToServer(
+                    new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.START_MINIGAME, bp.id(), 0)
+            );
+            this.assemblyMinigame.start(bp, () -> triggerFinalizeAssembly(this.assemblyMinigame.getRankByte()));
         } else {
-            triggerFinalizeAssembly(true);
+            triggerFinalizeAssembly(ModificationStationBlockEntity.RANK_C);
         }
     }
 
-    private void triggerFinalizeAssembly(boolean perfectQuality) {
+    private void triggerFinalizeAssembly(byte rank) {
         ModificationStationBlockEntity station = getStation();
         StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
         List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
         if (!StationBlueprints.areAllStaged(staged, bp)) return;
 
         NetworkManager.INSTANCE.sendToServer(
-                new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.FINALIZE_ASSEMBLY, bp.id(), 0, perfectQuality)
+                new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.FINALIZE_ASSEMBLY, bp.id(), 0, rank)
         );
         StationWorkAnimator.startLocalWork(this.menu.getStationPos());
     }

@@ -176,6 +176,17 @@ public class ModConfigGui {
                 .setSaveConsumer(v -> ModConfig.client.enableCraftingMinigames = v)
                 .build());
 
+        client.addEntry(entryBuilder.startIntSlider(Component.translatable("config.vision_goggles.minigame_fx"), ModConfig.getMinigameFx(), 0, 2)
+                .setDefaultValue(2)
+                .setTooltip(Component.translatable("config.vision_goggles.minigame_fx.tooltip"))
+                .setSaveConsumer(v -> ModConfig.client.minigameFx = v)
+                .setTextGetter(value -> {
+                    if (value <= 0) return Component.translatable("config.vision_goggles.minigame_fx.minimal");
+                    if (value == 1) return Component.translatable("config.vision_goggles.minigame_fx.reduced");
+                    return Component.translatable("config.vision_goggles.minigame_fx.full");
+                })
+                .build());
+
         // ─────────────────────────────────────────────────────────────────────
         // HUD CATEGORY — visible to all players
         // ─────────────────────────────────────────────────────────────────────

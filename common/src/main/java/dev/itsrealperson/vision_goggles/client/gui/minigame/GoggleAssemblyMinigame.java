@@ -1,10 +1,17 @@
 package dev.itsrealperson.vision_goggles.client.gui.minigame;
 
+import com.mojang.math.Axis;
 import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
+import dev.itsrealperson.vision_core.client.gui.minigame.Ease;
+import dev.itsrealperson.vision_core.client.gui.minigame.GuiFx;
+import dev.itsrealperson.vision_core.client.gui.minigame.ScreenShake;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
+import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
+import dev.itsrealperson.vision_goggles.registry.ModSounds;
+import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -12,13 +19,13 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -107,9 +114,31 @@ public class GoggleAssemblyMinigame {
         void playCalibrateMiss();
         void playComplete();
         default void playMotorSpin(float rpm) {}
+        default void playStepTransition() {}
+        default void playRankStamp(int rank) {}
+        default void playCountTick(float pitch) {}
+        default void playSolderSizzle() {}
+        default void playLensFocus() {}
+        default void playRevealSting() {}
 
         static SoundPlayer minecraft() {
             return new SoundPlayer() {
+                private void playUi(SoundEvent event, float pitch, float volume) {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null && mc.getSoundManager() != null && event != null) {
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
+                    }
+                }
+
+                private SoundEvent resolveOr(dev.architectury.registry.registries.RegistrySupplier<SoundEvent> sup, SoundEvent fallback) {
+                    try {
+                        SoundEvent ev = sup.get();
+                        return ev != null ? ev : fallback;
+                    } catch (Throwable ignored) {
+                        return fallback;
+                    }
+                }
+
                 @Override
                 public void playSnap() {
                     playSnap(1);
@@ -117,83 +146,83 @@ public class GoggleAssemblyMinigame {
 
                 @Override
                 public void playSnap(int placedCount) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        float pitch = 1.0f + 0.08f * Math.max(0, placedCount);
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE, pitch, 0.7f));
-                    }
+                    float pitch = 0.96f + 0.06f * Math.max(0, placedCount);
+                    playUi(resolveOr(ModSounds.MINIGAME_SNAP, SoundEvents.UI_STONECUTTER_SELECT_RECIPE), pitch, 0.72f);
                 }
 
                 @Override
                 public void playChassisClank() {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_PLACE, 1.15f, 0.35f));
-                    }
+                    playUi(SoundEvents.ANVIL_PLACE, 1.15f, 0.35f);
                 }
 
                 @Override
                 public void playFlux(int count, int total) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        float pitch = 1.05f + 0.35f * (count / (float) Math.max(1, total));
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, pitch, 0.32f));
-                    }
+                    float pitch = 1.05f + 0.35f * (count / (float) Math.max(1, total));
+                    playUi(SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, pitch, 0.32f);
                 }
 
                 @Override
                 public void playSolder(int count, int total) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        float pitch = 1.05f + 0.55f * (count / (float) Math.max(1, total));
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.28f));
-                    }
+                    float pitch = 1.00f + 0.45f * (count / (float) Math.max(1, total));
+                    playUi(resolveOr(ModSounds.MINIGAME_SOLDER_SIZZLE, SoundEvents.EXPERIENCE_ORB_PICKUP), pitch, 0.42f);
                 }
 
                 @Override
                 public void playDrySolder() {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIRE_EXTINGUISH, 1.65f, 0.18f));
-                    }
+                    playUi(SoundEvents.FIRE_EXTINGUISH, 1.65f, 0.18f);
                 }
 
                 @Override
                 public void playCalibrateHit(boolean perfect) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(
-                                SoundEvents.EXPERIENCE_ORB_PICKUP,
-                                perfect ? 1.65f : 1.25f,
-                                0.55f
-                        ));
-                    }
+                    playUi(resolveOr(ModSounds.MINIGAME_CALIBRATE_HIT, SoundEvents.EXPERIENCE_ORB_PICKUP),
+                            perfect ? 1.30f : 1.00f, 0.62f);
                 }
 
                 @Override
                 public void playCalibrateMiss() {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS.value(), 0.75f, 0.55f));
-                    }
+                    playUi(SoundEvents.NOTE_BLOCK_BASS.value(), 0.75f, 0.55f);
                 }
 
                 @Override
                 public void playComplete() {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ANVIL_USE, 1.25f, 0.35f));
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.35f, 0.40f));
-                    }
+                    playUi(SoundEvents.ANVIL_USE, 1.25f, 0.30f);
                 }
 
                 @Override
                 public void playMotorSpin(float rpm) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null && mc.getSoundManager() != null) {
-                        float pitch = 0.85f + Math.min(1.0f, Math.max(0.0f, rpm)) * 1.05f;
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE, pitch, 0.16f));
-                    }
+                    float pitch = 0.85f + Math.min(1.0f, Math.max(0.0f, rpm)) * 1.05f;
+                    playUi(SoundEvents.UI_STONECUTTER_SELECT_RECIPE, pitch, 0.16f);
+                }
+
+                @Override
+                public void playStepTransition() {
+                    playUi(resolveOr(ModSounds.MINIGAME_SNAP, SoundEvents.UI_BUTTON_CLICK.value()), 1.35f, 0.45f);
+                }
+
+                @Override
+                public void playRankStamp(int rank) {
+                    float pitch = 0.88f + Math.max(0, Math.min(3, rank)) * 0.10f;
+                    playUi(resolveOr(ModSounds.MINIGAME_RANK_STAMP, SoundEvents.ANVIL_LAND), pitch, 0.78f);
+                }
+
+                @Override
+                public void playCountTick(float pitch) {
+                    playUi(resolveOr(ModSounds.MINIGAME_COUNT_TICK, SoundEvents.UI_BUTTON_CLICK.value()), pitch, 0.36f);
+                }
+
+                @Override
+                public void playSolderSizzle() {
+                    playUi(resolveOr(ModSounds.MINIGAME_SOLDER_SIZZLE, SoundEvents.FIRE_EXTINGUISH), 1.0f, 0.38f);
+                }
+
+                @Override
+                public void playLensFocus() {
+                    playUi(resolveOr(ModSounds.MINIGAME_CALIBRATE_HIT, SoundEvents.AMETHYST_BLOCK_CHIME), 1.45f, 0.35f);
+                }
+
+                @Override
+                public void playRevealSting() {
+                    playUi(resolveOr(ModSounds.MINIGAME_REVEAL_STING, SoundEvents.PLAYER_LEVELUP), 1.0f, 0.68f);
                 }
             };
         }
@@ -210,6 +239,8 @@ public class GoggleAssemblyMinigame {
             new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_pcb_board.png");        // 96x48
     private static final ResourceLocation TEX_TOOLS_AND_FX =
             new ResourceLocation("vision_goggles", "textures/gui/minigame/assembly_parts.png");          // 64x32 (4x2 of 16x16)
+    private static final ResourceLocation TEX_RANK_STAMPS =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/rank_stamps.png");             // 128x32 (4x 32x32: S,A,B,C)
 
     // Blueprint-specific faithful 96x48 front optics sprites
     private static final ResourceLocation TEX_OPTICS_NVG =
@@ -414,10 +445,12 @@ public class GoggleAssemblyMinigame {
     public static final float GOOD_HALF_WIDTH = 0.14f;
     public static final float PERFECT_HALF_WIDTH = 0.045f;
     public static final float COMPLETE_BANNER_SECONDS = 0.65f;
+    public static final float REVEAL_DURATION_SECONDS = 2.60f;
+    public static final float REVEAL_SKIP_THRESHOLD_SECONDS = 0.80f;
     private static final float BASE_CALIBRATE_SPEED = 1.12f;
     private static final float[] CALIBRATE_SPEED_MULTS = {1.0f, 1.22f, 1.42f};
     private static final float MAX_DT_SECONDS = 0.05f;
-    private static final float SHAKE_DURATION = 0.14f;
+    private static final float SHAKE_DURATION = 0.28f;
 
     // GLFW key codes (kept as constants so headless unit tests do not load LWJGL)
     private static final int KEY_ESCAPE = 256;
@@ -437,9 +470,13 @@ public class GoggleAssemblyMinigame {
     // Timing & Juice
     private long lastFrameNanos = 0L;
     private float elapsedSeconds = 0.0f;
+    private float assemblyDurationSeconds = 0.0f;
     private float completeTimer = 0.0f;
-    private float shakeTimer = 0.0f;
-    private float shakeIntensity = 0.0f;
+    private boolean fullRevealMode = true;
+    private boolean revealStampTriggered = false;
+    private int lastCountTickStep = -1;
+    private final GuiFx fx = new GuiFx();
+    private final ScreenShake shake = new ScreenShake();
 
     // Step 1: Dynamic blueprint ingredient pieces (centers in modal-local coordinates)
     private float[] partOriginX = new float[0];
@@ -493,23 +530,13 @@ public class GoggleAssemblyMinigame {
     // Step 3: Optical Calibration (adapts to profile.requiredCalibrations())
     private int calibrationsDone = 0;
     private int perfectHits = 0;
+    private int calibrationMisses = 0;
     private float cursorPos = 0.0f;
     private float cursorDir = 1.0f;
     private float cursorSpeed = BASE_CALIBRATE_SPEED;
     private float targetCenter = 0.50f;
     private CalibrationRating lastRating = CalibrationRating.NONE;
     private float feedbackTimer = 0.0f;
-
-    // Lightweight pixel sparks
-    private static final class Spark {
-        float x, y, vx, vy, life, maxLife;
-        int color;
-        Spark(float x, float y, float vx, float vy, float life, int color) {
-            this.x = x; this.y = y; this.vx = vx; this.vy = vy;
-            this.life = life; this.maxLife = life; this.color = color;
-        }
-    }
-    private final List<Spark> sparks = new ArrayList<>();
 
     public GoggleAssemblyMinigame() {
         this(SoundPlayer.minecraft());
@@ -553,6 +580,15 @@ public class GoggleAssemblyMinigame {
             list.add(new AssemblyPiece(null, "part_" + i, 1));
         }
         startWithPieces(blueprintId, list, null, onComplete);
+        this.fullRevealMode = false;
+    }
+
+    public void setFullRevealMode(boolean enabled) {
+        this.fullRevealMode = enabled;
+    }
+
+    public boolean isFullRevealMode() {
+        return fullRevealMode;
     }
 
     public void startWithPieces(String blueprintId, List<AssemblyPiece> pieceList, ItemStack resultIcon, Runnable onComplete) {
@@ -571,10 +607,14 @@ public class GoggleAssemblyMinigame {
         this.step = Step.ASSEMBLE;
         this.lastFrameNanos = 0L;
         this.elapsedSeconds = 0.0f;
+        this.assemblyDurationSeconds = 0.0f;
         this.completeTimer = 0.0f;
-        this.shakeTimer = 0.0f;
-        this.shakeIntensity = 0.0f;
-        this.sparks.clear();
+        this.fullRevealMode = true;
+        this.revealStampTriggered = false;
+        this.lastCountTickStep = -1;
+        syncFxConfig();
+        this.fx.clear();
+        this.shake.reset();
 
         initAssembleLayout();
         initSolderLayout();
@@ -583,13 +623,25 @@ public class GoggleAssemblyMinigame {
         initCalibrationState();
     }
 
+    private void syncFxConfig() {
+        int level = 2;
+        try {
+            level = ModConfig.getMinigameFx();
+        } catch (Throwable ignored) {
+            level = 2;
+        }
+        this.fx.setFxLevel(level);
+        this.shake.setEnabled(level > 0);
+    }
+
     public void cancel() {
         this.active = false;
         this.draggingPart = -1;
         this.solderingDrag = false;
         this.activeRotorIndex = -1;
         this.draggingWire = -1;
-        this.sparks.clear();
+        this.fx.clear();
+        this.shake.reset();
         this.onCompleteCallback = null;
     }
 
@@ -892,6 +944,7 @@ public class GoggleAssemblyMinigame {
     private void initCalibrationState() {
         calibrationsDone = 0;
         perfectHits = 0;
+        calibrationMisses = 0;
         cursorPos = 0.08f;
         cursorDir = 1.0f;
         cursorSpeed = getCalibrationSpeedForIndex(0);
@@ -908,8 +961,7 @@ public class GoggleAssemblyMinigame {
     }
 
     private void triggerShake(float intensityPx) {
-        this.shakeIntensity = Math.max(this.shakeIntensity, intensityPx);
-        this.shakeTimer = SHAKE_DURATION;
+        this.shake.trigger(intensityPx, SHAKE_DURATION);
     }
 
     // ─── Update Tick (Wall-Clock & Headless Testable) ─────────────────────────
@@ -934,24 +986,8 @@ public class GoggleAssemblyMinigame {
         if (feedbackTimer > 0.0f) {
             feedbackTimer = Math.max(0.0f, feedbackTimer - dt);
         }
-        if (shakeTimer > 0.0f) {
-            shakeTimer = Math.max(0.0f, shakeTimer - dt);
-            if (shakeTimer <= 0.0f) {
-                shakeIntensity = 0.0f;
-            }
-        }
-
-        Iterator<Spark> it = sparks.iterator();
-        while (it.hasNext()) {
-            Spark s = it.next();
-            s.x += s.vx * dt;
-            s.y += s.vy * dt;
-            s.vy += 90.0f * dt;
-            s.life -= dt;
-            if (s.life <= 0.0f) {
-                it.remove();
-            }
-        }
+        shake.update(dt);
+        fx.update(dt);
 
         if (step == Step.SOLDER) {
             if (needFluxFeedbackTimer > 0.0f) {
@@ -974,7 +1010,33 @@ public class GoggleAssemblyMinigame {
             }
         } else if (step == Step.COMPLETE) {
             completeTimer += dt;
-            if (completeTimer >= COMPLETE_BANNER_SECONDS) {
+            if (fullRevealMode) {
+                if (completeTimer >= 0.90f && !revealStampTriggered) {
+                    revealStampTriggered = true;
+                    int rank = getRank();
+                    shake.trigger(4.0f, 0.30f);
+                    sound.playRankStamp(rank);
+                    fx.burst(
+                            WORK_X + WORK_W - 44.0f,
+                            WORK_Y + 34.0f,
+                            32,
+                            30.0f, 92.0f,
+                            0.55f, 3.0f, 1.0f,
+                            getRankAccentColor(rank), 0xFFFFFFFF,
+                            GuiFx.Shape.CROSS, 0.90f, 110.0f
+                    );
+                }
+                if (completeTimer >= 1.20f && completeTimer <= 1.90f) {
+                    int tickStep = (int) ((completeTimer - 1.20f) / 0.065f);
+                    if (tickStep > lastCountTickStep && tickStep <= 10) {
+                        lastCountTickStep = tickStep;
+                        sound.playCountTick(0.85f + tickStep * 0.06f);
+                    }
+                }
+                if (completeTimer >= REVEAL_DURATION_SECONDS) {
+                    finishAndInvokeCallback();
+                }
+            } else if (completeTimer >= COMPLETE_BANNER_SECONDS) {
                 finishAndInvokeCallback();
             }
         }
@@ -1015,7 +1077,9 @@ public class GoggleAssemblyMinigame {
         }
 
         if (step == Step.COMPLETE) {
-            finishAndInvokeCallback();
+            if (!fullRevealMode || completeTimer >= REVEAL_SKIP_THRESHOLD_SECONDS) {
+                finishAndInvokeCallback();
+            }
             return true;
         }
 
@@ -1105,16 +1169,20 @@ public class GoggleAssemblyMinigame {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!active) return false;
         if (keyCode == KEY_ESCAPE) {
-            if (step == Step.COMPLETE) {
-                finishAndInvokeCallback();
-            } else {
-                cancel();
-            }
+            cancel();
             return true;
         }
-        if (keyCode == KEY_SPACE && step == Step.CALIBRATE) {
-            triggerCalibration();
-            return true;
+        if (keyCode == KEY_SPACE) {
+            if (step == Step.CALIBRATE) {
+                triggerCalibration();
+                return true;
+            }
+            if (step == Step.COMPLETE) {
+                if (!fullRevealMode || completeTimer >= REVEAL_SKIP_THRESHOLD_SECONDS) {
+                    finishAndInvokeCallback();
+                }
+                return true;
+            }
         }
         return true;
     }
@@ -1166,6 +1234,7 @@ public class GoggleAssemblyMinigame {
             }
             if (getSnappedCount() >= pieces.size()) {
                 step = Step.SOLDER;
+                sound.playStepTransition();
             }
             return true;
         }
@@ -1233,6 +1302,7 @@ public class GoggleAssemblyMinigame {
             if (count >= SOLDER_TOTAL_NODES) {
                 solderingDrag = false;
                 step = Step.CALIBRATE;
+                sound.playStepTransition();
                 return true;
             }
         }
@@ -1329,6 +1399,7 @@ public class GoggleAssemblyMinigame {
                     sound.playSolder(done, ROTOR_COUNT);
                     if (done >= ROTOR_COUNT) {
                         step = Step.CALIBRATE;
+                        sound.playStepTransition();
                         return;
                     }
                 }
@@ -1352,6 +1423,7 @@ public class GoggleAssemblyMinigame {
                         sound.playSolder(nextSyncSwitch, SYNC_SWITCH_COUNT);
                         if (nextSyncSwitch >= SYNC_SWITCH_COUNT) {
                             step = Step.CALIBRATE;
+                            sound.playStepTransition();
                         }
                     } else if (!syncSwitchPressed[i]) {
                         Arrays.fill(syncSwitchPressed, false);
@@ -1412,6 +1484,7 @@ public class GoggleAssemblyMinigame {
             onCalibrationSuccess(false);
         } else {
             lastRating = CalibrationRating.MISS;
+            calibrationMisses++;
             feedbackTimer = 0.55f;
             sound.playCalibrateMiss();
         }
@@ -1435,10 +1508,17 @@ public class GoggleAssemblyMinigame {
         int required = profile.requiredCalibrations();
         if (calibrationsDone >= required) {
             step = Step.COMPLETE;
+            assemblyDurationSeconds = elapsedSeconds;
             completeTimer = 0.0f;
+            revealStampTriggered = false;
+            lastCountTickStep = -1;
             sound.playComplete();
-            spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 16,
-                    isPerfectQuality() ? VisionGuiTheme.ACCENT_WARN : profile.accentColor());
+            sound.playRevealSting();
+            int rank = getRank();
+            fx.flash(0.60f, 0.25f, 0x00FFFFFF);
+            shake.trigger(3.0f, 0.28f);
+            fx.ring(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 6.0f, 62.0f, 0.45f, getRankAccentColor(rank));
+            spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 16, getRankAccentColor(rank));
         } else {
             // Shift target zone across lenses (0.50 -> 0.34 -> 0.66) and accelerate progressively
             float[] centers = {0.50f, 0.34f, 0.66f};
@@ -1523,9 +1603,53 @@ public class GoggleAssemblyMinigame {
 
     public int getCalibrationsDone() { return calibrationsDone; }
     public int getPerfectHits() { return perfectHits; }
+    public int getCalibrationMisses() { return calibrationMisses; }
+
+    /**
+     * Rank calculation:
+     * 3 (S): all calibrations PERFECT and 0 misses
+     * 2 (A): at least 1 PERFECT and at most 1 miss
+     * 1 (B): at most 3 misses
+     * 0 (C): otherwise
+     */
+    public int getRank() {
+        int req = profile.requiredCalibrations();
+        if (perfectHits >= req && calibrationMisses == 0) {
+            return ModificationStationBlockEntity.RANK_S;
+        }
+        if (perfectHits >= 1 && calibrationMisses <= 1) {
+            return ModificationStationBlockEntity.RANK_A;
+        }
+        if (calibrationMisses <= 3) {
+            return ModificationStationBlockEntity.RANK_B;
+        }
+        return ModificationStationBlockEntity.RANK_C;
+    }
+
+    public byte getRankByte() {
+        return (byte) getRank();
+    }
+
     public boolean isPerfectQuality() {
         int req = profile.requiredCalibrations();
-        return perfectHits > 0 && perfectHits * 2 >= req;
+        return perfectHits > 0 && perfectHits * 2 >= req && calibrationMisses == 0;
+    }
+
+    public GuiFx getFx() {
+        return fx;
+    }
+
+    public float getCompleteTimer() {
+        return completeTimer;
+    }
+
+    private static int getRankAccentColor(int rank) {
+        return switch (rank) {
+            case 3 -> 0xFFFFD84D; // S - Gold
+            case 2 -> 0xFF38E4FF; // A - Cyan
+            case 1 -> 0xFF55E67A; // B - Green
+            default -> 0xFFB0BAC6; // C - Gray
+        };
     }
     public float getCalibrationCursor() { return cursorPos; }
     public float getCalibrationSpeed() { return cursorSpeed; }
@@ -1543,13 +1667,8 @@ public class GoggleAssemblyMinigame {
         updateFromClock();
         if (!active) return;
 
-        int mx = getModalX(screenW);
-        int my = getModalY(screenH);
-        if (shakeTimer > 0.0f && shakeIntensity > 0.0f) {
-            float decay = shakeTimer / SHAKE_DURATION;
-            mx += Math.round((float) Math.sin(elapsedSeconds * 85.0f) * shakeIntensity * decay);
-            my += Math.round((float) Math.cos(elapsedSeconds * 97.0f) * shakeIntensity * decay);
-        }
+        int mx = getModalX(screenW) + Math.round(shake.getOffsetX());
+        int my = getModalY(screenH) + Math.round(shake.getOffsetY());
 
         g.pose().pushPose();
         g.pose().translate(0, 0, 350);
@@ -1609,14 +1728,9 @@ public class GoggleAssemblyMinigame {
             renderCompleteOverlay(g, font, mx, my);
         }
 
-        // Pixel sparks
-        for (Spark s : sparks) {
-            int sx = mx + Math.round(s.x);
-            int sy = my + Math.round(s.y);
-            int alpha = (int) (255 * Math.min(1.0f, s.life / Math.max(0.01f, s.maxLife)));
-            int col = (alpha << 24) | (s.color & 0x00FFFFFF);
-            g.fill(sx - 1, sy - 1, sx + 1, sy + 1, col);
-        }
+        // Pooled FX particles, expanding rings, floating texts & work-area flash (zero per-frame alloc)
+        fx.render(g, mx, my, font);
+        fx.renderFlash(g, mx + WORK_X, my + WORK_Y, WORK_W, WORK_H);
 
         // Tool cursor overlay (rendered above sparks when inside work area)
         renderToolCursor(g, mx, my, mouseX, mouseY);
@@ -2245,29 +2359,130 @@ public class GoggleAssemblyMinigame {
     private void renderCompleteOverlay(GuiGraphics g, Font font, int mx, int my) {
         int wx = mx + WORK_X;
         int wy = my + WORK_Y;
-        int cx = wx + WORK_W / 2;
-        int cy = wy + WORK_H / 2;
-        boolean perfect = isPerfectQuality();
+        float t = completeTimer;
+        int rank = getRank();
+        int accent = getRankAccentColor(rank);
 
-        if (perfect) {
-            drawBevelPanel(g, wx + 14, cy - 30, WORK_W - 28, 60, 0xFF3E3316, 0xFFFFD84D, 0xFF241D0B, VisionGuiTheme.BORDER_OUTER);
-        } else {
-            drawBevelPanel(g, wx + 18, cy - 30, WORK_W - 36, 60, 0xFF203D2B, 0xFF4AA86E, 0xFF122419, VisionGuiTheme.BORDER_OUTER);
+        // 0.15–0.80s: darken work area smoothly to 55% (0x8C)
+        float dimP = Ease.outCubic((t - 0.15f) / 0.35f);
+        int dimAlpha = Math.round(0x8C * dimP);
+        if (dimAlpha > 0) {
+            g.fill(wx, wy, wx + WORK_W, wy + WORK_H, (dimAlpha << 24) | 0x090C10);
         }
-        if (resultIcon != null && !resultIcon.isEmpty()) {
-            g.renderItem(resultIcon, cx - 8, cy - 22);
+
+        // Subtle recessed reveal card behind stats
+        if (t >= 0.15f) {
+            int cardX = wx + 8;
+            int cardY = wy + 8;
+            int cardW = WORK_W - 16;
+            int cardH = WORK_H - 16;
+            drawBevelPanel(g, cardX, cardY, cardW, cardH, 0xCC181E24, accent, 0xFF0E1216, VisionGuiTheme.BORDER_OUTER);
         }
-        Component banner = Component.translatable(perfect
-                ? "gui.vision_goggles.minigame.complete_perfect"
-                : "gui.vision_goggles.minigame.complete_good");
-        g.drawCenteredString(font, banner, cx, cy + 2, perfect ? VisionGuiTheme.ACCENT_WARN : 0xFF7CFF88);
-        Component sub = Component.translatable(perfect
-                ? "gui.vision_goggles.minigame.complete_perfect_sub"
-                : "gui.vision_goggles.minigame.complete_good_sub");
+
+        // 0.15–0.80s: Result item at 4x scale with Ease.outBack, gentle sin float & +-5 deg tilt
+        if (t >= 0.15f) {
+            float itemP = Ease.clamp01((t - 0.15f) / 0.65f);
+            float itemScale = 4.0f * Ease.outBack(itemP);
+            float floatY = (float) Math.sin(t * 3.8f) * 2.4f;
+            float tiltDeg = (float) Math.sin(t * 2.5f) * 5.0f;
+            int itemCx = wx + 48;
+            int itemCy = wy + 58;
+
+            // Soft spotlight plinth under item
+            g.fill(itemCx - 30, itemCy - 30, itemCx + 30, itemCy + 30, (0x24 << 24) | (accent & 0x00FFFFFF));
+            drawRecessedBox(g, itemCx - 32, itemCy - 32, 64, 64, 0xAA10151A);
+
+            if (resultIcon != null && !resultIcon.isEmpty() && itemScale > 0.05f) {
+                g.pose().pushPose();
+                g.pose().translate(itemCx, itemCy + floatY, 40.0f);
+                g.pose().mulPose(Axis.ZP.rotationDegrees(tiltDeg));
+                g.pose().scale(itemScale, itemScale, 1.0f);
+                g.renderItem(resultIcon, -8, -8);
+                g.pose().popPose();
+            }
+
+            // 0.50–1.20s: Diagonal white sheen sweep clipped with enableScissor
+            if (t >= 0.50f && t <= 1.20f) {
+                float sheenP = Ease.inOutSine((t - 0.50f) / 0.70f);
+                int boxL = itemCx - 31;
+                int boxT = itemCy - 31;
+                int boxR = itemCx + 31;
+                int boxB = itemCy + 31;
+                g.enableScissor(boxL, boxT, boxR, boxB);
+                int sweepStart = boxL - 28 + Math.round(sheenP * 116.0f);
+                for (int row = 0; row < 62; row += 2) {
+                    int sx = sweepStart - (row / 2);
+                    g.fill(sx, boxT + row, sx + 10, boxT + row + 2, 0x66FFFFFF);
+                    g.fill(sx + 3, boxT + row, sx + 6, boxT + row + 2, 0x99FFFFFF);
+                }
+                g.disableScissor();
+            }
+        }
+
+        // 0.90–1.50s: Rank stamp (rank_stamps.png, 128x32 -> 4x 32x32: S=0, A=1, B=2, C=3)
+        if (t >= 0.90f) {
+            float dropP = Ease.outCubic((t - 0.90f) / 0.12f);
+            float stampScale = 2.4f - 1.4f * dropP;
+            int stampCx = wx + WORK_W - 44;
+            int stampCy = wy + 34;
+            int colIdx = Math.max(0, Math.min(3, 3 - rank));
+
+            g.pose().pushPose();
+            g.pose().translate(stampCx, stampCy, 60.0f);
+            g.pose().scale(stampScale, stampScale, 1.0f);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, Math.min(1.0f, dropP * 1.4f));
+            g.blit(TEX_RANK_STAMPS, -16, -16, 32, 32, colIdx * 32.0f, 0.0f, 32, 32, 128, 32);
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            g.pose().popPose();
+        }
+
+        // 1.20–2.40s: 3 staggered stat rows (0.12s offset each)
+        int statX = wx + 90;
+        int statW = WORK_W - 102;
+        if (t >= 1.20f) {
+            float p0 = Ease.outCubic((t - 1.20f) / 0.55f);
+            int targetPct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
+            int curPct = Math.round(targetPct * p0);
+            String line0 = Component.translatable("gui.vision_goggles.minigame.reveal.charge", curPct).getString();
+            drawRevealStatRow(g, font, statX, wy + 58, statW, line0, accent, p0);
+        }
+        if (t >= 1.32f) {
+            float p1 = Ease.outCubic((t - 1.32f) / 0.30f);
+            int req = profile.requiredCalibrations();
+            String line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy", perfectHits, req).getString();
+            drawRevealStatRow(g, font, statX, wy + 72, statW, line1, 0xFFE6F0F8, p1);
+        }
+        if (t >= 1.44f) {
+            float p2 = Ease.outCubic((t - 1.44f) / 0.30f);
+            String timeStr = String.format(Locale.ROOT, "%.1f", assemblyDurationSeconds);
+            String line2 = Component.translatable("gui.vision_goggles.minigame.reveal.time", timeStr).getString();
+            drawRevealStatRow(g, font, statX, wy + 86, statW, line2, 0xFFC0CCD8, p2);
+        }
+
+        // Gentle blinking "Click to continue" prompt after skip threshold (0.80s)
+        if (t >= REVEAL_SKIP_THRESHOLD_SECONDS) {
+            float blink = 0.55f + 0.45f * (float) Math.sin((t - REVEAL_SKIP_THRESHOLD_SECONDS) * 5.0f);
+            int alpha = Math.max(40, Math.min(255, Math.round(blink * 255.0f)));
+            Component cont = Component.translatable("gui.vision_goggles.minigame.reveal.continue");
+            g.pose().pushPose();
+            g.pose().translate(wx + WORK_W * 0.5f, wy + WORK_H - 18, 70.0f);
+            g.pose().scale(0.72f, 0.72f, 1.0f);
+            g.drawCenteredString(font, cont, 0, 0, (alpha << 24) | 0x00E8F2FC);
+            g.pose().popPose();
+        }
+    }
+
+    private static void drawRevealStatRow(GuiGraphics g, Font font, int x, int y, int maxW, String text, int colorRgb, float progress) {
+        int slideOffset = Math.round((1.0f - Ease.clamp01(progress)) * 10.0f);
+        int alpha = Math.max(24, Math.min(255, Math.round(Ease.clamp01(progress) * 255.0f)));
+        int col = (alpha << 24) | (colorRgb & 0x00FFFFFF);
+        float scale = Math.min(0.74f, (maxW - 4.0f) / Math.max(1, font.width(text)));
         g.pose().pushPose();
-        g.pose().translate(cx, cy + 16, 0);
-        g.pose().scale(0.72f, 0.72f, 1.0f);
-        g.drawCenteredString(font, sub, 0, 0, perfect ? 0xFFFFF3B8 : 0xFFB8F5C8);
+        g.pose().translate(x + slideOffset, y, 50.0f);
+        g.pose().scale(scale, scale, 1.0f);
+        g.drawString(font, text, 0, 0, col, true);
         g.pose().popPose();
     }
 
@@ -2330,11 +2545,7 @@ public class GoggleAssemblyMinigame {
     }
 
     private void spawnSparks(float x, float y, int count, int color) {
-        for (int i = 0; i < count; i++) {
-            double ang = (Math.PI * 2.0 * i) / Math.max(1, count) + (elapsedSeconds * 3.0);
-            float spd = 22.0f + (i % 3) * 14.0f;
-            sparks.add(new Spark(x, y, (float) Math.cos(ang) * spd, (float) Math.sin(ang) * spd - 16.0f, 0.35f, color));
-        }
+        fx.burst(x, y, count, 22.0f, 52.0f, 0.35f, 2.5f, 1.0f, color, color, GuiFx.Shape.PIXEL, 0.92f, 90.0f);
     }
 
     private static float clamp(float v, float min, float max) {

@@ -28,6 +28,24 @@ public class ModSounds {
     public static final RegistrySupplier<SoundEvent> FLASHLIGHT_MODE = SOUNDS.register("flashlight_mode",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "flashlight_mode")));
 
+    public static final RegistrySupplier<SoundEvent> MINIGAME_SNAP = SOUNDS.register("minigame.snap",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.snap")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_SOLDER_SIZZLE = SOUNDS.register("minigame.solder_sizzle",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.solder_sizzle")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_CALIBRATE_HIT = SOUNDS.register("minigame.calibrate_hit",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.calibrate_hit")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_RANK_STAMP = SOUNDS.register("minigame.rank_stamp",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.rank_stamp")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_COUNT_TICK = SOUNDS.register("minigame.count_tick",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.count_tick")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_REVEAL_STING = SOUNDS.register("minigame.reveal_sting",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.reveal_sting")));
+
     public static void register() {
         SOUNDS.register();
     }

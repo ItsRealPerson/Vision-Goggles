@@ -76,6 +76,7 @@ public class ModConfig {
         public boolean acceptServerLuaScripts = true;
         public boolean warnShaderPackIncompatibility = true;
         public boolean enableCraftingMinigames = true;
+        public int minigameFx = 2; // 0: Minimal, 1: Reduced, 2: Full
     }
 
     // ─── Serialization helpers ────────────────────────────────────────────────
@@ -258,6 +259,7 @@ public class ModConfig {
     public static boolean shouldAcceptServerLuaScripts() { return client.acceptServerLuaScripts; }
     public static boolean shouldWarnShaderPackIncompatibility() { return client.warnShaderPackIncompatibility; }
     public static boolean shouldEnableCraftingMinigames() { return client.enableCraftingMinigames; }
+    public static int getMinigameFx() { return Math.max(0, Math.min(2, client.minigameFx)); }
 
     // ─── Battery map ─────────────────────────────────────────────────────────
     public static void updateBatteryMap() {
