@@ -340,5 +340,8 @@
   "gui.vision_goggles.minigame.phase.connect": "階段 2 · 連接",
   "gui.vision_goggles.minigame.phase.calibrate": "階段 3 · 校準",
   "gui.vision_goggles.minigame.phase.telemetry": "階段 3 · 遙測",
-  "gui.vision_goggles.minigame.phase.frequency": "階段 3 · 頻率"
+  "gui.vision_goggles.minigame.phase.frequency": "階段 3 · 頻率",
+  "gui.vision_goggles.minigame.rpm_ok": "轉速正常!",
+  "gui.vision_goggles.minigame.bus_ok": "匯流排就緒",
+  "gui.vision_goggles.minigame.sync_locked": "已鎖定!"
 }

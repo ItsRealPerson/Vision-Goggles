@@ -340,5 +340,8 @@
   "gui.vision_goggles.minigame.phase.connect": "フェーズ 2 · 接続",
   "gui.vision_goggles.minigame.phase.calibrate": "フェーズ 3 · 校正",
   "gui.vision_goggles.minigame.phase.telemetry": "フェーズ 3 · テレメトリ",
-  "gui.vision_goggles.minigame.phase.frequency": "フェーズ 3 · 周波数"
+  "gui.vision_goggles.minigame.phase.frequency": "フェーズ 3 · 周波数",
+  "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
+  "gui.vision_goggles.minigame.bus_ok": "BUS OK",
+  "gui.vision_goggles.minigame.sync_locked": "ロック完了!"
 }

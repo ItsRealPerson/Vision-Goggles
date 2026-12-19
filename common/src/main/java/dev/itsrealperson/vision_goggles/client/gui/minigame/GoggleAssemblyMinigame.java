@@ -568,6 +568,7 @@ public class GoggleAssemblyMinigame {
     private final boolean[] rotorBalanced = new boolean[ROTOR_COUNT];
     private int activeRotorIndex = -1;
     private float motorSoundCooldown = 0.0f;
+    private float rotorStreamTimer = 0.0f;
 
     // Step 2 (DATALINK): 3 colored bus/antenna wires (left -> right) + 3 SYNC switches
     private final float[] wireStartX = new float[WIRE_COUNT];
@@ -965,6 +966,7 @@ public class GoggleAssemblyMinigame {
         }
         activeRotorIndex = -1;
         motorSoundCooldown = 0.0f;
+        rotorStreamTimer = 0.0f;
     }
 
     private void initDatalinkWiresLayout() {
@@ -1348,7 +1350,13 @@ public class GoggleAssemblyMinigame {
             if (profile.type() == AssemblyMinigameType.DATALINK && draggingWire >= 0) {
                 float lx = (float) (mouseX - getModalX(screenW));
                 float ly = (float) (mouseY - getModalY(screenH));
-                checkWireSnap(draggingWire, lx, ly);
+                if (!checkWireSnap(draggingWire, lx, ly)) {
+                    float fxX = clamp(lx, WORK_X + 8.0f, WORK_X + WORK_W - 8.0f);
+                    float fxY = clamp(ly, WORK_Y + 8.0f, WORK_Y + WORK_H - 8.0f);
+                    fx.burst(fxX, fxY, 6, 18.0f, 48.0f, 0.26f, 2.2f, 1.0f,
+                            VisionGuiTheme.ACCENT_DANGER, 0xFFFF7766, GuiFx.Shape.PIXEL, 0.90f, 85.0f);
+                    shake.trigger(1.2f, 0.16f);
+                }
                 draggingWire = -1;
             }
             return true;
@@ -1692,6 +1700,7 @@ public class GoggleAssemblyMinigame {
             if (rotorBalanced[i]) continue;
             if (Math.hypot(lx - rotorX[i], ly - rotorY[i]) <= ROTOR_HIT_RADIUS) {
                 activeRotorIndex = i;
+                rotorStreamTimer = 0.0f;
                 sound.playMotorSpin(rotorRpm[i]);
                 motorSoundCooldown = 0.14f;
                 return true;
@@ -1723,13 +1732,38 @@ public class GoggleAssemblyMinigame {
                     sound.playMotorSpin(rotorRpm[i]);
                     motorSoundCooldown = 0.14f;
                 }
+                int fxLevel = fx.getFxLevel();
+                if (fxLevel > 0) {
+                    rotorStreamTimer -= dt;
+                    if (rotorStreamTimer <= 0.0f) {
+                        rotorStreamTimer = (fxLevel == 1) ? 0.09f : 0.045f;
+                        float ang = rotorAngle[i];
+                        float cos = (float) Math.cos(ang);
+                        float sin = (float) Math.sin(ang);
+                        float edgeX = rotorX[i] + cos * 12.0f;
+                        float edgeY = rotorY[i] + sin * 12.0f;
+                        float streamSpeed = 22.0f + rotorRpm[i] * 28.0f;
+                        float vx = (-sin * 0.72f + cos * 0.68f) * streamSpeed;
+                        float vy = (cos * 0.72f + sin * 0.68f) * streamSpeed;
+                        fx.stream(edgeX, edgeY, vx, vy, 0.24f, 2.0f, 0.8f,
+                                0xCC38E4FF, 0x00A8ECFF, GuiFx.Shape.TRAIL, 0.92f, 0.0f);
+                    }
+                }
                 if (rotorRpm[i] >= ROTOR_LOCK_THRESHOLD) {
                     rotorRpm[i] = 1.0f;
                     rotorBalanced[i] = true;
                     activeRotorIndex = -1;
+                    rotorStreamTimer = 0.0f;
                     int done = getBalancedRotorCount();
-                    triggerShake(1.6f);
-                    spawnSparks(rotorX[i], rotorY[i], 8, VisionGuiTheme.ACCENT_OK);
+                    shake.trigger(1.6f, 0.22f);
+                    fx.burst(rotorX[i], rotorY[i], 10, 24.0f, 62.0f, 0.38f, 2.5f, 1.0f,
+                            VisionGuiTheme.ACCENT_OK, 0xFF38E4FF, GuiFx.Shape.PIXEL, 0.91f, 80.0f);
+                    fx.ring(rotorX[i], rotorY[i], 4.0f, 22.0f, 0.30f, VisionGuiTheme.ACCENT_OK);
+                    String lockText = (done >= ROTOR_COUNT)
+                            ? "4/4"
+                            : safeTranslate("gui.vision_goggles.minigame.rpm_ok", "RPM OK!");
+                    fx.floatText(clamp(rotorX[i], WORK_X + 30.0f, WORK_X + WORK_W - 30.0f), rotorY[i] - 12.0f,
+                            lockText, (done >= ROTOR_COUNT) ? 0xFF38E4FF : VisionGuiTheme.ACCENT_OK, 0.75f);
                     sound.playSolder(done, ROTOR_COUNT);
                     if (done >= ROTOR_COUNT) {
                         transitionToStep(Step.CALIBRATE);
@@ -1751,16 +1785,31 @@ public class GoggleAssemblyMinigame {
                     if (i == nextSyncSwitch) {
                         syncSwitchPressed[i] = true;
                         nextSyncSwitch++;
-                        triggerShake(1.5f);
-                        spawnSparks(syncSwitchX[i], syncSwitchY[i], 7, 0xFF38E4FF);
+                        boolean allLocked = (nextSyncSwitch >= SYNC_SWITCH_COUNT);
+                        shake.trigger(allLocked ? 1.8f : 1.2f, allLocked ? 0.24f : 0.18f);
+                        fx.ring(syncSwitchX[i], syncSwitchY[i], 4.0f, allLocked ? 26.0f : 18.0f, 0.28f, 0xFF38E4FF);
+                        spawnSparks(syncSwitchX[i], syncSwitchY[i], allLocked ? 10 : 7, 0xFF38E4FF);
+                        String syncLabel;
+                        if (allLocked) {
+                            syncLabel = safeTranslate("gui.vision_goggles.minigame.sync_locked", "LOCKED!");
+                        } else if (nextSyncSwitch == 1) {
+                            syncLabel = "SYNC 1/3";
+                        } else {
+                            syncLabel = "2/3";
+                        }
+                        fx.floatText(clamp(syncSwitchX[i], WORK_X + 30.0f, WORK_X + WORK_W - 30.0f), syncSwitchY[i] - 12.0f,
+                                syncLabel, allLocked ? VisionGuiTheme.ACCENT_OK : 0xFF38E4FF, 0.72f);
                         sound.playSolder(nextSyncSwitch, SYNC_SWITCH_COUNT);
-                        if (nextSyncSwitch >= SYNC_SWITCH_COUNT) {
+                        if (allLocked) {
                             transitionToStep(Step.CALIBRATE);
                         }
                     } else if (!syncSwitchPressed[i]) {
                         Arrays.fill(syncSwitchPressed, false);
                         nextSyncSwitch = 0;
-                        triggerShake(1.5f);
+                        fx.flash(0.32f, 0.18f, VisionGuiTheme.ACCENT_DANGER & 0x00FFFFFF);
+                        fx.burst(syncSwitchX[i], syncSwitchY[i], 6, 18.0f, 44.0f, 0.24f, 2.2f, 1.0f,
+                                VisionGuiTheme.ACCENT_DANGER, 0xFFFF7766, GuiFx.Shape.PIXEL, 0.90f, 80.0f);
+                        shake.trigger(1.5f, 0.18f);
                         sound.playCalibrateMiss();
                     }
                     return true;
@@ -1795,8 +1844,13 @@ public class GoggleAssemblyMinigame {
         if (Math.hypot(lx - wireEndX[idx], ly - wireEndY[idx]) <= WIRE_HIT_RADIUS) {
             wireConnected[idx] = true;
             int done = getConnectedWireCount();
-            triggerShake(1.2f);
-            spawnSparks(wireEndX[idx], wireEndY[idx], 7, WIRE_COLORS[idx]);
+            shake.trigger(1.4f, 0.20f);
+            fx.burst(wireEndX[idx], wireEndY[idx], 10, 24.0f, 58.0f, 0.36f, 2.5f, 1.0f,
+                    WIRE_COLORS[idx], 0xFFFFFFFF, GuiFx.Shape.PIXEL, 0.91f, 80.0f);
+            fx.ring(wireEndX[idx], wireEndY[idx], 4.0f, 20.0f, 0.28f, WIRE_COLORS[idx]);
+            fx.floatText(clamp(wireEndX[idx], WORK_X + 30.0f, WORK_X + WORK_W - 30.0f), wireEndY[idx] - 10.0f,
+                    safeTranslate("gui.vision_goggles.minigame.bus_ok", "BUS OK"),
+                    WIRE_COLORS[idx], 0.70f);
             sound.playSolder(done, WIRE_COUNT);
             return true;
         }
@@ -2889,12 +2943,29 @@ public class GoggleAssemblyMinigame {
             boolean inPerfect = absDist <= PERFECT_HALF_WIDTH;
             float hitFocus = calibrationsDone / (float) Math.max(1, profile.requiredCalibrations());
 
-            // Concentric focus rings tighten and shift from defocused amber to crisp green-accent
-            int innerRgb = inPerfect ? VisionGuiTheme.ACCENT_OK
-                    : (inGood ? VisionGuiTheme.ACCENT_OK : (hitFocus >= 0.5f ? profile.accentColor() : VisionGuiTheme.ACCENT_WARN));
-            int outerRgb = inGood ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.ACCENT_WARN;
+            // Concentric focus rings tighten and shift from defocused amber to crisp variant-tuned accent
+            boolean isFlashlight = (profile.type() == AssemblyMinigameType.FLASHLIGHT);
+            boolean isDrone = (profile.type() == AssemblyMinigameType.DRONE);
+            int innerRgb;
+            int outerRgb;
+            if (isFlashlight) {
+                innerRgb = inPerfect ? profile.lensGlowColor() : (inGood ? 0xFFFFE58F : 0xFFFFD84D);
+                outerRgb = inGood ? 0xFFFFF0A6 : 0xFFE8B43C;
+            } else if (isDrone) {
+                innerRgb = inPerfect ? VisionGuiTheme.ACCENT_OK
+                        : (inGood ? profile.accentColor() : (hitFocus >= 0.5f ? profile.accentColor() : VisionGuiTheme.ACCENT_WARN));
+                outerRgb = inGood ? profile.accentColor() : VisionGuiTheme.ACCENT_WARN;
+            } else {
+                innerRgb = inPerfect ? VisionGuiTheme.ACCENT_OK
+                        : (inGood ? VisionGuiTheme.ACCENT_OK : (hitFocus >= 0.5f ? profile.accentColor() : VisionGuiTheme.ACCENT_WARN));
+                outerRgb = inGood ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.ACCENT_WARN;
+            }
 
             int innerR = Math.max(4, 5 + Math.round(normDist * 3.0f) - Math.round(hitFocus));
+            if (isFlashlight && fxLevel >= 1) {
+                int beamAlpha = inPerfect ? 0x36 : (inGood ? 0x28 : 0x16);
+                g.fill(cx - innerR, cy - innerR, cx + innerR, cy + innerR, (beamAlpha << 24) | 0x00FFE58F);
+            }
             drawPixelRing(g, cx, cy, innerR, (0xDD << 24) | (innerRgb & 0x00FFFFFF));
 
             if (fxLevel >= 1) {
@@ -2908,8 +2979,10 @@ public class GoggleAssemblyMinigame {
 
             // Crisp corner reticle brackets
             int spread = 4 + Math.round(normDist * 7.0f);
-            int col = inGood ? ((0xEE << 24) | (VisionGuiTheme.ACCENT_OK & 0x00FFFFFF))
-                    : ((0xCC << 24) | (VisionGuiTheme.ACCENT_WARN & 0x00FFFFFF));
+            int bracketRgb = inGood
+                    ? (isFlashlight ? 0xFFFFF0A6 : (isDrone ? profile.accentColor() : VisionGuiTheme.ACCENT_OK))
+                    : (isFlashlight ? 0xFFFFC94D : VisionGuiTheme.ACCENT_WARN);
+            int col = ((inGood ? 0xEE : 0xCC) << 24) | (bracketRgb & 0x00FFFFFF);
             g.fill(cx - spread, cy - spread, cx - spread + 4, cy - spread + 1, col);
             g.fill(cx - spread, cy - spread, cx - spread + 1, cy - spread + 4, col);
             g.fill(cx + spread - 3, cy - spread, cx + spread + 1, cy - spread + 1, col);

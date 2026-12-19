@@ -340,5 +340,8 @@
   "gui.vision_goggles.minigame.phase.connect": "FAZA 2 · POŁĄCZENIE",
   "gui.vision_goggles.minigame.phase.calibrate": "FAZA 3 · KALIBRACJA",
   "gui.vision_goggles.minigame.phase.telemetry": "FAZA 3 · TELEMETRIA",
-  "gui.vision_goggles.minigame.phase.frequency": "FAZA 3 · CZĘSTOTLIWOŚĆ"
+  "gui.vision_goggles.minigame.phase.frequency": "FAZA 3 · CZĘSTOTLIWOŚĆ",
+  "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
+  "gui.vision_goggles.minigame.bus_ok": "BUS OK",
+  "gui.vision_goggles.minigame.sync_locked": "ZABLOKOWANO!"
 }

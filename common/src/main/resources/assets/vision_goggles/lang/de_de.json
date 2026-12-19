@@ -340,5 +340,8 @@
   "gui.vision_goggles.minigame.phase.connect": "PHASE 2 · VERBINDEN",
   "gui.vision_goggles.minigame.phase.calibrate": "PHASE 3 · KALIBRIEREN",
   "gui.vision_goggles.minigame.phase.telemetry": "PHASE 3 · TELEMETRIE",
-  "gui.vision_goggles.minigame.phase.frequency": "PHASE 3 · FREQUENZ"
+  "gui.vision_goggles.minigame.phase.frequency": "PHASE 3 · FREQUENZ",
+  "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
+  "gui.vision_goggles.minigame.bus_ok": "BUS OK",
+  "gui.vision_goggles.minigame.sync_locked": "GESPERRT!"
 }

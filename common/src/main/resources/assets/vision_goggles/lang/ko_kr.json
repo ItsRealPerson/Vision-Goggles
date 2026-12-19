@@ -340,5 +340,8 @@
   "gui.vision_goggles.minigame.phase.connect": "2단계 · 연결",
   "gui.vision_goggles.minigame.phase.calibrate": "3단계 · 보정",
   "gui.vision_goggles.minigame.phase.telemetry": "3단계 · 텔레메트리",
-  "gui.vision_goggles.minigame.phase.frequency": "3단계 · 주파수"
+  "gui.vision_goggles.minigame.phase.frequency": "3단계 · 주파수",
+  "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
+  "gui.vision_goggles.minigame.bus_ok": "BUS OK",
+  "gui.vision_goggles.minigame.sync_locked": "잠금 완료!"
 }
