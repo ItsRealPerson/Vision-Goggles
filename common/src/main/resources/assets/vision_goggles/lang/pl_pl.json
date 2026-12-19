@@ -333,5 +333,12 @@
   "gui.vision_goggles.minigame.stability": "Stabilność",
   "gui.vision_goggles.minigame.unfocused": "Rozmycie!",
   "gui.vision_goggles.minigame.combo_perfect": "IDEALNIE ×%s",
-  "gui.vision_goggles.minigame.combo_good": "DOBRZE ×%s"
+  "gui.vision_goggles.minigame.combo_good": "DOBRZE ×%s",
+  "gui.vision_goggles.minigame.missing_flux": "Brak topnika!",
+  "gui.vision_goggles.minigame.phase.solder": "FAZA 2 · LUTOWANIE",
+  "gui.vision_goggles.minigame.phase.rotors": "FAZA 2 · WIRNIKI",
+  "gui.vision_goggles.minigame.phase.connect": "FAZA 2 · POŁĄCZENIE",
+  "gui.vision_goggles.minigame.phase.calibrate": "FAZA 3 · KALIBRACJA",
+  "gui.vision_goggles.minigame.phase.telemetry": "FAZA 3 · TELEMETRIA",
+  "gui.vision_goggles.minigame.phase.frequency": "FAZA 3 · CZĘSTOTLIWOŚĆ"
 }

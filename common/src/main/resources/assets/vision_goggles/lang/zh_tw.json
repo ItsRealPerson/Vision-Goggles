@@ -333,5 +333,12 @@
   "gui.vision_goggles.minigame.stability": "穩定性",
   "gui.vision_goggles.minigame.unfocused": "失焦！",
   "gui.vision_goggles.minigame.combo_perfect": "完美 ×%s",
-  "gui.vision_goggles.minigame.combo_good": "良好 ×%s"
+  "gui.vision_goggles.minigame.combo_good": "良好 ×%s",
+  "gui.vision_goggles.minigame.missing_flux": "缺少助焊劑！",
+  "gui.vision_goggles.minigame.phase.solder": "階段 2 · 焊接",
+  "gui.vision_goggles.minigame.phase.rotors": "階段 2 · 旋翼",
+  "gui.vision_goggles.minigame.phase.connect": "階段 2 · 連接",
+  "gui.vision_goggles.minigame.phase.calibrate": "階段 3 · 校準",
+  "gui.vision_goggles.minigame.phase.telemetry": "階段 3 · 遙測",
+  "gui.vision_goggles.minigame.phase.frequency": "階段 3 · 頻率"
 }

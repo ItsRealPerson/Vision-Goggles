@@ -441,11 +441,21 @@ public class GoggleAssemblyMinigame {
     public static final int PART_SIZE = 28; // Slot & drag hit area around 1.5x (24px) Minecraft ItemStack
     public static final double SNAP_RADIUS = 14.0;
     public static final double CHASSIS_SNAP_RADIUS = 18.0;
+    public static final float PART_SNAP_DURATION = 0.18f;
+    public static final float PART_RETURN_DURATION = 0.26f;
 
     // Step 2 constants (PCB: 2 traces x 9 nodes = 18 with Flux + Iron; Drone: 4 rotors; Data-Link: 3 bus wires + 3 sync switches)
     public static final int SOLDER_NODES_PER_TRACE = 9;
     public static final int SOLDER_TOTAL_NODES = SOLDER_NODES_PER_TRACE * 2;
     public static final double SOLDER_HIT_RADIUS = 11.5;
+    public static final float SOLDER_ANIM_DURATION = 0.18f;
+    public static final float CURRENT_PULSE_SPEED = 60.0f;
+    private static final int MAX_CURRENT_PULSES = 16;
+
+    // Step transition & stepper constants (P5)
+    public static final float PHASE_CARD_DURATION = 0.35f;
+    private static final float STEPPER_FLASH_DURATION = 0.35f;
+    private static final float STEPPER_FILL_SPEED = 3.2f;
 
     public static final int ROTOR_COUNT = 4;
     public static final float ROTOR_HIT_RADIUS = 22.0f;
@@ -510,6 +520,11 @@ public class GoggleAssemblyMinigame {
     private float[] targetX = new float[0];
     private float[] targetY = new float[0];
     private boolean[] partSnapped = new boolean[0];
+    private float[] partSnapAnim = new float[0];
+    private float[] partReturnAnim = new float[0];
+    private float[] partReturnFromX = new float[0];
+    private float[] partReturnFromY = new float[0];
+    private float[] partErrorFlash = new float[0];
     private int chassisPieceIndex = -1;
     private boolean chassisPlaced = true;
     private int draggingPart = -1;
@@ -521,12 +536,29 @@ public class GoggleAssemblyMinigame {
     private final float[] nodeY = new float[SOLDER_TOTAL_NODES];
     private final boolean[] nodeFluxed = new boolean[SOLDER_TOTAL_NODES];
     private final boolean[] nodeSoldered = new boolean[SOLDER_TOTAL_NODES];
+    private final float[] nodeSolderAnim = new float[SOLDER_TOTAL_NODES];
+    private final boolean[] pulseActive = new boolean[MAX_CURRENT_PULSES];
+    private final int[] pulseTrace = new int[MAX_CURRENT_PULSES];
+    private final int[] pulseStartSeg = new int[MAX_CURRENT_PULSES];
+    private final int[] pulseEndSeg = new int[MAX_CURRENT_PULSES];
+    private final float[] pulseDistPx = new float[MAX_CURRENT_PULSES];
+    private int pulseCursor = 0;
+    private float ironSmokeTimer = 0.0f;
+    private boolean ironTipInsideWork = false;
+    private float ironTipX = -1.0f;
+    private float ironTipY = -1.0f;
     private SolderTool activeSolderTool = SolderTool.FLUX;
     private boolean solderingDrag = false;
     private float lastSolderMouseX = -1.0f;
     private float lastSolderMouseY = -1.0f;
     private float needFluxFeedbackTimer = 0.0f;
     private float drySizzleCooldown = 0.0f;
+
+    // P5: Phase transition card & animated stepper state
+    private float phaseCardTimer = 0.0f;
+    private String cachedPhaseCardText = null;
+    private float stepperProgress = 0.0f;
+    private final float[] stepperFlashTimer = new float[3];
 
     // Step 2 (DRONE): 4-corner rotor RPM balancing
     private final float[] rotorX = new float[ROTOR_COUNT];
@@ -644,6 +676,10 @@ public class GoggleAssemblyMinigame {
         this.fullRevealMode = true;
         this.revealStampTriggered = false;
         this.lastCountTickStep = -1;
+        this.phaseCardTimer = 0.0f;
+        this.cachedPhaseCardText = null;
+        this.stepperProgress = 0.0f;
+        Arrays.fill(this.stepperFlashTimer, 0.0f);
         syncFxConfig();
         this.fx.clear();
         this.shake.reset();
@@ -757,6 +793,11 @@ public class GoggleAssemblyMinigame {
         targetX = new float[n];
         targetY = new float[n];
         partSnapped = new boolean[n];
+        partSnapAnim = new float[n];
+        partReturnAnim = new float[n];
+        partReturnFromX = new float[n];
+        partReturnFromY = new float[n];
+        partErrorFlash = new float[n];
 
         chassisPieceIndex = findChassisPieceIndex(pieces);
         chassisPlaced = (chassisPieceIndex < 0);
@@ -824,6 +865,11 @@ public class GoggleAssemblyMinigame {
             partX[i] = partOriginX[i];
             partY[i] = partOriginY[i];
             partSnapped[i] = false;
+            partSnapAnim[i] = 0.0f;
+            partReturnAnim[i] = 1.0f;
+            partReturnFromX[i] = partOriginX[i];
+            partReturnFromY[i] = partOriginY[i];
+            partErrorFlash[i] = 0.0f;
         }
         draggingPart = -1;
     }
@@ -958,13 +1004,21 @@ public class GoggleAssemblyMinigame {
             nodeY[i] = PCB_OFF_Y + traceAPx[i][1] * 2;
             nodeFluxed[i] = false;
             nodeSoldered[i] = false;
+            nodeSolderAnim[i] = 0.0f;
 
             int j = SOLDER_NODES_PER_TRACE + i;
             nodeX[j] = PCB_OFF_X + traceBPx[i][0] * 2;
             nodeY[j] = PCB_OFF_Y + traceBPx[i][1] * 2;
             nodeFluxed[j] = false;
             nodeSoldered[j] = false;
+            nodeSolderAnim[j] = 0.0f;
         }
+        Arrays.fill(pulseActive, false);
+        pulseCursor = 0;
+        ironSmokeTimer = 0.0f;
+        ironTipInsideWork = false;
+        ironTipX = -1.0f;
+        ironTipY = -1.0f;
         activeSolderTool = SolderTool.FLUX;
         solderingDrag = false;
         lastSolderMouseX = -1.0f;
@@ -1082,10 +1136,42 @@ public class GoggleAssemblyMinigame {
         if (feedbackTimer > 0.0f) {
             feedbackTimer = Math.max(0.0f, feedbackTimer - dt);
         }
+        if (phaseCardTimer > 0.0f) {
+            phaseCardTimer = Math.max(0.0f, phaseCardTimer - dt);
+        }
+        float targetStepProgress = switch (step) {
+            case ASSEMBLE -> 0.0f;
+            case SOLDER -> 1.0f;
+            case CALIBRATE -> 2.0f;
+            case COMPLETE -> 3.0f;
+        };
+        if (stepperProgress < targetStepProgress) {
+            stepperProgress = Math.min(targetStepProgress, stepperProgress + dt * STEPPER_FILL_SPEED);
+        } else if (stepperProgress > targetStepProgress) {
+            stepperProgress = Math.max(targetStepProgress, stepperProgress - dt * STEPPER_FILL_SPEED);
+        }
+        for (int i = 0; i < stepperFlashTimer.length; i++) {
+            if (stepperFlashTimer[i] > 0.0f) {
+                stepperFlashTimer[i] = Math.max(0.0f, stepperFlashTimer[i] - dt);
+            }
+        }
         shake.update(dt);
         fx.update(dt);
 
-        if (step == Step.SOLDER) {
+        if (step == Step.ASSEMBLE) {
+            int n = partSnapped.length;
+            for (int i = 0; i < n; i++) {
+                if (partSnapped[i] && partSnapAnim[i] < 1.0f) {
+                    partSnapAnim[i] = Math.min(1.0f, partSnapAnim[i] + dt / PART_SNAP_DURATION);
+                }
+                if (!partSnapped[i] && partReturnAnim[i] < 1.0f) {
+                    partReturnAnim[i] = Math.min(1.0f, partReturnAnim[i] + dt / PART_RETURN_DURATION);
+                }
+                if (partErrorFlash[i] > 0.0f) {
+                    partErrorFlash[i] = Math.max(0.0f, partErrorFlash[i] - dt);
+                }
+            }
+        } else if (step == Step.SOLDER) {
             if (needFluxFeedbackTimer > 0.0f) {
                 needFluxFeedbackTimer = Math.max(0.0f, needFluxFeedbackTimer - dt);
             }
@@ -1094,6 +1180,8 @@ public class GoggleAssemblyMinigame {
             }
             if (profile.type() == AssemblyMinigameType.DRONE) {
                 updateDroneRotors(dt);
+            } else if (profile.type() != AssemblyMinigameType.DATALINK) {
+                updateSolderAnimations(dt);
             }
         } else if (step == Step.CALIBRATE) {
             calibrationPhase += dt;
@@ -1244,6 +1332,10 @@ public class GoggleAssemblyMinigame {
         if (step == Step.ASSEMBLE && draggingPart >= 0) {
             int idx = draggingPart;
             if (!checkMagneticSnap(idx)) {
+                partReturnFromX[idx] = partX[idx];
+                partReturnFromY[idx] = partY[idx];
+                partReturnAnim[idx] = 0.0f;
+                partErrorFlash[idx] = PART_RETURN_DURATION;
                 partX[idx] = partOriginX[idx];
                 partY[idx] = partOriginY[idx];
             }
@@ -1290,7 +1382,18 @@ public class GoggleAssemblyMinigame {
     private boolean handleAssembleClick(float lx, float ly) {
         float half = PART_SIZE * 0.5f + 2.0f;
         if (!chassisPlaced && chassisPieceIndex >= 0 && chassisPieceIndex < pieces.size()) {
-            if (Math.abs(lx - partX[chassisPieceIndex]) <= half && Math.abs(ly - partY[chassisPieceIndex]) <= half) {
+            float rx = getRenderedPartX(chassisPieceIndex);
+            float ry = getRenderedPartY(chassisPieceIndex);
+            boolean hitOrigin = Math.abs(lx - partX[chassisPieceIndex]) <= half && Math.abs(ly - partY[chassisPieceIndex]) <= half;
+            boolean hitRendered = Math.abs(lx - rx) <= half && Math.abs(ly - ry) <= half;
+            if (hitOrigin || hitRendered) {
+                if (partReturnAnim[chassisPieceIndex] < 1.0f) {
+                    if (!hitOrigin) {
+                        partX[chassisPieceIndex] = rx;
+                        partY[chassisPieceIndex] = ry;
+                    }
+                    partReturnAnim[chassisPieceIndex] = 1.0f;
+                }
                 draggingPart = chassisPieceIndex;
                 dragOffsetX = lx - partX[chassisPieceIndex];
                 dragOffsetY = ly - partY[chassisPieceIndex];
@@ -1299,7 +1402,18 @@ public class GoggleAssemblyMinigame {
         }
         for (int i = pieces.size() - 1; i >= 0; i--) {
             if (partSnapped[i]) continue;
-            if (Math.abs(lx - partX[i]) <= half && Math.abs(ly - partY[i]) <= half) {
+            float rx = getRenderedPartX(i);
+            float ry = getRenderedPartY(i);
+            boolean hitOrigin = Math.abs(lx - partX[i]) <= half && Math.abs(ly - partY[i]) <= half;
+            boolean hitRendered = Math.abs(lx - rx) <= half && Math.abs(ly - ry) <= half;
+            if (hitOrigin || hitRendered) {
+                if (partReturnAnim[i] < 1.0f) {
+                    if (!hitOrigin) {
+                        partX[i] = rx;
+                        partY[i] = ry;
+                    }
+                    partReturnAnim[i] = 1.0f;
+                }
                 draggingPart = i;
                 dragOffsetX = lx - partX[i];
                 dragOffsetY = ly - partY[i];
@@ -1318,10 +1432,14 @@ public class GoggleAssemblyMinigame {
             partX[idx] = targetX[idx];
             partY[idx] = targetY[idx];
             partSnapped[idx] = true;
+            partSnapAnim[idx] = 0.0f;
+            partReturnAnim[idx] = 1.0f;
+            partErrorFlash[idx] = 0.0f;
             draggingPart = -1;
             if (idx == chassisPieceIndex) {
                 chassisPlaced = true;
-                triggerShake(2.0f);
+                shake.trigger(2.0f, 0.25f);
+                fx.ring(targetX[idx], targetY[idx], 6.0f, 44.0f, 0.35f, profile.accentColor());
                 spawnSparks(targetX[idx], targetY[idx], 12, profile.accentColor());
                 sound.playChassisClank();
             } else {
@@ -1331,12 +1449,46 @@ public class GoggleAssemblyMinigame {
                 sound.playSnap(placed);
             }
             if (getSnappedCount() >= pieces.size()) {
-                step = Step.SOLDER;
-                sound.playStepTransition();
+                transitionToStep(Step.SOLDER);
             }
             return true;
         }
         return false;
+    }
+
+    private void transitionToStep(Step nextStep) {
+        Step prev = this.step;
+        this.step = nextStep;
+        this.sound.playStepTransition();
+        if (prev == Step.ASSEMBLE && nextStep == Step.SOLDER) {
+            stepperFlashTimer[0] = STEPPER_FLASH_DURATION;
+            phaseCardTimer = PHASE_CARD_DURATION;
+            String key = switch (profile.type()) {
+                case DRONE -> "gui.vision_goggles.minigame.phase.rotors";
+                case DATALINK -> "gui.vision_goggles.minigame.phase.connect";
+                default -> "gui.vision_goggles.minigame.phase.solder";
+            };
+            String fallback = switch (profile.type()) {
+                case DRONE -> "PHASE 2 · ROTORS";
+                case DATALINK -> "PHASE 2 · CONNECT";
+                default -> "PHASE 2 · SOLDER";
+            };
+            cachedPhaseCardText = safeTranslate(key, fallback);
+        } else if (prev == Step.SOLDER && nextStep == Step.CALIBRATE) {
+            stepperFlashTimer[1] = STEPPER_FLASH_DURATION;
+            phaseCardTimer = PHASE_CARD_DURATION;
+            String key = switch (profile.type()) {
+                case DRONE -> "gui.vision_goggles.minigame.phase.telemetry";
+                case DATALINK -> "gui.vision_goggles.minigame.phase.frequency";
+                default -> "gui.vision_goggles.minigame.phase.calibrate";
+            };
+            String fallback = switch (profile.type()) {
+                case DRONE -> "PHASE 3 · TELEMETRY";
+                case DATALINK -> "PHASE 3 · FREQUENCY";
+                default -> "PHASE 3 · CALIBRATE";
+            };
+            cachedPhaseCardText = safeTranslate(key, fallback);
+        }
     }
 
     // ─── Step 2 Logic (Flux + Soldering Iron) ─────────────────────────────────
@@ -1385,22 +1537,37 @@ public class GoggleAssemblyMinigame {
                 needFluxFeedbackTimer = 1.25f;
                 if (drySizzleCooldown <= 0.0f) {
                     drySizzleCooldown = 0.22f;
-                    spawnSparks(nodeX[i], nodeY[i], 3, 0xFF8C7A6B);
+                    fx.burst(nodeX[i], nodeY[i], 6, 20.0f, 54.0f, 0.30f, 2.5f, 1.0f,
+                            VisionGuiTheme.ACCENT_DANGER, 0xFFFF8844, GuiFx.Shape.PIXEL, 0.90f, 85.0f);
+                    shake.trigger(1.5f, 0.18f);
                     sound.playDrySolder();
+                    sound.playSolderSizzle();
+                    fx.floatText(clamp(nodeX[i], WORK_X + 34.0f, WORK_X + WORK_W - 34.0f), nodeY[i] - 10.0f,
+                            safeTranslate("gui.vision_goggles.minigame.missing_flux", "¡Falta flux!"),
+                            VisionGuiTheme.ACCENT_DANGER, 0.75f);
                 }
                 continue;
             }
             if (!isSolderNodeUnlockable(i)) continue;
             nodeSoldered[i] = true;
+            nodeSolderAnim[i] = 0.0f;
             needFluxFeedbackTimer = 0.0f;
             any = true;
+            int trace = i / SOLDER_NODES_PER_TRACE;
+            int posInTrace = i % SOLDER_NODES_PER_TRACE;
+            if (posInTrace > 0 && nodeSoldered[i - 1]) {
+                if (posInTrace == SOLDER_NODES_PER_TRACE - 1) {
+                    spawnCurrentPulse(trace, 0, SOLDER_NODES_PER_TRACE - 2);
+                } else {
+                    spawnCurrentPulse(trace, posInTrace - 1, posInTrace - 1);
+                }
+            }
             int count = getSolderedCount();
             spawnSparks(nodeX[i], nodeY[i], 5, (count % 2 == 0) ? 0xFFFFD84D : 0xFFFFE87A);
             sound.playSolder(count, SOLDER_TOTAL_NODES);
             if (count >= SOLDER_TOTAL_NODES) {
                 solderingDrag = false;
-                step = Step.CALIBRATE;
-                sound.playStepTransition();
+                transitionToStep(Step.CALIBRATE);
                 return true;
             }
         }
@@ -1444,6 +1611,75 @@ public class GoggleAssemblyMinigame {
         }
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             if (!nodeSoldered[i]) return i;
+        }
+        return -1;
+    }
+
+    private void spawnCurrentPulse(int trace, int startSeg, int endSeg) {
+        if (trace < 0 || trace > 1 || startSeg < 0 || endSeg < startSeg || endSeg >= SOLDER_NODES_PER_TRACE - 1) return;
+        int slot = pulseCursor;
+        pulseCursor = (pulseCursor + 1) % MAX_CURRENT_PULSES;
+        pulseActive[slot] = true;
+        pulseTrace[slot] = trace;
+        pulseStartSeg[slot] = startSeg;
+        pulseEndSeg[slot] = endSeg;
+        pulseDistPx[slot] = 0.0f;
+    }
+
+    private float computeOrthoSegmentLength(int nodeA, int nodeB) {
+        return Math.abs(nodeX[nodeB] - nodeX[nodeA]) + Math.abs(nodeY[nodeB] - nodeY[nodeA]);
+    }
+
+    private void updateSolderAnimations(float dt) {
+        for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
+            if (nodeSoldered[i] && nodeSolderAnim[i] < 1.0f) {
+                nodeSolderAnim[i] = Math.min(1.0f, nodeSolderAnim[i] + dt / SOLDER_ANIM_DURATION);
+            }
+        }
+        for (int p = 0; p < MAX_CURRENT_PULSES; p++) {
+            if (!pulseActive[p]) continue;
+            pulseDistPx[p] += CURRENT_PULSE_SPEED * dt;
+            int base = pulseTrace[p] * SOLDER_NODES_PER_TRACE;
+            float totalLen = 0.0f;
+            for (int seg = pulseStartSeg[p]; seg <= pulseEndSeg[p]; seg++) {
+                totalLen += computeOrthoSegmentLength(base + seg, base + seg + 1);
+            }
+            if (pulseDistPx[p] >= totalLen) {
+                pulseActive[p] = false;
+            }
+        }
+        int fxLevel = fx.getFxLevel();
+        if (activeSolderTool == SolderTool.IRON && fxLevel > 0) {
+            float sx = -1.0f;
+            float sy = -1.0f;
+            if (solderingDrag && lastSolderMouseX >= 0.0f && lastSolderMouseY >= 0.0f) {
+                sx = lastSolderMouseX;
+                sy = lastSolderMouseY;
+            } else if (ironTipInsideWork && ironTipX >= 0.0f && ironTipY >= 0.0f) {
+                sx = ironTipX;
+                sy = ironTipY;
+            }
+            if (sx >= 0.0f) {
+                ironSmokeTimer -= dt;
+                if (ironSmokeTimer <= 0.0f) {
+                    float interval = solderingDrag ? 0.045f : 0.11f;
+                    if (fxLevel == 1) interval *= 2.0f;
+                    ironSmokeTimer = interval;
+                    float swayVx = (float) Math.sin(elapsedSeconds * 9.5f) * 9.0f;
+                    fx.stream(sx, sy - 2.0f, swayVx, -16.0f, 0.55f, 2.0f, 3.2f,
+                            0x88C8CED6, 0x0078808A, GuiFx.Shape.PIXEL, 0.96f, -6.0f);
+                }
+            }
+        }
+    }
+
+    private int getNextRecommendedPartIndex() {
+        if (!chassisPlaced && chassisPieceIndex >= 0 && chassisPieceIndex < pieces.size()) {
+            return chassisPieceIndex;
+        }
+        for (int i = 0; i < partSnapped.length; i++) {
+            if (i == chassisPieceIndex) continue;
+            if (!partSnapped[i]) return i;
         }
         return -1;
     }
@@ -1496,8 +1732,7 @@ public class GoggleAssemblyMinigame {
                     spawnSparks(rotorX[i], rotorY[i], 8, VisionGuiTheme.ACCENT_OK);
                     sound.playSolder(done, ROTOR_COUNT);
                     if (done >= ROTOR_COUNT) {
-                        step = Step.CALIBRATE;
-                        sound.playStepTransition();
+                        transitionToStep(Step.CALIBRATE);
                         return;
                     }
                 }
@@ -1520,8 +1755,7 @@ public class GoggleAssemblyMinigame {
                         spawnSparks(syncSwitchX[i], syncSwitchY[i], 7, 0xFF38E4FF);
                         sound.playSolder(nextSyncSwitch, SYNC_SWITCH_COUNT);
                         if (nextSyncSwitch >= SYNC_SWITCH_COUNT) {
-                            step = Step.CALIBRATE;
-                            sound.playStepTransition();
+                            transitionToStep(Step.CALIBRATE);
                         }
                     } else if (!syncSwitchPressed[i]) {
                         Arrays.fill(syncSwitchPressed, false);
@@ -1643,6 +1877,7 @@ public class GoggleAssemblyMinigame {
         int required = profile.requiredCalibrations();
         if (calibrationsDone >= required) {
             step = Step.COMPLETE;
+            stepperFlashTimer[2] = STEPPER_FLASH_DURATION;
             assemblyDurationSeconds = elapsedSeconds;
             completeTimer = 0.0f;
             revealStampTriggered = false;
@@ -1676,6 +1911,31 @@ public class GoggleAssemblyMinigame {
 
     public float getPartX(int idx) { return partX[idx]; }
     public float getPartY(int idx) { return partY[idx]; }
+    public float getRenderedPartX(int idx) {
+        if (idx < 0 || idx >= partX.length) return 0.0f;
+        if (draggingPart == idx || partSnapped[idx] || partReturnAnim[idx] >= 1.0f) {
+            return partX[idx];
+        }
+        float e = Ease.outElastic(partReturnAnim[idx]);
+        return partReturnFromX[idx] + (partOriginX[idx] - partReturnFromX[idx]) * e;
+    }
+    public float getRenderedPartY(int idx) {
+        if (idx < 0 || idx >= partY.length) return 0.0f;
+        if (draggingPart == idx || partSnapped[idx] || partReturnAnim[idx] >= 1.0f) {
+            return partY[idx];
+        }
+        float e = Ease.outElastic(partReturnAnim[idx]);
+        return partReturnFromY[idx] + (partOriginY[idx] - partReturnFromY[idx]) * e;
+    }
+    public float getPartSnapAnim(int idx) {
+        return (idx >= 0 && idx < partSnapAnim.length) ? partSnapAnim[idx] : 0.0f;
+    }
+    public float getPartReturnAnim(int idx) {
+        return (idx >= 0 && idx < partReturnAnim.length) ? partReturnAnim[idx] : 1.0f;
+    }
+    public float getPartErrorFlash(int idx) {
+        return (idx >= 0 && idx < partErrorFlash.length) ? partErrorFlash[idx] : 0.0f;
+    }
     public float getTargetX(int idx) { return targetX[idx]; }
     public float getTargetY(int idx) { return targetY[idx]; }
     public boolean hasChassisFirst() { return chassisPieceIndex >= 0; }
@@ -1704,8 +1964,25 @@ public class GoggleAssemblyMinigame {
 
     public float getSolderNodeX(int idx) { return nodeX[idx]; }
     public float getSolderNodeY(int idx) { return nodeY[idx]; }
+    public float getNodeSolderAnim(int idx) {
+        return (idx >= 0 && idx < SOLDER_TOTAL_NODES) ? nodeSolderAnim[idx] : 0.0f;
+    }
+    public int getActiveCurrentPulseCount() {
+        int c = 0;
+        for (int i = 0; i < MAX_CURRENT_PULSES; i++) {
+            if (pulseActive[i]) c++;
+        }
+        return c;
+    }
     public SolderTool getActiveSolderTool() { return activeSolderTool; }
     public boolean isNeedFluxWarningActive() { return needFluxFeedbackTimer > 0.0f; }
+    public float getPhaseCardTimer() { return phaseCardTimer; }
+    public boolean isPhaseCardActive() { return phaseCardTimer > 0.0f; }
+    public float getStepperProgress() { return stepperProgress; }
+    public float getStepperFlashTimer(int tabIndex) {
+        return (tabIndex >= 0 && tabIndex < stepperFlashTimer.length) ? stepperFlashTimer[tabIndex] : 0.0f;
+    }
+    public ScreenShake getShake() { return shake; }
 
     // Drone Step 2 accessors
     public int getBalancedRotorCount() {
@@ -1875,6 +2152,9 @@ public class GoggleAssemblyMinigame {
         fx.render(g, mx, my, font);
         fx.renderFlash(g, mx + WORK_X, my + WORK_Y, WORK_W, WORK_H);
 
+        // P5: Sliding phase transition title card (purely visual, 0.35s)
+        renderPhaseCard(g, font, mx, my);
+
         // Tool cursor overlay (rendered above sparks when inside work area)
         renderToolCursor(g, mx, my, mouseX, mouseY);
 
@@ -1931,6 +2211,24 @@ public class GoggleAssemblyMinigame {
                 drawRecessedBox(g, sx, sy, stepW, sh, VisionGuiTheme.BG_BUTTON);
             }
 
+            // P5: Animated smooth progress fill bar along bottom of each step tab
+            float tabFill = clamp(stepperProgress - i, 0.0f, 1.0f);
+            if (tabFill > 0.005f) {
+                int innerW = stepW - 2;
+                int fillW = Math.max(1, Math.round(innerW * tabFill));
+                int barCol = (tabFill >= 0.995f) ? 0xFF55E67A : profile.accentColor();
+                g.fill(sx + 1, sy + sh - 3, sx + 1 + fillW, sy + sh - 1, barCol);
+            }
+
+            // P5: Brief completion flash/"ding" on newly completed tab
+            if (stepperFlashTimer[i] > 0.0f && fx.getFxLevel() > 0) {
+                float flashP = clamp(stepperFlashTimer[i] / STEPPER_FLASH_DURATION, 0.0f, 1.0f);
+                int flashAlpha = Math.round(flashP * (fx.getFxLevel() == 1 ? 85.0f : 145.0f));
+                if (flashAlpha > 4) {
+                    g.fill(sx + 1, sy + 1, sx + stepW - 1, sy + sh - 1, (flashAlpha << 24) | 0x00FFF6CC);
+                }
+            }
+
             String prefix = done ? "✓ " : ((i + 1) + ". ");
             String label = prefix + Component.translatable(keys[i]).getString();
             int textCol = current ? 0xFFFFE58F : (done ? 0xFF8CFFAD : 0xFF7B838E);
@@ -1944,7 +2242,9 @@ public class GoggleAssemblyMinigame {
     }
 
     private ItemStack renderAssembleStep(GuiGraphics g, Font font, int mx, int my, int mouseX, int mouseY) {
-        float pulse = 0.78f + 0.22f * (float) Math.sin(elapsedSeconds * 6.0f);
+        float basePulse = 0.72f + 0.18f * (float) Math.sin(elapsedSeconds * 4.5f);
+        float recPulse = 0.86f + 0.14f * (float) Math.sin(elapsedSeconds * 6.5f);
+        int recommendedIdx = getNextRecommendedPartIndex();
         ItemStack hoveredStack = null;
 
         // Phase A (Chassis-First): empty mat + single central dashed guide + base chassis piece only
@@ -1959,10 +2259,20 @@ public class GoggleAssemblyMinigame {
             int guideSize = 36;
             int gx = mx + Math.round(targetX[i]) - guideSize / 2;
             int gy = my + Math.round(targetY[i]) - guideSize / 2;
-            float tint = (draggingPart == i) ? 1.0f : pulse;
+            float tint = (draggingPart == i) ? 1.0f : recPulse;
+            int blueGlowA = Math.round((0x1C + 0x16 * (recPulse - 0.72f) / 0.28f));
+            g.fill(gx + 1, gy + 1, gx + guideSize - 1, gy + guideSize - 1, (Math.max(16, Math.min(64, blueGlowA)) << 24) | 0x0048B8FF);
             RenderSystem.setShaderColor(tint, tint, 1.0f, 1.0f);
             blitToolSprite(g, 3, 0, gx, gy, guideSize);
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            if (partErrorFlash[i] > 0.0f) {
+                int errA = Math.max(24, Math.min(240, Math.round((partErrorFlash[i] / PART_RETURN_DURATION) * 230.0f)));
+                int errCol = (errA << 24) | (VisionGuiTheme.ACCENT_DANGER & 0x00FFFFFF);
+                g.fill(gx, gy, gx + guideSize, gy + 2, errCol);
+                g.fill(gx, gy + guideSize - 2, gx + guideSize, gy + guideSize, errCol);
+                g.fill(gx, gy, gx + 2, gy + guideSize, errCol);
+                g.fill(gx + guideSize - 2, gy, gx + guideSize, gy + guideSize, errCol);
+            }
 
             Component label = Component.translatable("gui.vision_goggles.minigame.place_chassis");
             g.pose().pushPose();
@@ -1971,9 +2281,9 @@ public class GoggleAssemblyMinigame {
             g.drawCenteredString(font, label, 0, 0, 0xFF9ED8FF);
             g.pose().popPose();
 
-            int cx = mx + Math.round(partX[i]);
-            int cy = my + Math.round(partY[i]);
-            renderScaledItem(g, font, piece, cx, cy, draggingPart == i);
+            int cx = mx + Math.round(getRenderedPartX(i));
+            int cy = my + Math.round(getRenderedPartY(i));
+            renderScaledItem(g, font, piece, cx, cy, draggingPart == i, 1.0f);
             if (isPointInBox(mouseX, mouseY, cx - PART_SIZE / 2, cy - PART_SIZE / 2, PART_SIZE, PART_SIZE) && piece.hasStack()) {
                 hoveredStack = piece.stack();
             }
@@ -2008,7 +2318,10 @@ public class GoggleAssemblyMinigame {
 
             if (partSnapped[i]) {
                 g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, 0x3022B854);
-                renderScaledItem(g, font, piece, mx + Math.round(targetX[i]), my + Math.round(targetY[i]), false);
+                float snapScale = (partSnapAnim[i] < 1.0f)
+                        ? (0.72f + 0.28f * Ease.outBack(partSnapAnim[i]))
+                        : 1.0f;
+                renderScaledItem(g, font, piece, mx + Math.round(targetX[i]), my + Math.round(targetY[i]), false, snapScale);
                 blitToolSprite(g, 0, 1, tx + PART_SIZE - 13, ty + PART_SIZE - 13, 16);
                 if (isPointInBox(mouseX, mouseY, tx, ty, PART_SIZE, PART_SIZE) && piece.hasStack()) {
                     hoveredStack = piece.stack();
@@ -2016,16 +2329,31 @@ public class GoggleAssemblyMinigame {
             } else {
                 boolean isTargetOfDragged = (draggingPart == i);
                 boolean otherDragged = (draggingPart >= 0 && draggingPart != i);
+                boolean isRecommended = (i == recommendedIdx);
                 if (isTargetOfDragged) {
                     g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, 0x33FFE58F);
                     RenderSystem.setShaderColor(1.0f, 0.94f, 0.55f, 1.0f);
                 } else if (otherDragged) {
                     RenderSystem.setShaderColor(0.55f, 0.65f, 0.75f, 0.45f);
+                } else if (isRecommended) {
+                    int glowA = Math.round(28.0f + 24.0f * ((recPulse - 0.72f) / 0.28f));
+                    g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, (Math.max(18, Math.min(68, glowA)) << 24) | 0x0052C4FF);
+                    RenderSystem.setShaderColor(recPulse, Math.min(1.0f, recPulse + 0.06f), 1.0f, 1.0f);
                 } else {
-                    RenderSystem.setShaderColor(pulse, pulse, 1.0f, 1.0f);
+                    int softA = Math.round(12.0f + 12.0f * ((basePulse - 0.54f) / 0.36f));
+                    g.fill(tx + 1, ty + 1, tx + PART_SIZE - 1, ty + PART_SIZE - 1, (Math.max(8, Math.min(34, softA)) << 24) | 0x003898E8);
+                    RenderSystem.setShaderColor(basePulse * 0.88f, basePulse * 0.94f, 1.0f, 0.88f);
                 }
                 blitToolSprite(g, 3, 0, tx, ty, PART_SIZE);
                 RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+                if (partErrorFlash[i] > 0.0f) {
+                    int errA = Math.max(24, Math.min(240, Math.round((partErrorFlash[i] / PART_RETURN_DURATION) * 230.0f)));
+                    int errCol = (errA << 24) | (VisionGuiTheme.ACCENT_DANGER & 0x00FFFFFF);
+                    g.fill(tx, ty, tx + PART_SIZE, ty + 2, errCol);
+                    g.fill(tx, ty + PART_SIZE - 2, tx + PART_SIZE, ty + PART_SIZE, errCol);
+                    g.fill(tx, ty, tx + 2, ty + PART_SIZE, errCol);
+                    g.fill(tx + PART_SIZE - 2, ty, tx + PART_SIZE, ty + PART_SIZE, errCol);
+                }
                 if (hoveredStack == null && isPointInBox(mouseX, mouseY, tx, ty, PART_SIZE, PART_SIZE) && piece.hasStack()) {
                     hoveredStack = piece.stack();
                 }
@@ -2039,10 +2367,10 @@ public class GoggleAssemblyMinigame {
                 boolean isDragged = (i == draggingPart);
                 if ((pass == 0 && isDragged) || (pass == 1 && !isDragged)) continue;
 
-                int cx = mx + Math.round(partX[i]);
-                int cy = my + Math.round(partY[i]);
+                int cx = mx + Math.round(getRenderedPartX(i));
+                int cy = my + Math.round(getRenderedPartY(i));
                 AssemblyPiece piece = pieces.get(i);
-                renderScaledItem(g, font, piece, cx, cy, isDragged);
+                renderScaledItem(g, font, piece, cx, cy, isDragged, 1.0f);
 
                 if (isPointInBox(mouseX, mouseY, cx - PART_SIZE / 2, cy - PART_SIZE / 2, PART_SIZE, PART_SIZE) && piece.hasStack()) {
                     hoveredStack = piece.stack();
@@ -2052,20 +2380,29 @@ public class GoggleAssemblyMinigame {
         return hoveredStack;
     }
 
-    private void renderScaledItem(GuiGraphics g, Font font, AssemblyPiece piece, int centerX, int centerY, boolean lifted) {
+    private void renderScaledItem(GuiGraphics g, Font font, AssemblyPiece piece, int centerX, int centerY, boolean lifted, float scaleMul) {
         int half = 12; // 16 * 1.5 / 2 = 12px
         if (lifted) {
-            g.fill(centerX - half + 2, centerY - half + 3, centerX + half + 1, centerY + half + 2, 0x55000000);
+            // P4: Soft drop shadow offset down-right and slightly smaller than lifted item
+            int shHalf = half - 2;
+            int shX = centerX + 5;
+            int shY = centerY + 6;
+            g.fill(shX - shHalf - 1, shY - shHalf - 1, shX + shHalf + 1, shY + shHalf + 1, 0x2A000000);
+            g.fill(shX - shHalf, shY - shHalf, shX + shHalf, shY + shHalf, 0x48000000);
         }
+        float finalScale = 1.5f * scaleMul * (lifted ? 1.06f : 1.0f);
+        float drawHalf = 8.0f * finalScale;
         if (piece.hasStack()) {
             g.pose().pushPose();
-            g.pose().translate(centerX - half, centerY - half - (lifted ? 1 : 0), 10);
-            g.pose().scale(1.5f, 1.5f, 1.0f);
+            g.pose().translate(centerX - drawHalf, centerY - drawHalf - (lifted ? 2.0f : 0.0f), lifted ? 18 : 10);
+            g.pose().scale(finalScale, finalScale, 1.0f);
             g.renderItem(piece.stack(), 0, 0);
             g.pose().popPose();
         } else {
             // Headless / fallback placeholder cube
-            drawBevelPanel(g, centerX - 9, centerY - 9, 18, 18, VisionGuiTheme.BG_BUTTON_HOVER, 0xFF6B7787, 0xFF1F242B, VisionGuiTheme.BORDER_OUTER);
+            int boxHalf = Math.max(6, Math.round(9.0f * scaleMul));
+            drawBevelPanel(g, centerX - boxHalf, centerY - boxHalf - (lifted ? 2 : 0), boxHalf * 2, boxHalf * 2,
+                    VisionGuiTheme.BG_BUTTON_HOVER, 0xFF6B7787, 0xFF1F242B, VisionGuiTheme.BORDER_OUTER);
         }
 
         if (piece.count() > 1) {
@@ -2114,19 +2451,52 @@ public class GoggleAssemblyMinigame {
             }
         }
 
-        // Draw flux glaze, silver-tin solder domes (2, 0), and next-node highlight
+        // P3: Flowing current pulses traveling along completed orthogonal traces (~60 px/s, zero alloc)
+        renderCurrentPulses(g, mx, my, accent);
+
+        // Draw flux glaze, 3-stage silver-tin solder domes, and next-node highlight
         int nextGuide = getNextGuideNode();
-        boolean shimmer = ((int) (elapsedSeconds * 5.0f) % 2) == 0;
+        int fxLevel = fx.getFxLevel();
         for (int i = 0; i < SOLDER_TOTAL_NODES; i++) {
             int nx = mx + Math.round(nodeX[i]);
             int ny = my + Math.round(nodeY[i]);
             if (nodeSoldered[i]) {
-                blitToolSprite(g, 2, 0, nx - 8, ny - 8, 16);
+                float p = nodeSolderAnim[i];
+                if (p < 0.34f) {
+                    // Stage 1: small molten droplet with warm orange-gold rim
+                    g.fill(nx - 4, ny - 4, nx + 4, ny + 4, 0xAAFF9E33);
+                    g.fill(nx - 3, ny - 3, nx + 3, ny + 3, 0xFFDCE6F2);
+                    g.fill(nx - 1, ny - 1, nx + 2, ny + 2, 0xFFFFFFFF);
+                } else if (p < 0.72f) {
+                    // Stage 2: expanding round silver-tin bead
+                    g.fill(nx - 5, ny - 5, nx + 5, ny + 5, 0x55FFCC66);
+                    blitToolSprite(g, 2, 0, nx - 6, ny - 6, 12);
+                    g.fill(nx - 2, ny - 2, nx + 1, ny + 1, 0xDDFFFFFF);
+                } else {
+                    // Stage 3: full polished bright dome (brief specular glint until p == 1.0)
+                    blitToolSprite(g, 2, 0, nx - 8, ny - 8, 16);
+                    if (p < 0.995f && fxLevel > 0) {
+                        float glint = 1.0f - (p - 0.72f) / 0.28f;
+                        int gAlpha = Math.max(0, Math.min(255, Math.round(glint * 230.0f)));
+                        if (gAlpha > 16) {
+                            g.fill(nx - 3, ny - 3, nx, ny, (gAlpha << 24) | 0x00FFFFFF);
+                            g.fill(nx - 5, ny - 1, nx + 5, ny, (gAlpha << 24) | 0x00FFF6CC);
+                        }
+                    }
+                }
             } else if (nodeFluxed[i]) {
-                // Warm translucent amber flux glaze over cleaned copper pad
+                // P3: Soft pulsing amber halo around pending fluxed pads
+                float fluxPulse = 0.55f + 0.45f * (float) Math.sin(elapsedSeconds * 5.2f + i * 0.55f);
+                if (fxLevel > 0) {
+                    int haloA = Math.round((fxLevel == 1 ? 46.0f : 82.0f) * fluxPulse);
+                    if (haloA > 6) {
+                        g.fill(nx - 7, ny - 7, nx + 7, ny + 7, (haloA << 24) | 0x00FFB833);
+                    }
+                }
                 g.fill(nx - 5, ny - 5, nx + 5, ny + 5, 0x77E89A24);
                 g.fill(nx - 4, ny - 4, nx + 4, ny + 4, 0x99FFB833);
-                g.fill(nx - 3, ny - 3, nx - 1, ny - 1, shimmer ? 0xDDFFF4B8 : 0xAAFFE066);
+                int hiA = Math.round(165.0f + 75.0f * fluxPulse);
+                g.fill(nx - 3, ny - 3, nx - 1, ny - 1, (hiA << 24) | 0x00FFF4B8);
                 if (activeSolderTool == SolderTool.IRON && isSolderNodeUnlockable(i)) {
                     g.fill(nx - 6, ny - 6, nx + 6, ny - 5, accent);
                     g.fill(nx - 6, ny + 5, nx + 6, ny + 6, accent);
@@ -2575,7 +2945,80 @@ public class GoggleAssemblyMinigame {
         }
     }
 
+    private void renderCurrentPulses(GuiGraphics g, int mx, int my, int accent) {
+        int fxLevel = fx.getFxLevel();
+        int haloCol = ((fxLevel == 0 ? 0x55 : 0x88) << 24) | (accent & 0x00FFFFFF);
+        for (int p = 0; p < MAX_CURRENT_PULSES; p++) {
+            if (!pulseActive[p]) continue;
+            float rem = pulseDistPx[p];
+            int base = pulseTrace[p] * SOLDER_NODES_PER_TRACE;
+            for (int seg = pulseStartSeg[p]; seg <= pulseEndSeg[p]; seg++) {
+                int a = base + seg;
+                int b = base + seg + 1;
+                float x0 = nodeX[a];
+                float y0 = nodeY[a];
+                float x1 = nodeX[b];
+                float y1 = nodeY[b];
+                float hLen = Math.abs(x1 - x0);
+                float vLen = Math.abs(y1 - y0);
+                float segLen = hLen + vLen;
+                if (rem <= segLen || seg == pulseEndSeg[p]) {
+                    float px;
+                    float py;
+                    if (rem <= hLen || vLen <= 0.001f) {
+                        float t = (hLen > 0.001f) ? clamp(rem / hLen, 0.0f, 1.0f) : 1.0f;
+                        px = x0 + (x1 - x0) * t;
+                        py = y0;
+                    } else {
+                        float t = clamp((rem - hLen) / vLen, 0.0f, 1.0f);
+                        px = x1;
+                        py = y0 + (y1 - y0) * t;
+                    }
+                    int gx = mx + Math.round(px);
+                    int gy = my + Math.round(py);
+                    g.fill(gx - 3, gy - 3, gx + 4, gy + 4, haloCol);
+                    g.fill(gx - 1, gy - 1, gx + 2, gy + 2, 0xFFFFFFFF);
+                    break;
+                }
+                rem -= segLen;
+            }
+        }
+    }
+
+    private void renderPhaseCard(GuiGraphics g, Font font, int mx, int my) {
+        if (phaseCardTimer <= 0.0f || cachedPhaseCardText == null || cachedPhaseCardText.isEmpty()) return;
+        float norm = 1.0f - clamp(phaseCardTimer / PHASE_CARD_DURATION, 0.0f, 1.0f);
+        float slideP = Ease.outCubic(clamp(norm / 0.50f, 0.0f, 1.0f));
+        float fadeOut = (norm > 0.70f) ? (1.0f - (norm - 0.70f) / 0.30f) : 1.0f;
+        int alpha = Math.max(0, Math.min(255, Math.round(fadeOut * 240.0f)));
+        if (alpha < 12) return;
+
+        int cardW = 148;
+        int cardH = 22;
+        int slideOffset = Math.round((1.0f - slideP) * -18.0f);
+        int cx = mx + WORK_X + (WORK_W - cardW) / 2;
+        int cy = my + WORK_Y + (WORK_H - cardH) / 2 + slideOffset;
+        int accent = profile.accentColor();
+        int bodyCol = ((Math.round(alpha * 0.88f)) << 24) | 0x00151C24;
+        int borderCol = (alpha << 24) | (accent & 0x00FFFFFF);
+        int textCol = (alpha << 24) | 0x00F2F7FC;
+
+        g.fill(cx, cy, cx + cardW, cy + cardH, bodyCol);
+        g.fill(cx, cy, cx + cardW, cy + 1, borderCol);
+        g.fill(cx, cy + cardH - 1, cx + cardW, cy + cardH, borderCol);
+        g.fill(cx, cy, cx + 3, cy + cardH, borderCol);
+        g.fill(cx + cardW - 3, cy, cx + cardW, cy + cardH, borderCol);
+
+        float scale = Math.min(0.82f, (cardW - 14.0f) / Math.max(1, font.width(cachedPhaseCardText)));
+        g.pose().pushPose();
+        g.pose().translate(cx + cardW * 0.5f, cy + (cardH - 8.0f * scale) * 0.5f, 80.0f);
+        g.pose().scale(scale, scale, 1.0f);
+        g.drawCenteredString(font, cachedPhaseCardText, 0, 0, textCol);
+        g.pose().popPose();
+    }
+
     private void renderToolCursor(GuiGraphics g, int mx, int my, int mouseX, int mouseY) {
+        ironTipInsideWork = false;
         if (step == Step.COMPLETE) return;
         if (step == Step.ASSEMBLE && draggingPart >= 0) return;
         float lx = mouseX - mx;
@@ -2589,7 +3032,23 @@ public class GoggleAssemblyMinigame {
             if (activeSolderTool == SolderTool.FLUX) {
                 blitToolSprite(g, 1, 1, drawX, drawY, 32); // Flux syringe applicator
             } else {
+                ironTipInsideWork = true;
+                ironTipX = lx;
+                ironTipY = ly;
                 int jitter = solderingDrag ? (int) (Math.sin(elapsedSeconds * 45.0f) * 1.0f) : 0;
+                // P3: Warm glowing soldering iron tip (respects minigameFx)
+                int fxLevel = fx.getFxLevel();
+                if (fxLevel > 0) {
+                    float glowPulse = 0.75f + 0.25f * (float) Math.sin(elapsedSeconds * 14.0f);
+                    float boost = solderingDrag ? 1.2f : 0.9f;
+                    int outerA = Math.min(180, Math.round((fxLevel == 1 ? 44.0f : 72.0f) * glowPulse * boost));
+                    int midA = Math.min(220, Math.round((fxLevel == 1 ? 88.0f : 140.0f) * glowPulse * boost));
+                    int tipX = mouseX + jitter;
+                    int tipY = mouseY;
+                    g.fill(tipX - 3, tipY - 3, tipX + 4, tipY + 4, (outerA << 24) | 0x00FF5A14);
+                    g.fill(tipX - 2, tipY - 2, tipX + 3, tipY + 3, (midA << 24) | 0x00FFAA38);
+                    g.fill(tipX - 1, tipY - 1, tipX + 2, tipY + 2, 0xDDFFF0B8);
+                }
                 blitToolSprite(g, 0, 0, drawX + jitter, drawY, 32); // Soldering iron / cautin
             }
         } else {

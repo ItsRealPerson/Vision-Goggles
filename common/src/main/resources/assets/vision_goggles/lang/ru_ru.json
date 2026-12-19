@@ -333,5 +333,12 @@
   "gui.vision_goggles.minigame.stability": "Стабильность",
   "gui.vision_goggles.minigame.unfocused": "Расфокус!",
   "gui.vision_goggles.minigame.combo_perfect": "ИДЕАЛЬНО ×%s",
-  "gui.vision_goggles.minigame.combo_good": "ХОРОШО ×%s"
+  "gui.vision_goggles.minigame.combo_good": "ХОРОШО ×%s",
+  "gui.vision_goggles.minigame.missing_flux": "Нужен флюс!",
+  "gui.vision_goggles.minigame.phase.solder": "ФАЗА 2 · ПАЙКА",
+  "gui.vision_goggles.minigame.phase.rotors": "ФАЗА 2 · РОТОРЫ",
+  "gui.vision_goggles.minigame.phase.connect": "ФАЗА 2 · ПОДКЛЮЧЕНИЕ",
+  "gui.vision_goggles.minigame.phase.calibrate": "ФАЗА 3 · КАЛИБРОВКА",
+  "gui.vision_goggles.minigame.phase.telemetry": "ФАЗА 3 · ТЕЛЕМЕТРИЯ",
+  "gui.vision_goggles.minigame.phase.frequency": "ФАЗА 3 · ЧАСТОТА"
 }

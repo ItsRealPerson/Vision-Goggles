@@ -333,5 +333,12 @@
   "gui.vision_goggles.minigame.stability": "安定性",
   "gui.vision_goggles.minigame.unfocused": "ピンボケ！",
   "gui.vision_goggles.minigame.combo_perfect": "パーフェクト ×%s",
-  "gui.vision_goggles.minigame.combo_good": "グッド ×%s"
+  "gui.vision_goggles.minigame.combo_good": "グッド ×%s",
+  "gui.vision_goggles.minigame.missing_flux": "フラックスが必要です！",
+  "gui.vision_goggles.minigame.phase.solder": "フェーズ 2 · はんだ付け",
+  "gui.vision_goggles.minigame.phase.rotors": "フェーズ 2 · ローター",
+  "gui.vision_goggles.minigame.phase.connect": "フェーズ 2 · 接続",
+  "gui.vision_goggles.minigame.phase.calibrate": "フェーズ 3 · 校正",
+  "gui.vision_goggles.minigame.phase.telemetry": "フェーズ 3 · テレメトリ",
+  "gui.vision_goggles.minigame.phase.frequency": "フェーズ 3 · 周波数"
 }
