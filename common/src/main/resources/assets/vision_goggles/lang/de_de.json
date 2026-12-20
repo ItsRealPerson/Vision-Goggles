@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Ziehe die Schüssel auf RSSI >=90% und halte 0.7s für Azimut & Elevation.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUT OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SIGNAL OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Ziel erfasst"
+  "subtitles.vision_goggles.minigame.lock_on": "Ziel erfasst",
+  "gui.vision_goggles.tab.cat.goggles": "Brillen",
+  "gui.vision_goggles.tab.cat.ordnance": "Waffen",
+  "gui.vision_goggles.tab.cat.drones": "Drohnen",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

@@ -978,7 +978,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             int i1 = idxs.get(1);
             int i2 = idxs.get(2);
             if (profile.horizontalChassis() || isDatalink) {
-                float stepX = isDatalink ? 38.0f : 42.0f;
+                float stepX = (profile.type() == AssemblyMinigameType.ORDNANCE) ? 32.0f : (isDatalink ? 38.0f : 42.0f);
                 targetX[i0] = centerX - stepX;
                 targetY[i0] = bayCenterY;
                 targetX[i1] = centerX;
@@ -996,8 +996,8 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         } else {
             int cols = (m <= 4) ? 2 : (m <= 6 ? 3 : 4);
             int rows = (m + cols - 1) / cols;
-            float colStep = (cols == 2) ? 44.0f : (cols == 3 ? 38.0f : 32.0f);
-            float rowStep = (rows <= 2) ? (isDatalink ? 30.0f : 32.0f) : 29.0f;
+            float colStep = (m == 5) ? 42.0f : ((cols == 2) ? 44.0f : (cols == 3 ? 38.0f : 32.0f));
+            float rowStep = (m == 5) ? 38.0f : ((rows <= 2) ? (isDatalink ? 30.0f : 32.0f) : 29.0f);
             float gridCenterY = (overflow > 0 && overflow <= 4) ? (centerY - 10.0f) : bayCenterY;
             for (int k = 0; k < m; k++) {
                 int idx = idxs.get(k);
@@ -2069,9 +2069,9 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 feedbackTimer = 0.65f;
                 shake.trigger(4.0f, 0.30f);
                 fx.flash(0.45f, 0.22f, VisionGuiTheme.ACCENT_DANGER & 0x00FFFFFF);
-                fx.floatText(WORK_X + WORK_W * 0.5f, WORK_Y + 76.0f,
-                        safeTranslate("gui.vision_goggles.minigame.unfocused", "Unfocused!"),
-                        VisionGuiTheme.ACCENT_DANGER, 0.95f);
+                String unfocusText = safeTranslate("gui.vision_goggles.minigame.unfocused", "Unfocused!");
+                fx.floatText(WORK_X + WORK_W * 0.5f + 1.0f, WORK_Y + 77.0f, unfocusText, 0xFF080A0E, 0.95f);
+                fx.floatText(WORK_X + WORK_W * 0.5f, WORK_Y + 76.0f, unfocusText, 0xFFFF5A5A, 0.95f);
                 sound.playCalibrateUnfocus();
             } else {
                 feedbackTimer = 0.55f;
@@ -2108,13 +2108,18 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                     ? safeTranslate("gui.vision_goggles.minigame.combo_good", "GOOD ×%s", calibrationCombo)
                     : safeTranslate("gui.vision_goggles.minigame.rating.good", "GOOD!");
         }
-        fx.floatText(clamp(sparkX, WORK_X + 34.0f, WORK_X + WORK_W - 34.0f), sparkY - 12.0f, floatLabel, fxCol, 0.85f);
+        float ftX = clamp(sparkX, WORK_X + 34.0f, WORK_X + WORK_W - 34.0f);
+        float ftY = sparkY - 12.0f;
+        int floatCol = perfect ? 0xFFFFF066 : 0xFF66FF88;
+        fx.floatText(ftX + 1.0f, ftY + 1.0f, floatLabel, 0xFF080A0E, 0.85f);
+        fx.floatText(ftX, ftY, floatLabel, floatCol, 0.85f);
         sound.playCalibrateHit(perfect, calibrationCombo);
 
         int[][] lenses = profile.lensCentersPx();
         int lensIdx = Math.min(Math.max(0, completedLensIndex), lenses.length - 1);
+        int opticsOffY = isTallFrontSprite() ? (OPTICS_OFF_Y - 6) : OPTICS_OFF_Y;
         float lensX = OPTICS_OFF_X + lenses[lensIdx][0] * 2.0f;
-        float lensY = OPTICS_OFF_Y + lenses[lensIdx][1] * 2.0f;
+        float lensY = opticsOffY + lenses[lensIdx][1] * 2.0f;
 
         int required = profile.requiredCalibrations();
         if (calibrationsDone >= required) {
@@ -2990,32 +2995,50 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         g.drawCenteredString(font, counter, mx + WORK_X + WORK_W / 2, barY + 3, 0xFFE8F5E8);
     }
 
+    private boolean isTallFrontSprite() {
+        return profile.type() == AssemblyMinigameType.CAMERA || profile.type() == AssemblyMinigameType.ANTENNA;
+    }
+
     private void renderCalibrateStep(GuiGraphics g, Font font, int mx, int my) {
         int wx = mx + WORK_X;
         int wy = my + WORK_Y;
         int cx = wx + WORK_W / 2;
+        boolean tallSprite = isTallFrontSprite();
+        int opticsOffY = tallSprite ? (OPTICS_OFF_Y - 6) : OPTICS_OFF_Y;
 
         // Faithful Minecrafty front view of the EXACT blueprint model (96x48 at 2x = 192x96)
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        g.blit(profile.opticsTexture(), mx + OPTICS_OFF_X, my + OPTICS_OFF_Y, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+        if (tallSprite) {
+            g.enableScissor(wx, wy, wx + WORK_W, wy + WORK_H);
+            g.blit(profile.opticsTexture(), mx + OPTICS_OFF_X, my + opticsOffY, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+            g.disableScissor();
+        } else {
+            g.blit(profile.opticsTexture(), mx + OPTICS_OFF_X, my + opticsOffY, 192, 96, 0.0f, 0.0f, 96, 48, 96, 48);
+        }
 
         // Visual focus / telemetry / RF signal overlay on EVERY target point of this model
         int[][] lenses = profile.lensCentersPx();
         for (int k = 0; k < lenses.length; k++) {
             int lx = mx + OPTICS_OFF_X + lenses[k][0] * 2;
-            int ly = my + OPTICS_OFF_Y + lenses[k][1] * 2;
+            int ly = my + opticsOffY + lenses[k][1] * 2;
             drawOpticalLensOverlay(g, lx, ly, calibrationsDone > k, calibrationsDone == k, profile.lensGlowColor());
         }
 
         float goodHalf = getCurrentGoodHalfWidth();
         int fxLevel = fx.getFxLevel();
 
+        // Horizontal Minecrafty beveled calibration bar (positioned cleanly below lenses)
+        int barX = wx + 18;
+        int barY = tallSprite ? (wy + 97) : (wy + 94);
+        int barW = WORK_W - 36;
+        int barH = tallSprite ? 15 : 16;
+
         if (profile.type() == AssemblyMinigameType.DATALINK || profile.type() == AssemblyMinigameType.ANTENNA) {
             // Subtle RF waveform preview strip above the stability bar
-            int waveY = wy + 77;
+            int waveY = tallSprite ? (barY - 14) : (wy + 77);
             for (int px = 0; px < WORK_W - 44; px += 4) {
                 float phase = (px * 0.14f) + elapsedSeconds * 7.5f;
-                int amp = (int) Math.round(Math.sin(phase) * (Math.abs(cursorPos - targetCenter) <= goodHalf ? 4.0 : 2.0));
+                int amp = (int) Math.round(Math.sin(phase) * (Math.abs(cursorPos - targetCenter) <= goodHalf ? 3.5 : 2.0));
                 g.fill(wx + 22 + px, waveY - amp, wx + 24 + px, waveY - amp + 2, profile.accentColor());
             }
         } else if (profile.type() == AssemblyMinigameType.DRONE) {
@@ -3027,12 +3050,6 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             g.fill(cx - 2, hy, cx + 2, hy + 1, VisionGuiTheme.ACCENT_WARN);
         }
 
-        // Horizontal Minecrafty beveled calibration bar (positioned cleanly below lenses)
-        int barX = wx + 18;
-        int barY = wy + 94;
-        int barW = WORK_W - 36;
-        int barH = 16;
-
         // Stability indicator (label + 3 clear beveled pips) cleanly above left side of calibration bar
         if (cachedStabilityLabel == null) {
             cachedStabilityLabel = safeTranslate("gui.vision_goggles.minigame.stability", "Stability");
@@ -3041,7 +3058,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 : (stabilityPips == 2 ? VisionGuiTheme.ACCENT_WARN : VisionGuiTheme.ACCENT_DANGER);
         int stabLabelCol = (stabilityPips <= 1) ? VisionGuiTheme.ACCENT_DANGER : VisionGuiTheme.TEXT_MUTED;
         float stabScale = 0.62f;
-        int stabY = barY - 10;
+        int stabY = barY - (tallSprite ? 9 : 10);
         g.pose().pushPose();
         g.pose().translate(barX, stabY, 0);
         g.pose().scale(stabScale, stabScale, 1.0f);
@@ -3049,7 +3066,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         g.pose().popPose();
 
         int pipStartX = barX + Math.round(font.width(cachedStabilityLabel) * stabScale) + 5;
-        int pipY = barY - 10;
+        int pipY = stabY;
         for (int p = 0; p < MAX_STABILITY_PIPS; p++) {
             int px = pipStartX + p * 9;
             boolean filled = p < stabilityPips;
@@ -3129,15 +3146,17 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             int col;
             if (lastRating == CalibrationRating.PERFECT) {
                 key = "gui.vision_goggles.minigame.rating.perfect";
-                col = VisionGuiTheme.ACCENT_WARN;
+                col = 0xFFFFF066;
             } else if (lastRating == CalibrationRating.GOOD) {
                 key = "gui.vision_goggles.minigame.rating.good";
-                col = VisionGuiTheme.ACCENT_OK;
+                col = 0xFF66FF88;
             } else {
                 key = "gui.vision_goggles.minigame.rating.miss";
-                col = VisionGuiTheme.ACCENT_DANGER;
+                col = 0xFFFF5A5A;
             }
-            g.drawCenteredString(font, Component.translatable(key), cx + 26, barY - 11, col);
+            Component ratingComp = Component.translatable(key);
+            g.drawCenteredString(font, ratingComp, cx + 27, barY - 10, 0xFF080A0E);
+            g.drawCenteredString(font, ratingComp, cx + 26, barY - 11, col);
         }
     }
 

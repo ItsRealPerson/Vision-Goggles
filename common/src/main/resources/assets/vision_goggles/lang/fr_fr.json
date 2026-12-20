@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Tournez la parabole à RSSI >=90% et maintenez 0.7s (Azimut et Élévation).",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUT OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SIGNAL OK !",
-  "subtitles.vision_goggles.minigame.lock_on": "Cible verrouillée"
+  "subtitles.vision_goggles.minigame.lock_on": "Cible verrouillée",
+  "gui.vision_goggles.tab.cat.goggles": "Lunettes",
+  "gui.vision_goggles.tab.cat.ordnance": "Armement",
+  "gui.vision_goggles.tab.cat.drones": "Drones",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

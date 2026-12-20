@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Obracaj czaszę do RSSI >=90% i utrzymaj 0.7s dla Azymutu i Elewacji.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZYMUT OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SYGNAŁ OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Cel namierzony"
+  "subtitles.vision_goggles.minigame.lock_on": "Cel namierzony",
+  "gui.vision_goggles.tab.cat.goggles": "Gogle",
+  "gui.vision_goggles.tab.cat.ordnance": "Uzbrojenie",
+  "gui.vision_goggles.tab.cat.drones": "Drony",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Arraste a parábola até RSSI >=90% e segure 0.7s para Azimute e Elevação.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUTE OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SINAL OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Alvo travado"
+  "subtitles.vision_goggles.minigame.lock_on": "Alvo travado",
+  "gui.vision_goggles.tab.cat.goggles": "Óculos",
+  "gui.vision_goggles.tab.cat.ordnance": "Armas",
+  "gui.vision_goggles.tab.cat.drones": "Drones",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

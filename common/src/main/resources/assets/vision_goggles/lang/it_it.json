@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Trascina la parabola fino a RSSI >=90% e mantieni 0.7s per Azimut ed Elevazione.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUT OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SEGNALE OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Bersaglio agganciato"
+  "subtitles.vision_goggles.minigame.lock_on": "Bersaglio agganciato",
+  "gui.vision_goggles.tab.cat.goggles": "Visori",
+  "gui.vision_goggles.tab.cat.ordnance": "Armamenti",
+  "gui.vision_goggles.tab.cat.drones": "Droni",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

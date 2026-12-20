@@ -5,10 +5,13 @@ import com.mojang.math.Axis;
 import dev.itsrealperson.vision_goggles.block.ModificationStationBlock;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
+import dev.itsrealperson.vision_goggles.client.gui.ModificationStationScreen;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
+import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -17,6 +20,7 @@ import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
@@ -79,6 +83,8 @@ public class ModificationStationRenderer implements BlockEntityRenderer<Modifica
             List<ItemStack> staged = station.getStagedItems();
             if (!staged.isEmpty()) {
                 renderOrderedStagedItems(station, staged, poseStack, buffer, light);
+            } else if (isLocalAssemblePreviewActive(station)) {
+                renderBlueprintPreview(station, poseStack, buffer, light);
             } else {
                 // Modify / Repair tab slots preview on the mat
                 ItemStack slot0 = station.getItem(0);
@@ -112,6 +118,34 @@ public class ModificationStationRenderer implements BlockEntityRenderer<Modifica
         }
 
         poseStack.popPose();
+    }
+
+    private static boolean isLocalAssemblePreviewActive(ModificationStationBlockEntity station) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.screen instanceof ModificationStationScreen screen && !screen.isModifyTabActive()) {
+            return station.getBlockPos().equals(screen.getMenu().getStationPos());
+        }
+        return false;
+    }
+
+    private void renderBlueprintPreview(
+            ModificationStationBlockEntity station,
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            int light
+    ) {
+        StationBlueprints.Blueprint bp = StationBlueprints.byId(station.getActiveBlueprintId());
+        if (bp == null) return;
+        ItemStack preview = bp.createDefaultResult();
+        if (preview.isEmpty()) return;
+        if (preview.getItem() instanceof VisionGogglesItem) {
+            renderUprightGoggles(station, preview, 0.0f, getRestingMatY(preview, 0.42f), 0.02f, 0.42f, 0.0f, poseStack, buffer, light);
+        } else if (preview.getItem() instanceof BlockItem) {
+            float sc = 0.34f;
+            renderFlatItem(station, preview, 0.0f, 0.94f + sc * 0.5f, 0.02f, sc, 0.0f, poseStack, buffer, light);
+        } else {
+            renderFlatItem(station, preview, 0.0f, 0.955f, 0.02f, 0.36f, 90.0f, poseStack, buffer, light);
+        }
     }
 
     private void renderOrderedStagedItems(

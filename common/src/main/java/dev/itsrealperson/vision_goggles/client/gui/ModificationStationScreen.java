@@ -1,6 +1,7 @@
 package dev.itsrealperson.vision_goggles.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,13 +38,36 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     private static final int GUI_W = 176;
     private static final int GUI_H = 188;
-    private static final int MAX_UNPAGINATED_BLUEPRINTS = 7;
     private static final int PAGINATED_VISIBLE_BLUEPRINTS = 6;
+
+    private enum BlueprintCategory {
+        GOGGLES("gui.vision_goggles.tab.cat.goggles"),
+        ORDNANCE("gui.vision_goggles.tab.cat.ordnance"),
+        DRONES("gui.vision_goggles.tab.cat.drones"),
+        CCTV("gui.vision_goggles.tab.cat.cctv");
+
+        final String translationKey;
+
+        BlueprintCategory(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        static BlueprintCategory fromType(AssemblyMinigameType type) {
+            if (type == null) return GOGGLES;
+            return switch (type) {
+                case ORDNANCE -> ORDNANCE;
+                case DRONE, DATALINK -> DRONES;
+                case CAMERA, ANTENNA -> CCTV;
+                case GOGGLES, FLASHLIGHT -> GOGGLES;
+            };
+        }
+    }
 
     private Button btnAssembleTab;
     private Button btnModifyTab;
     private Button btnAssembleAction;
     private Button btnManualModify;
+    private BlueprintCategory selectedCategory = BlueprintCategory.GOGGLES;
     private int blueprintOffset = 0;
     private StationMinigame activeMinigame = null;
 
@@ -66,36 +91,113 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         int x = this.leftPos;
         int y = this.topPos;
 
+        boolean hasCatTabs = hasCategoryTabs();
         this.btnAssembleTab = this.addRenderableWidget(
-                new WorkstationButton(x + 6, y + 6, 76, 15, Component.translatable("gui.vision_goggles.tab.assemble"), b -> switchTab(ModificationStationMenu.TAB_ASSEMBLE), true)
+                new WorkstationButton(x + 6, y + 5, 76, 14, Component.translatable("gui.vision_goggles.tab.assemble"), b -> switchTab(ModificationStationMenu.TAB_ASSEMBLE), true)
         );
         this.btnModifyTab = this.addRenderableWidget(
-                new WorkstationButton(x + 84, y + 6, 86, 15, Component.translatable("gui.vision_goggles.tab.modify"), b -> switchTab(ModificationStationMenu.TAB_MODIFY), true)
+                new WorkstationButton(x + 84, y + 5, 86, 14, Component.translatable("gui.vision_goggles.tab.modify"), b -> switchTab(ModificationStationMenu.TAB_MODIFY), true)
         );
         this.btnAssembleAction = this.addRenderableWidget(
-                new WorkstationButton(x + 6, y + 77, GUI_W - 12, 14, Component.translatable("gui.vision_goggles.button.assemble"), b -> onAssembleButtonPressed(), false)
+                new WorkstationButton(x + 6, hasCatTabs ? (y + 80) : (y + 77), GUI_W - 12, hasCatTabs ? 12 : 14, Component.translatable("gui.vision_goggles.button.assemble"), b -> onAssembleButtonPressed(), false)
         );
         this.btnManualModify = this.addRenderableWidget(
                 new WorkstationButton(x + 90, y + 27, 78, 12, Component.translatable("gui.vision_goggles.modify.manual.button"), b -> onManualModifyPressed(), false)
         );
+        StationBlueprints.Blueprint active = getSelectedBlueprint(getStation());
+        this.selectedCategory = BlueprintCategory.fromType(resolveBlueprintType(active));
         ensureActiveBlueprintVisible();
         updateButtonStates();
     }
 
+    private static AssemblyMinigameType resolveBlueprintType(StationBlueprints.Blueprint bp) {
+        if (bp == null) return AssemblyMinigameType.GOGGLES;
+        if (bp.minigame() != null && bp.minigame().type() != null) {
+            return bp.minigame().type();
+        }
+        GoggleAssemblyMinigame.BlueprintVisualProfile profile = GoggleAssemblyMinigame.getVisualProfile(bp.id());
+        return (profile != null && profile.type() != null) ? profile.type() : AssemblyMinigameType.GOGGLES;
+    }
+
+    private static List<StationBlueprints.Blueprint> getBlueprintsForCategory(BlueprintCategory category) {
+        List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
+        List<StationBlueprints.Blueprint> filtered = new ArrayList<>();
+        for (StationBlueprints.Blueprint bp : all) {
+            if (BlueprintCategory.fromType(resolveBlueprintType(bp)) == category) {
+                filtered.add(bp);
+            }
+        }
+        return filtered;
+    }
+
+    private static List<BlueprintCategory> getAvailableCategories() {
+        List<BlueprintCategory> out = new ArrayList<>(4);
+        for (BlueprintCategory cat : BlueprintCategory.values()) {
+            if (!getBlueprintsForCategory(cat).isEmpty()) {
+                out.add(cat);
+            }
+        }
+        return out;
+    }
+
+    private static boolean hasCategoryTabs() {
+        return getAvailableCategories().size() > 1;
+    }
+
+    private List<StationBlueprints.Blueprint> getFilteredBlueprints() {
+        if (!hasCategoryTabs()) {
+            return StationBlueprints.getAll();
+        }
+        List<StationBlueprints.Blueprint> list = getBlueprintsForCategory(this.selectedCategory);
+        if (list.isEmpty()) {
+            List<BlueprintCategory> avail = getAvailableCategories();
+            if (!avail.isEmpty()) {
+                this.selectedCategory = avail.get(0);
+                return getBlueprintsForCategory(this.selectedCategory);
+            }
+            return StationBlueprints.getAll();
+        }
+        return list;
+    }
+
     private static boolean isBlueprintRackPaginated(int total) {
-        return total > MAX_UNPAGINATED_BLUEPRINTS;
+        return total > PAGINATED_VISIBLE_BLUEPRINTS;
     }
 
     private static int getVisibleBlueprintCount(int total) {
         return isBlueprintRackPaginated(total) ? PAGINATED_VISIBLE_BLUEPRINTS : total;
     }
 
+    private static int getTotalPages(int total) {
+        return Math.max(1, (total + PAGINATED_VISIBLE_BLUEPRINTS - 1) / PAGINATED_VISIBLE_BLUEPRINTS);
+    }
+
     private static int getMaxBlueprintOffset(int total) {
-        return Math.max(0, total - getVisibleBlueprintCount(total));
+        return isBlueprintRackPaginated(total) ? (getTotalPages(total) - 1) * PAGINATED_VISIBLE_BLUEPRINTS : 0;
+    }
+
+    private static int getBlueprintButtonWidth(boolean paginated) {
+        return paginated ? 20 : 22;
     }
 
     private static int getBlueprintButtonX(int guiX, int visibleSlot, boolean paginated) {
-        return paginated ? (guiX + 20 + visibleSlot * 23) : (guiX + 6 + visibleSlot * 24);
+        return paginated ? (guiX + 17 + visibleSlot * 21) : (guiX + 6 + visibleSlot * 24);
+    }
+
+    private int getRackBoxY(boolean hasCatTabs) {
+        return hasCatTabs ? (this.topPos + 32) : (this.topPos + 23);
+    }
+
+    private int getIngredientStartY(boolean hasCatTabs) {
+        return hasCatTabs ? (this.topPos + 53) : (this.topPos + 45);
+    }
+
+    private static int getIngredientRowStep(boolean hasCatTabs) {
+        return hasCatTabs ? 13 : 15;
+    }
+
+    private static int getIngredientCardH(boolean hasCatTabs) {
+        return hasCatTabs ? 12 : 14;
     }
 
     private void clampBlueprintOffset(int total) {
@@ -105,26 +207,23 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     }
 
     private void ensureActiveBlueprintVisible() {
-        List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
-        if (!isBlueprintRackPaginated(all.size())) {
+        List<StationBlueprints.Blueprint> list = getFilteredBlueprints();
+        if (!isBlueprintRackPaginated(list.size())) {
             this.blueprintOffset = 0;
             return;
         }
         StationBlueprints.Blueprint active = getSelectedBlueprint(getStation());
-        int activeIdx = 0;
-        for (int i = 0; i < all.size(); i++) {
-            if (all.get(i).id().equals(active.id())) {
+        int activeIdx = -1;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id().equals(active.id())) {
                 activeIdx = i;
                 break;
             }
         }
-        int visible = getVisibleBlueprintCount(all.size());
-        if (activeIdx < this.blueprintOffset) {
-            this.blueprintOffset = activeIdx;
-        } else if (activeIdx >= this.blueprintOffset + visible) {
-            this.blueprintOffset = activeIdx - visible + 1;
+        if (activeIdx >= 0) {
+            this.blueprintOffset = (activeIdx / PAGINATED_VISIBLE_BLUEPRINTS) * PAGINATED_VISIBLE_BLUEPRINTS;
         }
-        clampBlueprintOffset(all.size());
+        clampBlueprintOffset(list.size());
     }
 
     @Override
@@ -314,37 +413,65 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             ModificationStationBlockEntity station = getStation();
             boolean busy = (station != null && station.isAssembling());
 
-            // 1. Blueprint selector row (paginated with < / > arrows when > 7 blueprints)
+            List<BlueprintCategory> availCats = getAvailableCategories();
+            boolean hasCatTabs = availCats.size() > 1;
+
+            // 0. Category filter tabs (only shown when > 1 category has blueprints)
+            if (button == 0 && !busy && hasCatTabs) {
+                int catY = this.topPos + 20;
+                int catH = 11;
+                if (mouseY >= catY && mouseY < catY + catH) {
+                    int totalW = GUI_W - 10;
+                    for (int i = 0; i < availCats.size(); i++) {
+                        int cx0 = this.leftPos + 5 + (i * totalW) / availCats.size();
+                        int cx1 = this.leftPos + 5 + ((i + 1) * totalW) / availCats.size() - (i < availCats.size() - 1 ? 1 : 0);
+                        if (mouseX >= cx0 && mouseX < cx1) {
+                            BlueprintCategory clicked = availCats.get(i);
+                            if (this.selectedCategory != clicked) {
+                                this.selectedCategory = clicked;
+                                this.blueprintOffset = 0;
+                                List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
+                                List<StationBlueprints.Blueprint> catBps = getBlueprintsForCategory(clicked);
+                                if (staged.isEmpty() && !catBps.isEmpty()) {
+                                    NetworkManager.INSTANCE.sendToServer(
+                                            new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.SELECT_BLUEPRINT, catBps.get(0).id(), 0)
+                                    );
+                                }
+                            }
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            // 1. Blueprint selector row (paginated by ±6 with < / > arrows when > 6 blueprints)
             if (button == 0 && !busy) {
-                List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
-                boolean paginated = isBlueprintRackPaginated(all.size());
-                clampBlueprintOffset(all.size());
-                int by = this.topPos + 24;
+                List<StationBlueprints.Blueprint> filtered = getFilteredBlueprints();
+                boolean paginated = isBlueprintRackPaginated(filtered.size());
+                clampBlueprintOffset(filtered.size());
+                int by = getRackBoxY(hasCatTabs) + 1;
 
                 if (paginated) {
-                    int maxOffset = getMaxBlueprintOffset(all.size());
-                    if (mouseX >= this.leftPos + 6 && mouseX < this.leftPos + 18 && mouseY >= by && mouseY < by + 18) {
-                        if (this.blueprintOffset > 0) {
-                            this.blueprintOffset--;
-                        }
+                    int maxOffset = getMaxBlueprintOffset(filtered.size());
+                    if (mouseX >= this.leftPos + 6 && mouseX < this.leftPos + 16 && mouseY >= by && mouseY < by + 18) {
+                        this.blueprintOffset = Math.max(0, this.blueprintOffset - PAGINATED_VISIBLE_BLUEPRINTS);
                         return true;
                     }
-                    if (mouseX >= this.leftPos + 158 && mouseX < this.leftPos + 170 && mouseY >= by && mouseY < by + 18) {
-                        if (this.blueprintOffset < maxOffset) {
-                            this.blueprintOffset++;
-                        }
+                    if (mouseX >= this.leftPos + 160 && mouseX < this.leftPos + 170 && mouseY >= by && mouseY < by + 18) {
+                        this.blueprintOffset = Math.min(maxOffset, this.blueprintOffset + PAGINATED_VISIBLE_BLUEPRINTS);
                         return true;
                     }
                 }
 
-                int visible = getVisibleBlueprintCount(all.size());
+                int visible = getVisibleBlueprintCount(filtered.size());
+                int btnW = getBlueprintButtonWidth(paginated);
                 for (int slot = 0; slot < visible; slot++) {
                     int idx = this.blueprintOffset + slot;
-                    if (idx >= all.size()) break;
+                    if (idx >= filtered.size()) break;
                     int bx = getBlueprintButtonX(this.leftPos, slot, paginated);
-                    if (mouseX >= bx && mouseX < bx + 22 && mouseY >= by && mouseY < by + 18) {
+                    if (mouseX >= bx && mouseX < bx + btnW && mouseY >= by && mouseY < by + 18) {
                         NetworkManager.INSTANCE.sendToServer(
-                                new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.SELECT_BLUEPRINT, all.get(idx).id(), idx)
+                                new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.SELECT_BLUEPRINT, filtered.get(idx).id(), idx)
                         );
                         return true;
                     }
@@ -356,12 +483,15 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                 StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
                 List<StationBlueprints.IngredientReq> reqs = bp.ingredients();
                 List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
+                int ingStartY = getIngredientStartY(hasCatTabs);
+                int ingRowStep = getIngredientRowStep(hasCatTabs);
+                int ingCardH = getIngredientCardH(hasCatTabs);
                 for (int idx = 0; idx < reqs.size(); idx++) {
                     int col = idx % 3;
                     int row = idx / 3;
                     int ix = this.leftPos + 6 + col * 55;
-                    int iy = this.topPos + 45 + row * 15;
-                    if (mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + 14) {
+                    int iy = ingStartY + row * ingRowStep;
+                    if (mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + ingCardH) {
                         StationBlueprints.IngredientReq req = reqs.get(idx);
                         int placed = StationBlueprints.countInList(staged, req.item().get());
                         int invHave = (this.minecraft != null && this.minecraft.player != null && this.minecraft.player.isCreative())
@@ -425,12 +555,13 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             return true;
         }
         if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE) {
-            List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
-            if (isBlueprintRackPaginated(all.size())
+            List<StationBlueprints.Blueprint> filtered = getFilteredBlueprints();
+            int rackY = getRackBoxY(hasCategoryTabs());
+            if (isBlueprintRackPaginated(filtered.size())
                     && mouseX >= this.leftPos + 5 && mouseX < this.leftPos + GUI_W - 5
-                    && mouseY >= this.topPos + 23 && mouseY < this.topPos + 43) {
+                    && mouseY >= rackY && mouseY < rackY + 20) {
                 this.blueprintOffset += (delta > 0 ? -1 : 1);
-                clampBlueprintOffset(all.size());
+                clampBlueprintOffset(filtered.size());
                 return true;
             }
         }
@@ -499,55 +630,95 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         StationBlueprints.Blueprint activeBp = getSelectedBlueprint(station);
         List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
 
-        // 1. Recessed Blueprint Rack (paginated with < / > arrows when > 7 blueprints)
-        drawRecessedBox(guiGraphics, x + 5, y + 23, GUI_W - 10, 20, 0xFF1A1D22);
-        List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
-        boolean paginated = isBlueprintRackPaginated(all.size());
-        clampBlueprintOffset(all.size());
-        int by = y + 24;
+        List<BlueprintCategory> availCats = getAvailableCategories();
+        boolean hasCatTabs = availCats.size() > 1;
 
-        if (paginated) {
-            int maxOffset = getMaxBlueprintOffset(all.size());
-            boolean canLeft = this.blueprintOffset > 0;
-            boolean canRight = this.blueprintOffset < maxOffset;
-            boolean hoverLeft = mouseX >= x + 6 && mouseX < x + 18 && mouseY >= by && mouseY < by + 18;
-            boolean hoverRight = mouseX >= x + 158 && mouseX < x + 170 && mouseY >= by && mouseY < by + 18;
-
-            drawPageArrowButton(guiGraphics, x + 6, by, "<", canLeft, hoverLeft);
-            drawPageArrowButton(guiGraphics, x + 158, by, ">", canRight, hoverRight);
+        // 0. Compact Category Filter Tabs (only shown when > 1 category has loaded blueprints)
+        if (hasCatTabs) {
+            int catY = y + 20;
+            int catH = 11;
+            int totalW = GUI_W - 10;
+            for (int i = 0; i < availCats.size(); i++) {
+                BlueprintCategory cat = availCats.get(i);
+                int cx0 = x + 5 + (i * totalW) / availCats.size();
+                int cx1 = x + 5 + ((i + 1) * totalW) / availCats.size() - (i < availCats.size() - 1 ? 1 : 0);
+                int cw = cx1 - cx0;
+                boolean selected = (cat == this.selectedCategory);
+                boolean hovered = mouseX >= cx0 && mouseX < cx1 && mouseY >= catY && mouseY < catY + catH;
+                if (selected) {
+                    drawBevelPanel(guiGraphics, cx0, catY, cw, catH, 0xFF3E4652, 0xFF7B8596, 0xFF1E2228, 0xFF0E1012);
+                } else {
+                    int body = hovered ? 0xFF2D333C : 0xFF20242B;
+                    int light = hovered ? 0xFF4C5564 : 0xFF333942;
+                    drawBevelPanel(guiGraphics, cx0, catY, cw, catH, body, light, 0xFF14171B, 0xFF0E1012);
+                }
+                int textCol = selected ? 0xFFFFFFFF : (hovered ? 0xFFDCE2EA : 0xFF9AA3B0);
+                drawScaledCenteredText(guiGraphics, Component.translatable(cat.translationKey), cx0 + cw / 2, catY + catH / 2 + 1, cw - 4, 0.72f, textCol);
+            }
         }
 
-        int visible = getVisibleBlueprintCount(all.size());
+        // 1. Recessed Blueprint Rack (paginated by ±6 with < / > arrows and page indicator when > 6 blueprints)
+        int rackY = getRackBoxY(hasCatTabs);
+        drawRecessedBox(guiGraphics, x + 5, rackY, GUI_W - 10, 20, 0xFF1A1D22);
+        List<StationBlueprints.Blueprint> filtered = getFilteredBlueprints();
+        boolean paginated = isBlueprintRackPaginated(filtered.size());
+        clampBlueprintOffset(filtered.size());
+        int by = rackY + 1;
+
+        if (paginated) {
+            int maxOffset = getMaxBlueprintOffset(filtered.size());
+            boolean canLeft = this.blueprintOffset > 0;
+            boolean canRight = this.blueprintOffset < maxOffset;
+            boolean hoverLeft = mouseX >= x + 6 && mouseX < x + 16 && mouseY >= by && mouseY < by + 18;
+            boolean hoverRight = mouseX >= x + 160 && mouseX < x + 170 && mouseY >= by && mouseY < by + 18;
+
+            drawPageArrowButton(guiGraphics, x + 6, by, 10, "<", canLeft, hoverLeft);
+            drawPageArrowButton(guiGraphics, x + 160, by, 10, ">", canRight, hoverRight);
+
+            int totalPages = getTotalPages(filtered.size());
+            int currentPage = Math.min(totalPages, (this.blueprintOffset + PAGINATED_VISIBLE_BLUEPRINTS - 1) / PAGINATED_VISIBLE_BLUEPRINTS + 1);
+            String pageStr = currentPage + "/" + totalPages;
+            drawScaledCenteredText(guiGraphics, Component.literal(pageStr), x + 151, by + 9, 16, 0.68f, 0xFFB8C4D4);
+        }
+
+        int visible = getVisibleBlueprintCount(filtered.size());
+        int btnW = getBlueprintButtonWidth(paginated);
+        int itemOffX = paginated ? 2 : 3;
         for (int slot = 0; slot < visible; slot++) {
             int idx = this.blueprintOffset + slot;
-            if (idx >= all.size()) break;
-            StationBlueprints.Blueprint bp = all.get(idx);
+            if (idx >= filtered.size()) break;
+            StationBlueprints.Blueprint bp = filtered.get(idx);
             int bx = getBlueprintButtonX(x, slot, paginated);
             boolean selected = bp.id().equals(activeBp.id());
-            boolean hovered = mouseX >= bx && mouseX < bx + 22 && mouseY >= by && mouseY < by + 18;
+            boolean hovered = mouseX >= bx && mouseX < bx + btnW && mouseY >= by && mouseY < by + 18;
             if (selected) {
                 // Classic Minecraft Stonecutter-style selected button bevel
-                drawBevelPanel(guiGraphics, bx, by, 22, 18, 0xFF434A54, 0xFF8A94A3, 0xFF23272E, 0xFF0E1012);
+                drawBevelPanel(guiGraphics, bx, by, btnW, 18, 0xFF434A54, 0xFF8A94A3, 0xFF23272E, 0xFF0E1012);
             } else {
                 int body = hovered ? 0xFF333942 : 0xFF262A31;
                 int light = hovered ? 0xFF5A6270 : 0xFF3F454F;
-                drawBevelPanel(guiGraphics, bx, by, 22, 18, body, light, 0xFF16181D, 0xFF0E1012);
+                drawBevelPanel(guiGraphics, bx, by, btnW, 18, body, light, 0xFF16181D, 0xFF0E1012);
             }
             ItemStack resultStack = bp.createDefaultResult();
-            guiGraphics.renderItem(resultStack, bx + 3, by + 1);
+            guiGraphics.renderItem(resultStack, bx + itemOffX, by + 1);
             if (bp.resultCount() > 1) {
-                guiGraphics.renderItemDecorations(this.font, resultStack, bx + 3, by + 1);
+                guiGraphics.renderItemDecorations(this.font, resultStack, bx + itemOffX, by + 1);
             }
         }
 
         // 2. Step-by-step Ingredient Cards (click to place onto mat, right-click to remove)
         List<StationBlueprints.IngredientReq> reqs = activeBp.ingredients();
+        int ingStartY = getIngredientStartY(hasCatTabs);
+        int ingRowStep = getIngredientRowStep(hasCatTabs);
+        int ingCardH = getIngredientCardH(hasCatTabs);
+        float ingItemScale = hasCatTabs ? 0.65f : 0.75f;
+        int ingTextOffY = hasCatTabs ? 3 : 4;
         for (int idx = 0; idx < reqs.size(); idx++) {
             StationBlueprints.IngredientReq req = reqs.get(idx);
             int col = idx % 3;
             int row = idx / 3;
             int ix = x + 6 + col * 55;
-            int iy = y + 45 + row * 15;
+            int iy = ingStartY + row * ingRowStep;
 
             int placed = StationBlueprints.countInList(staged, req.item().get());
             int invHave = this.minecraft.player.isCreative()
@@ -555,7 +726,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                     : StationBlueprints.countAvailable(this.minecraft.player, this.menu.getStationContainer(), req.item().get());
             boolean done = placed >= req.count();
             boolean canAddMore = !done && invHave > 0;
-            boolean hovered = mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + 14;
+            boolean hovered = mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + ingCardH;
 
             int fill;
             if (done) {
@@ -565,18 +736,18 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             } else {
                 fill = hovered ? 0xFF452323 : 0xFF381C1C;
             }
-            drawRecessedBox(guiGraphics, ix, iy, 53, 14, fill);
+            drawRecessedBox(guiGraphics, ix, iy, 53, ingCardH, fill);
 
             guiGraphics.pose().pushPose();
             guiGraphics.pose().translate(ix + 2, iy + 1, 0);
-            guiGraphics.pose().scale(0.75f, 0.75f, 1.0f);
+            guiGraphics.pose().scale(ingItemScale, ingItemScale, 1.0f);
             guiGraphics.renderItem(req.asStack(), 0, 0);
             guiGraphics.pose().popPose();
 
             String label = placed + "/" + req.count();
             int textColor = done ? VisionGuiTheme.ACCENT_OK : (canAddMore ? VisionGuiTheme.TEXT_PRIMARY : VisionGuiTheme.ACCENT_DANGER);
             guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(ix + 19, iy + 4, 200);
+            guiGraphics.pose().translate(ix + 19, iy + ingTextOffY, 200);
             guiGraphics.pose().scale(0.72f, 0.72f, 1.0f);
             guiGraphics.drawString(this.font, label, 0, 0, textColor, true);
             guiGraphics.pose().popPose();
@@ -623,29 +794,34 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             return;
         }
         if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE) return;
-        List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
-        boolean paginated = isBlueprintRackPaginated(all.size());
-        clampBlueprintOffset(all.size());
-        int visible = getVisibleBlueprintCount(all.size());
-        int by = this.topPos + 24;
+        boolean hasCatTabs = hasCategoryTabs();
+        List<StationBlueprints.Blueprint> filtered = getFilteredBlueprints();
+        boolean paginated = isBlueprintRackPaginated(filtered.size());
+        clampBlueprintOffset(filtered.size());
+        int visible = getVisibleBlueprintCount(filtered.size());
+        int btnW = getBlueprintButtonWidth(paginated);
+        int by = getRackBoxY(hasCatTabs) + 1;
         for (int slot = 0; slot < visible; slot++) {
             int idx = this.blueprintOffset + slot;
-            if (idx >= all.size()) break;
+            if (idx >= filtered.size()) break;
             int bx = getBlueprintButtonX(this.leftPos, slot, paginated);
-            if (mouseX >= bx && mouseX < bx + 22 && mouseY >= by && mouseY < by + 18) {
-                guiGraphics.renderTooltip(this.font, all.get(idx).createDefaultResult(), mouseX, mouseY);
+            if (mouseX >= bx && mouseX < bx + btnW && mouseY >= by && mouseY < by + 18) {
+                guiGraphics.renderTooltip(this.font, filtered.get(idx).createDefaultResult(), mouseX, mouseY);
                 return;
             }
         }
         ModificationStationBlockEntity station = getStation();
         StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
         List<StationBlueprints.IngredientReq> reqs = bp.ingredients();
+        int ingStartY = getIngredientStartY(hasCatTabs);
+        int ingRowStep = getIngredientRowStep(hasCatTabs);
+        int ingCardH = getIngredientCardH(hasCatTabs);
         for (int idx = 0; idx < reqs.size(); idx++) {
             int col = idx % 3;
             int row = idx / 3;
             int ix = this.leftPos + 6 + col * 55;
-            int iy = this.topPos + 45 + row * 15;
-            if (mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + 14) {
+            int iy = ingStartY + row * ingRowStep;
+            if (mouseX >= ix && mouseX < ix + 53 && mouseY >= iy && mouseY < iy + ingCardH) {
                 java.util.List<Component> lines = new java.util.ArrayList<>(
                         getTooltipFromItem(this.minecraft, reqs.get(idx).asStack())
                 );
@@ -656,16 +832,30 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         }
     }
 
-    private void drawPageArrowButton(GuiGraphics guiGraphics, int bx, int by, String symbol, boolean enabled, boolean hovered) {
+    private void drawScaledCenteredText(GuiGraphics guiGraphics, Component text, int centerX, int centerY, int maxWidth, float maxScale, int color) {
+        int textW = this.font.width(text);
+        float scale = (textW > 0 && textW * maxScale > maxWidth)
+                ? ((float) maxWidth / (float) textW)
+                : maxScale;
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(centerX, centerY - (4.0f * scale), 0);
+        if (scale != 1.0f) {
+            guiGraphics.pose().scale(scale, scale, 1.0f);
+        }
+        guiGraphics.drawCenteredString(this.font, text, 0, 0, color);
+        guiGraphics.pose().popPose();
+    }
+
+    private void drawPageArrowButton(GuiGraphics guiGraphics, int bx, int by, int bw, String symbol, boolean enabled, boolean hovered) {
         if (enabled) {
             int body = hovered ? 0xFF3A414C : 0xFF282D35;
             int light = hovered ? 0xFF677182 : 0xFF474E5A;
-            drawBevelPanel(guiGraphics, bx, by, 12, 18, body, light, 0xFF16181D, 0xFF0E1012);
+            drawBevelPanel(guiGraphics, bx, by, bw, 18, body, light, 0xFF16181D, 0xFF0E1012);
             int textCol = hovered ? 0xFFFFFFFF : 0xFFD0D8E2;
-            guiGraphics.drawCenteredString(this.font, symbol, bx + 6, by + 5, textCol);
+            guiGraphics.drawCenteredString(this.font, symbol, bx + bw / 2, by + 5, textCol);
         } else {
-            drawRecessedBox(guiGraphics, bx, by, 12, 18, 0xFF1D2025);
-            guiGraphics.drawCenteredString(this.font, symbol, bx + 6, by + 5, VisionGuiTheme.TEXT_DISABLED);
+            drawRecessedBox(guiGraphics, bx, by, bw, 18, 0xFF1D2025);
+            guiGraphics.drawCenteredString(this.font, symbol, bx + bw / 2, by + 5, VisionGuiTheme.TEXT_DISABLED);
         }
     }
 
@@ -705,16 +895,16 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                     drawBevelPanel(guiGraphics, bx, by, bw, bh, body, light, 0xFF15181C, 0xFF0E1012);
                 }
                 int textCol = selected ? 0xFFFFFFFF : (this.isHovered() ? 0xFFE0E0E0 : 0xFFA0A0A0);
-                guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, textCol);
+                drawScaledCenteredText(guiGraphics, this.getMessage(), bx + bw / 2, by + bh / 2, bw - 6, 1.0f, textCol);
             } else {
                 if (this.active) {
                     int body = this.isHovered() ? VisionGuiTheme.BG_BUTTON_HOVER : VisionGuiTheme.BG_BUTTON;
                     int light = this.isHovered() ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.ACCENT_OK;
                     drawBevelPanel(guiGraphics, bx, by, bw, bh, body, light, 0xFF183825, 0xFF0E1012);
-                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, VisionGuiTheme.TEXT_PRIMARY);
+                    drawScaledCenteredText(guiGraphics, this.getMessage(), bx + bw / 2, by + bh / 2, bw - 6, 1.0f, VisionGuiTheme.TEXT_PRIMARY);
                 } else {
                     drawRecessedBox(guiGraphics, bx, by, bw, bh, 0xFF1F2329);
-                    guiGraphics.drawCenteredString(ModificationStationScreen.this.font, this.getMessage(), bx + bw / 2, by + (bh - 8) / 2, VisionGuiTheme.TEXT_DISABLED);
+                    drawScaledCenteredText(guiGraphics, this.getMessage(), bx + bw / 2, by + bh / 2, bw - 6, 1.0f, VisionGuiTheme.TEXT_DISABLED);
                 }
             }
         }

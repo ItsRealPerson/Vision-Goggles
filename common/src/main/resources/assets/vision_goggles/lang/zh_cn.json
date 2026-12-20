@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "拖动抛物面使RSSI>=90%并保持0.7秒（方位角与俯仰角）。",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "方位 OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "信号 OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "目标锁定"
+  "subtitles.vision_goggles.minigame.lock_on": "目标锁定",
+  "gui.vision_goggles.tab.cat.goggles": "护目镜",
+  "gui.vision_goggles.tab.cat.ordnance": "军械",
+  "gui.vision_goggles.tab.cat.drones": "无人机",
+  "gui.vision_goggles.tab.cat.cctv": "监控"
 }

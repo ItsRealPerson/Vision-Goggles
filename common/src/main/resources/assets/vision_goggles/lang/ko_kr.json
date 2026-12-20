@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "접시를 돌려 RSSI >=90%를 0.7초 유지하세요 (방위각/고도각).",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "방위각 OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "신호 OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "표적 고정됨"
+  "subtitles.vision_goggles.minigame.lock_on": "표적 고정됨",
+  "gui.vision_goggles.tab.cat.goggles": "고글",
+  "gui.vision_goggles.tab.cat.ordnance": "무장",
+  "gui.vision_goggles.tab.cat.drones": "드론",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

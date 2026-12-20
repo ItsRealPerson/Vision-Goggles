@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Drag the dish to peak RSSI (>=90%) and hold 0.7s for Azimuth & Elevation.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUTH OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "SIGNAL OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Target locked on"
+  "subtitles.vision_goggles.minigame.lock_on": "Target locked on",
+  "gui.vision_goggles.tab.cat.goggles": "Goggles",
+  "gui.vision_goggles.tab.cat.ordnance": "Ordnance",
+  "gui.vision_goggles.tab.cat.drones": "Drones",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

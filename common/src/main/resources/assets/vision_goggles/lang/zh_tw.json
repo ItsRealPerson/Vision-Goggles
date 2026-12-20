@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "拖動拋物面使RSSI>=90%並保持0.7秒（方位角與俯仰角）。",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "方位 OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "訊號 OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "目標鎖定"
+  "subtitles.vision_goggles.minigame.lock_on": "目標鎖定",
+  "gui.vision_goggles.tab.cat.goggles": "護目鏡",
+  "gui.vision_goggles.tab.cat.ordnance": "軍械",
+  "gui.vision_goggles.tab.cat.drones": "無人機",
+  "gui.vision_goggles.tab.cat.cctv": "監控"
 }

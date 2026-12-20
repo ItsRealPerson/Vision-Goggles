@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Arrastrá el plato hasta RSSI >=90% y sostené 0.7s para Azimut y Elevación.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUT OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "¡SEÑAL OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Objetivo fijado"
+  "subtitles.vision_goggles.minigame.lock_on": "Objetivo fijado",
+  "gui.vision_goggles.tab.cat.goggles": "Gafas",
+  "gui.vision_goggles.tab.cat.ordnance": "Armamento",
+  "gui.vision_goggles.tab.cat.drones": "Drones",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

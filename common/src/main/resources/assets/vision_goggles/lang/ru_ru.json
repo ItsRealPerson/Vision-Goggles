@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "Вращайте тарелку до RSSI >=90% и держите 0.7с для азимута и угла места.",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "АЗИМУТ OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "СИГНАЛ OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "Цель зафиксирована"
+  "subtitles.vision_goggles.minigame.lock_on": "Цель зафиксирована",
+  "gui.vision_goggles.tab.cat.goggles": "Очки",
+  "gui.vision_goggles.tab.cat.ordnance": "Оружие",
+  "gui.vision_goggles.tab.cat.drones": "Дроны",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }

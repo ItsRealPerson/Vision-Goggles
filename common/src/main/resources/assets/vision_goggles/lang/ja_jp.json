@@ -399,5 +399,9 @@
   "gui.vision_goggles.minigame.antenna.hint.dish": "皿をドラッグしてRSSI>=90%を0.7秒維持（方位角・仰角）。",
   "gui.vision_goggles.minigame.antenna.azimuth_ok": "方位 OK",
   "gui.vision_goggles.minigame.antenna.signal_ok": "信号 OK!",
-  "subtitles.vision_goggles.minigame.lock_on": "ターゲットロック"
+  "subtitles.vision_goggles.minigame.lock_on": "ターゲットロック",
+  "gui.vision_goggles.tab.cat.goggles": "ゴーグル",
+  "gui.vision_goggles.tab.cat.ordnance": "武装",
+  "gui.vision_goggles.tab.cat.drones": "ドローン",
+  "gui.vision_goggles.tab.cat.cctv": "CCTV"
 }
