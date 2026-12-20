@@ -4,8 +4,11 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.itsrealperson.vision_core.VisionCore;
 import dev.itsrealperson.vision_core.api.VisionCoreClientAPI;
 import dev.itsrealperson.vision_core.client.IrisCompat;
@@ -13,7 +16,9 @@ import dev.itsrealperson.vision_core.client.cctv.CoreFeedManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -85,7 +90,8 @@ public final class VisionShadowMapRenderer {
 
     private final VanillaTerrainShadowBackend vanillaBackend = new VanillaTerrainShadowBackend();
     private final ReflectiveSodiumShadowBackend sodiumBackend = new ReflectiveSodiumShadowBackend();
-    private MultiBufferSource.BufferSource entityShadowBuffers;
+    private final BufferBuilder entityDepthBuilder = new BufferBuilder(4096);
+    private final float[] entityVpBuf = new float[16];
 
     public static final int TILE_CACHE_REFRESH_TICKS = 60;
 
@@ -863,8 +869,108 @@ public final class VisionShadowMapRenderer {
     }
 
     /**
+     * Returns true if {@code rt} represents solid/cutout quad geometry that should cast an entity
+     * depth silhouette, excluding non-occluding overlays (glints, outlines, text, lines, eyes).
+     */
+    static boolean isShadowOccluderRenderType(RenderType rt) {
+        if (rt == null || rt.mode() != VertexFormat.Mode.QUADS) {
+            return false;
+        }
+        String full = rt.toString();
+        int colon = full.indexOf(':');
+        String name = (colon >= 0) ? full.substring(0, colon) : full;
+        if (name.contains("glint") || name.contains("outline") || name.contains("text")
+                || name.contains("line") || name.contains("eyes") || name.contains("shadow")
+                || name.contains("lightning") || name.contains("beacon")
+                || name.contains("energy_swirl") || name.contains("end_portal")) {
+            return false;
+        }
+        return true;
+    }
+
+    /** No-op VertexConsumer that discards non-occluding or non-quad geometry. */
+    private static final VertexConsumer DISCARD_CONSUMER = new VertexConsumer() {
+        @Override public VertexConsumer vertex(double x, double y, double z) { return this; }
+        @Override public VertexConsumer color(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer uv(float u, float v) { return this; }
+        @Override public VertexConsumer overlayCoords(int u, int v) { return this; }
+        @Override public VertexConsumer uv2(int u, int v) { return this; }
+        @Override public VertexConsumer normal(float x, float y, float z) { return this; }
+        @Override public void endVertex() {}
+        @Override public void defaultColor(int r, int g, int b, int a) {}
+        @Override public void unsetDefaultColor() {}
+    };
+
+    /**
+     * Depth-only MultiBufferSource that captures complete 4-vertex quads into a single
+     * {@code DefaultVertexFormat.POSITION} BufferBuilder without ever invoking Minecraft
+     * {@code RenderType.setupRenderState()} (avoiding FBO switches, colorMask leaks, and
+     * entity-batching mod interference).
+     */
+    static final class DepthOnlyEntityBuffer implements MultiBufferSource, VertexConsumer {
+        private final BufferBuilder target;
+        private final double[] qx = new double[4];
+        private final double[] qy = new double[4];
+        private final double[] qz = new double[4];
+        private double curX, curY, curZ;
+        private int quadVerts = 0;
+        private int emittedQuads = 0;
+
+        DepthOnlyEntityBuffer(BufferBuilder target) {
+            this.target = target;
+        }
+
+        void resetQuad() {
+            quadVerts = 0;
+        }
+
+        int getEmittedQuads() {
+            return emittedQuads;
+        }
+
+        @Override
+        public VertexConsumer getBuffer(RenderType renderType) {
+            quadVerts = 0;
+            return isShadowOccluderRenderType(renderType) ? this : DISCARD_CONSUMER;
+        }
+
+        @Override
+        public VertexConsumer vertex(double x, double y, double z) {
+            this.curX = x;
+            this.curY = y;
+            this.curZ = z;
+            return this;
+        }
+
+        @Override public VertexConsumer color(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer uv(float u, float v) { return this; }
+        @Override public VertexConsumer overlayCoords(int u, int v) { return this; }
+        @Override public VertexConsumer uv2(int u, int v) { return this; }
+        @Override public VertexConsumer normal(float x, float y, float z) { return this; }
+        @Override public void defaultColor(int r, int g, int b, int a) {}
+        @Override public void unsetDefaultColor() {}
+
+        @Override
+        public void endVertex() {
+            int i = quadVerts++;
+            qx[i] = curX;
+            qy[i] = curY;
+            qz[i] = curZ;
+            if (quadVerts == 4) {
+                for (int k = 0; k < 4; k++) {
+                    target.vertex(qx[k], qy[k], qz[k]).endVertex();
+                }
+                quadVerts = 0;
+                emittedQuads++;
+            }
+        }
+    }
+
+    /**
      * Renders real entity geometry (players, mobs, armor, held items) into the depth-only shadow FBO
-     * using Minecraft's EntityRenderDispatcher, matching OmegaFlashlight's silhouette quality.
+     * using a pure position-only batch drawn with our depth shader. Never mutates RenderSystem's
+     * ModelViewStack/ProjectionMatrix and never runs RenderType state shards (preventing FBO
+     * switches, colorMask leaks, and ghost/duplicated Armor Stands with Dreadfog/Fabulous/batchers).
      */
     private void renderEntityDepth(Minecraft mc, float lx, float ly, float lz,
                                    float dx, float dy, float dz, float range, float cosOuter,
@@ -874,10 +980,9 @@ public final class VisionShadowMapRenderer {
 
         EntityRenderDispatcher disp = mc.getEntityRenderDispatcher();
         if (disp == null) return;
-
-        if (entityShadowBuffers == null) {
-            entityShadowBuffers = MultiBufferSource.immediate(new BufferBuilder(256));
-        }
+        if (!vanillaBackend.ensureShader()) return;
+        int depthProg = vanillaBackend.getDepthProgram();
+        if (depthProg <= 0) return;
 
         float pt = mc.getFrameTime();
         Entity camEntity = mc.getCameraEntity();
@@ -886,15 +991,10 @@ public final class VisionShadowMapRenderer {
         float minCos = cosOuter - 0.20f;
 
         disp.setRenderShadow(false);
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(scratchProj, VertexSorting.DISTANCE_TO_ORIGIN);
-        PoseStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.pushPose();
+        entityDepthBuilder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+        DepthOnlyEntityBuffer depthSource = new DepthOnlyEntityBuffer(entityDepthBuilder);
+        boolean renderedAny = false;
         try {
-            mvStack.mulPoseMatrix(scratchView);
-            RenderSystem.applyModelViewMatrix();
-
             PoseStack ps = new PoseStack();
             for (Entity e : level.entitiesForRendering()) {
                 if (e.isInvisible()) continue;
@@ -919,21 +1019,36 @@ public final class VisionShadowMapRenderer {
                 }
 
                 float yaw = Mth.lerp(pt, e.yRotO, e.getYRot());
-                disp.render(e, ex - camX, ey - camY, ez - camZ, yaw, pt, ps, entityShadowBuffers, disp.getPackedLightCoords(e, pt));
+                depthSource.resetQuad();
+                ps.pushPose();
+                try {
+                    disp.render(e, ex - camX, ey - camY, ez - camZ, yaw, pt, ps, depthSource, LightTexture.FULL_BRIGHT);
+                } catch (Throwable ignored) {
+                    depthSource.resetQuad();
+                } finally {
+                    ps.popPose();
+                }
             }
-            entityShadowBuffers.endBatch();
+            renderedAny = depthSource.getEmittedQuads() > 0;
         } catch (Throwable t) {
             VisionCore.LOGGER.debug("[Vision Goggles] Entity shadow pass error: {}", t.getMessage());
         } finally {
-            mvStack.popPose();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
             disp.setRenderShadow(true);
-            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-            GlStateManager._colorMask(false, false, false, false);
-            GlStateManager._enableDepthTest();
-            GlStateManager._depthMask(true);
-            GlStateManager._depthFunc(GL11.GL_LEQUAL);
+        }
+
+        BufferBuilder.RenderedBuffer rendered = entityDepthBuilder.endOrDiscardIfEmpty();
+        if (rendered != null) {
+            if (renderedAny) {
+                scratchVP.get(entityVpBuf);
+                GL20.glUseProgram(depthProg);
+                int vpLoc = vanillaBackend.getLightVpLoc();
+                int offsetLoc = vanillaBackend.getChunkOffsetLoc();
+                if (vpLoc != -1) GL20.glUniformMatrix4fv(vpLoc, false, entityVpBuf);
+                if (offsetLoc != -1) GL20.glUniform3f(offsetLoc, 0.0f, 0.0f, 0.0f);
+                BufferUploader.draw(rendered);
+            } else {
+                rendered.release();
+            }
         }
     }
 

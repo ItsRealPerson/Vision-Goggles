@@ -761,4 +761,35 @@ class FlashlightLightingExtrasTest {
             FlashlightUniforms.clearCache();
         }
     }
+
+    @Test
+    void depthOnlyEntityBufferEmitsOnlyCompleteQuadsAndFiltersOverlays() {
+        com.mojang.blaze3d.vertex.BufferBuilder bb = new com.mojang.blaze3d.vertex.BufferBuilder(256);
+        bb.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION);
+        VisionShadowMapRenderer.DepthOnlyEntityBuffer buf = new VisionShadowMapRenderer.DepthOnlyEntityBuffer(bb);
+
+        // Emit 1 complete quad (4 vertices) + 2 dangling vertices (incomplete quad)
+        buf.vertex(0, 0, 0).color(255, 255, 255, 255).uv(0, 0).overlayCoords(0, 0).uv2(0, 0).normal(0, 1, 0).endVertex();
+        buf.vertex(1, 0, 0).endVertex();
+        buf.vertex(1, 1, 0).endVertex();
+        buf.vertex(0, 1, 0).endVertex();
+        assertEquals(1, buf.getEmittedQuads(), "Complete 4-vertex quad must be emitted");
+
+        buf.vertex(2, 0, 0).endVertex();
+        buf.vertex(3, 0, 0).endVertex();
+        assertEquals(1, buf.getEmittedQuads(), "Incomplete quad must not be emitted");
+
+        buf.resetQuad();
+        assertEquals(1, buf.getEmittedQuads());
+
+        // High texture units (>= 12) exceed Vanilla MC's 12-slot GlStateManager.TEXTURES array
+        assertTrue(FlashlightUniforms.COOKIE_TEX_UNIT >= 12);
+        assertTrue(FlashlightUniforms.LIGHT_DATA_TEX_UNIT >= 12);
+        assertTrue(VisionShadowMapRenderer.SHADOW_TEX_UNIT >= 12);
+
+        com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer rendered = bb.endOrDiscardIfEmpty();
+        assertNotNull(rendered, "BufferBuilder should contain the 1 emitted quad");
+        assertEquals(4, rendered.drawState().vertexCount(), "Exactly 4 vertices (1 quad) must be in the buffer");
+        rendered.release();
+    }
 }

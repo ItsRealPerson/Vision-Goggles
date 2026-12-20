@@ -517,8 +517,9 @@ public class FlashlightUniforms {
     }
 
     /**
-     * Uploads (if dirty) and binds the {@code 6 x capacity} {@code GL_RGBA32F} light data texture
-     * to {@code GL_TEXTURE14} using {@link GlStateManager} so Blaze3D state stays synchronized.
+     * Uploads (if dirty) and binds the {@code 10 x capacity} {@code GL_RGBA32F} light data texture
+     * to {@code GL_TEXTURE14} using direct GL13/GL11 calls (avoiding Vanilla MC's 12-slot
+     * {@code GlStateManager.TEXTURES} bounds limit when Oculus/Iris is not installed).
      */
     public static boolean bindLightDataTexture() {
         if (currentCount <= 0 || lightDataBuffer == null || capacity <= 0) {
@@ -537,8 +538,8 @@ public class FlashlightUniforms {
                 return false;
             }
 
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0 + LIGHT_DATA_TEX_UNIT);
-            GlStateManager._bindTexture(lightDataTexId);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + LIGHT_DATA_TEX_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightDataTexId);
 
             if (gpuTexCapacity != capacity) {
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
@@ -576,7 +577,7 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            GlStateManager._activeTexture(prevActive);
+            GL13.glActiveTexture(prevActive);
         }
     }
 
@@ -655,8 +656,8 @@ public class FlashlightUniforms {
                 cachedCookieTexId = texId;
             }
 
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
-            GlStateManager._bindTexture(texId);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + COOKIE_TEX_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texId);
             if (configuredCookieTexId != texId) {
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_BORDER);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_BORDER);
@@ -670,7 +671,7 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            GlStateManager._activeTexture(prevActive);
+            GL13.glActiveTexture(prevActive);
         }
     }
 
