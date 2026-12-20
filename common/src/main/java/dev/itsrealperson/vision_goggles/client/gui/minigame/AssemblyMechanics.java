@@ -36,6 +36,20 @@ public final class AssemblyMechanics {
                 return new OrdnanceFuseMechanic(profile);
             }
         }
+        if (type == AssemblyMinigameType.CAMERA) {
+            if (stepIndex == 2) {
+                return new PtzCalibrationMechanic(profile);
+            }
+            // Step 3 reuses standard optical lens CALIBRATE in GoggleAssemblyMinigame
+            return null;
+        }
+        if (type == AssemblyMinigameType.ANTENNA) {
+            if (stepIndex == 2) {
+                return new AntennaDishMechanic(profile);
+            }
+            // Step 3 reuses standard RF FREQUENCY CALIBRATE in GoggleAssemblyMinigame
+            return null;
+        }
         return null;
     }
 

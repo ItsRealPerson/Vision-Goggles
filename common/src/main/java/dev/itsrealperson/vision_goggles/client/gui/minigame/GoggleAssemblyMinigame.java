@@ -128,6 +128,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         default void playArcSpark() { playCalibrateMiss(); }
         default void playFuseCut(int cutCount) { playSnap(cutCount); }
         default void playFuseWrong() { playCalibrateMiss(); }
+        default void playLockOn(float pitch) { playCalibrateHit(true); }
 
         static SoundPlayer minecraft() {
             return new SoundPlayer() {
@@ -267,6 +268,11 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 @Override
                 public void playFuseWrong() {
                     playUi(resolveOr(ModSounds.MINIGAME_FUSE_WRONG, SoundEvents.NOTE_BLOCK_BASS.value()), 0.85f, 0.72f);
+                }
+
+                @Override
+                public void playLockOn(float pitch) {
+                    playUi(resolveOr(ModSounds.MINIGAME_LOCK_ON, SoundEvents.EXPERIENCE_ORB_PICKUP), pitch, 0.68f);
                 }
             };
         }
@@ -1631,12 +1637,16 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 case DRONE -> "gui.vision_goggles.minigame.phase.rotors";
                 case DATALINK -> "gui.vision_goggles.minigame.phase.connect";
                 case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.phase.dose";
+                case CAMERA -> "gui.vision_goggles.minigame.camera.phase.ptz";
+                case ANTENNA -> "gui.vision_goggles.minigame.antenna.phase.dish";
                 default -> "gui.vision_goggles.minigame.phase.solder";
             };
             String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 2 · ROTORS";
                 case DATALINK -> "PHASE 2 · CONNECT";
                 case ORDNANCE -> "PHASE 2 · DOSE";
+                case CAMERA -> "PHASE 2 · PTZ";
+                case ANTENNA -> "PHASE 2 · ANTENNA";
                 default -> "PHASE 2 · SOLDER";
             };
             cachedPhaseCardText = safeTranslate(key, fallback);
@@ -1647,13 +1657,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             String overrideFallback = (mechanic != null) ? mechanic.getPhaseCardFallback(Step.CALIBRATE) : null;
             String key = (overrideKey != null) ? overrideKey : switch (profile.type()) {
                 case DRONE -> "gui.vision_goggles.minigame.phase.telemetry";
-                case DATALINK -> "gui.vision_goggles.minigame.phase.frequency";
+                case DATALINK, ANTENNA -> "gui.vision_goggles.minigame.phase.frequency";
                 case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.phase.fuse";
                 default -> "gui.vision_goggles.minigame.phase.calibrate";
             };
             String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 3 · TELEMETRY";
-                case DATALINK -> "PHASE 3 · FREQUENCY";
+                case DATALINK, ANTENNA -> "PHASE 3 · FREQUENCY";
                 case ORDNANCE -> "PHASE 3 · FUZE";
                 default -> "PHASE 3 · CALIBRATE";
             };
@@ -2258,7 +2268,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
      */
     public int getRank() {
         if (mechanic != null) {
-            return RankCalculator.compute(mechanic.getAccuracy(), mechanic.getMistakes());
+            if (mechanic.handlesStep(Step.CALIBRATE)) {
+                return RankCalculator.compute(mechanic.getAccuracy(), mechanic.getMistakes());
+            }
+            int req = Math.max(1, profile.requiredCalibrations());
+            double calAcc = Math.min(1.0, (double) perfectHits / (double) req);
+            double combinedAcc = (mechanic.getAccuracy() + calAcc) * 0.5;
+            return RankCalculator.compute(combinedAcc, mechanic.getMistakes() + calibrationMisses);
         }
         AssemblyMinigameType type = profile.type();
         if (type != AssemblyMinigameType.GOGGLES
@@ -2433,11 +2449,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             case DRONE -> "gui.vision_goggles.minigame.step.rotors";
             case DATALINK -> "gui.vision_goggles.minigame.step.connect";
             case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.step.dose";
+            case CAMERA -> "gui.vision_goggles.minigame.camera.step.ptz";
+            case ANTENNA -> "gui.vision_goggles.minigame.antenna.step.dish";
             default -> "gui.vision_goggles.minigame.step.solder";
         };
         String step3Key = (overrideStep3 != null) ? overrideStep3 : switch (profile.type()) {
             case DRONE -> "gui.vision_goggles.minigame.step.telemetry";
-            case DATALINK -> "gui.vision_goggles.minigame.step.frequency";
+            case DATALINK, ANTENNA -> "gui.vision_goggles.minigame.step.frequency";
             case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.step.fuse";
             default -> "gui.vision_goggles.minigame.step.calibrate";
         };
@@ -2992,7 +3010,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         float goodHalf = getCurrentGoodHalfWidth();
         int fxLevel = fx.getFxLevel();
 
-        if (profile.type() == AssemblyMinigameType.DATALINK) {
+        if (profile.type() == AssemblyMinigameType.DATALINK || profile.type() == AssemblyMinigameType.ANTENNA) {
             // Subtle RF waveform preview strip above the stability bar
             int waveY = wy + 77;
             for (int px = 0; px < WORK_W - 44; px += 4) {
@@ -3496,7 +3514,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             };
             case CALIBRATE -> switch (profile.type()) {
                 case DRONE -> Component.translatable("gui.vision_goggles.minigame.hint.telemetry");
-                case DATALINK -> Component.translatable("gui.vision_goggles.minigame.hint.frequency");
+                case DATALINK, ANTENNA -> Component.translatable("gui.vision_goggles.minigame.hint.frequency");
                 default -> Component.translatable("gui.vision_goggles.minigame.hint.calibrate");
             };
             case COMPLETE -> {

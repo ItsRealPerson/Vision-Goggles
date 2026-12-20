@@ -387,5 +387,17 @@
   "gui.vision_goggles.minigame.lens.heat": "Heat:",
   "gui.vision_goggles.minigame.lens.reveal_title": "POLISH COMPLETE",
   "gui.vision_goggles.minigame.lens.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.polish_rub": "Optical lens polished"
+  "subtitles.vision_goggles.minigame.polish_rub": "Optical lens polished",
+  "gui.vision_goggles.minigame.camera.step.ptz": "PTZ",
+  "gui.vision_goggles.minigame.camera.phase.ptz": "PHASE 2 · PTZ",
+  "gui.vision_goggles.minigame.camera.hint.ptz": "Keep the reticle inside each ring for 0.6s to lock the PTZ servo.",
+  "gui.vision_goggles.minigame.camera.lock_1": "LOCK 1/3",
+  "gui.vision_goggles.minigame.camera.lock_2": "LOCK 2/3",
+  "gui.vision_goggles.minigame.camera.lock_ok": "PTZ OK!",
+  "gui.vision_goggles.minigame.antenna.step.dish": "ANTENNA",
+  "gui.vision_goggles.minigame.antenna.phase.dish": "PHASE 2 · ANTENNA",
+  "gui.vision_goggles.minigame.antenna.hint.dish": "Drag the dish to peak RSSI (>=90%) and hold 0.7s for Azimuth & Elevation.",
+  "gui.vision_goggles.minigame.antenna.azimuth_ok": "AZIMUTH OK",
+  "gui.vision_goggles.minigame.antenna.signal_ok": "SIGNAL OK!",
+  "subtitles.vision_goggles.minigame.lock_on": "Target locked on"
 }

@@ -20,6 +20,7 @@ Referencia técnica para creadores de addons y mods satélites en **Minecraft 1.
    - [3.3. Motor CCTV Remoto (`RemoteSceneCodec`, `RemoteSceneWorld`, `RemoteSceneRenderer`, `CoreFeedManager`)](#33-motor-cctv-remoto)
    - [3.4. Sandbox LuaJ y `ClientSuppression`](#34-sandbox-luaj-y-clientsuppression)
 4. [Módulo 2 — `VisionGogglesAPI` & `VisionGogglesClientAPI` (`vision_goggles`)](#4-módulo-2--visiongogglesapi--visiongogglesclientapi)
+   - [4.1. Estación de Modificación: Minijuegos de Ensamblaje y Rangos (`AssemblyMinigameSpec`, `AssemblyRank`, `AssemblyRankHandler`)](#41-estación-de-modificación-minijuegos-de-ensamblaje-y-rangos)
 5. [Ejemplos Concisos de Código Java](#5-ejemplos-concisos-de-código-java)
 
 ---
@@ -153,7 +154,31 @@ Motor genérico desacoplado de bloques o paquetes de red específicos, identific
 - **Gafas y Visión:** `hasEquippedGoggles(Player)`, `getEquippedGoggles(Player)`, `isGogglesActive(ItemStack)`, `isVisionActive(Player)`, `getActiveVisionMode(Player)`.
 - **Módulos:** `hasModuleInstalled(ItemStack, String)`, `hasModule(Player, String)`, `hasModule(ItemStack, ModuleType)`, `installModule(ItemStack, String)`, `registerAddonModule(Item, String)`, `getRegisteredAddonModuleId(Item)`, `getRegisteredAddonModuleItem(String)`, `isRegisteredAddonModule(String)`.
 - **Linterna y Batería:** `isFlashlightActive(Player)`, `getActiveFlashlightMode(Player)`, `getBattery(ItemStack)`, `getMaxBattery(ItemStack)`, `getBatteryRatio(ItemStack)`, `drainBattery(ItemStack, int)`.
-- **Estación y Lua:** `registerStationBlueprint(StationBlueprints.Blueprint)`, `registerExternalLuaScript(String fileName, String luaSource)`, `getRegisteredExternalLuaScripts()`, `registerLuaGlobalTable(String, Map<String, Object>)` *(delega a `VisionCoreAPI`)*.
+- **Estación y Lua:** `registerStationBlueprint(StationBlueprints.Blueprint)`, `registerAssemblyRankHandler(String blueprintId, AssemblyRankHandler handler)`, `getAssemblyRankHandler(String blueprintId)`, `registerExternalLuaScript(String fileName, String luaSource)`, `getRegisteredExternalLuaScripts()`, `registerLuaGlobalTable(String, Map<String, Object>)` *(delega a `VisionCoreAPI`)*.
+
+### 4.1. Estación de Modificación: Minijuegos de Ensamblaje y Rangos
+
+Los mods satélites pueden registrar planos declarativos en la Estación de Modificación con mecánicas táctiles dedicadas y hooks de servidor validados por rango (`since 2.1.0`):
+
+| Tipo / Clase | Paquete | Descripción |
+| :--- | :--- | :--- |
+| `AssemblyMinigameSpec(type, requiredCalibrations, minSessionTicks)` | `dev.itsrealperson.vision_goggles.api` | Especificación declarativa adjunta a `StationBlueprints.Blueprint`. Helper: `AssemblyMinigameSpec.of(type, requiredCalibrations)` (`minSessionTicks = 0` usa la fórmula mínima del servidor). |
+| `AssemblyMinigameType` | `dev.itsrealperson.vision_goggles.api` | Flujo de pasos 2 y 3 del minijuego (ver tabla inferior). |
+| `AssemblyRank` | `dev.itsrealperson.vision_goggles.api` | Constantes canónicas de rango (`C = 0`, `B = 1`, `A = 2`, `S = 3`) y formateador `AssemblyRank.letter(byte)`. |
+| `AssemblyRankHandler` | `dev.itsrealperson.vision_goggles.api` | Interfaz funcional de servidor `void apply(ServerPlayer player, ItemStack result, byte validatedRank)` invocada tras validar el rango en servidor. |
+| `VisionGogglesAPI.registerAssemblyRankHandler(blueprintId, handler)` | `dev.itsrealperson.vision_goggles.api` | Registra un `AssemblyRankHandler` para un `blueprintId` exacto (thread-safe durante la inicialización del mod). |
+
+**Tipos de `AssemblyMinigameType` disponibles:**
+
+| Tipo | Paso 2 | Paso 3 | Uso recomendado |
+| :--- | :--- | :--- | :--- |
+| `GOGGLES` | Soldadura PCB (18 nodos) | Calibración de lentes ópticos | Gafas tácticas / visores |
+| `FLASHLIGHT` | Soldadura PCB (chasis horizontal) | Calibración de reflector | Linternas / láseres tácticos |
+| `DRONE` | Balanceo de 4 rotores RPM | Telemetría / giroscopio | Drones / UAVs |
+| `DATALINK` | Cableado de bus de 3 líneas + SYNC | Sintonización de frecuencia RF | Radios / enlaces tácticos |
+| `ORDNANCE` | Dosificación de carga (`Pólvora` o `Energía` EMP/plasma, 2 rondas) | Secuencia de corte de 3 cables de espoleta (2 rondas) | Granadas, cargas, munición especial (Rango S otorga `+1 unidad` si `ordnanceYieldBonus` está activo) |
+| `CAMERA` | Calibración PTZ (visor con retícula y 3 anillos objetivo con temblor de servo, sostener `0.6s`) | Calibración óptica estándar de lentes | Cámaras CCTV, torretas ópticas, módulos de vigilancia |
+| `ANTENNA` | Alineación de plato parabólico RF (arrastre circular para Azimut y Elevación, `RSSI >= 0.90` sostenido `0.7s`) | Sintonización de frecuencia RF estándar (`FRECUENCIA`) | Antenas direccionales, repetidores, radares |
 
 ### `VisionGogglesClientAPI` (Solo Cliente)
 
@@ -241,4 +266,32 @@ VisionCoreAPI.registerLuaGlobalTable("my_addon", Map.of(
     "getThreatLevel", (Supplier<Double>) () -> currentThreatLevel(),
     "ping", (Function<String, Boolean>) target -> sendPing(target)
 ));
+```
+
+### 5.6. Plano de Estación de Modificación + `AssemblyRankHandler` — `vision_goggles`
+
+```java
+// En la inicialización común de tu addon:
+StationBlueprints.Blueprint ptzCameraBp = new StationBlueprints.Blueprint(
+    "my_addon:ptz_dome_camera",
+    MyItems.PTZ_DOME_CAMERA,
+    "category.my_addon.surveillance",
+    List.of(
+        new StationBlueprints.IngredientReq(() -> Items.IRON_INGOT, 4),
+        new StationBlueprints.IngredientReq(() -> Items.SPYGLASS, 1),
+        new StationBlueprints.IngredientReq(() -> Items.REDSTONE, 2)
+    ),
+    false,
+    1,
+    AssemblyMinigameSpec.of(AssemblyMinigameType.CAMERA, 2)
+);
+VisionGogglesAPI.registerStationBlueprint(ptzCameraBp);
+
+// Hook de servidor ejecutado tras validar el rango (C=0, B=1, A=2, S=3):
+VisionGogglesAPI.registerAssemblyRankHandler("my_addon:ptz_dome_camera", (player, result, rank) -> {
+    result.getOrCreateTag().putString("CalibrationGrade", AssemblyRank.letter(rank));
+    if (rank == AssemblyRank.S) {
+        result.getOrCreateTag().putFloat("OpticsZoomBonus", 1.25f);
+    }
+});
 ```

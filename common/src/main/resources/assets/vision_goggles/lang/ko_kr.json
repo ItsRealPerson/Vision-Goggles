@@ -387,5 +387,17 @@
   "gui.vision_goggles.minigame.lens.heat": "온도:",
   "gui.vision_goggles.minigame.lens.reveal_title": "연마 완료",
   "gui.vision_goggles.minigame.lens.reveal_bonus": "수리 보너스:",
-  "subtitles.vision_goggles.minigame.polish_rub": "광학 렌즈 연마됨"
+  "subtitles.vision_goggles.minigame.polish_rub": "광학 렌즈 연마됨",
+  "gui.vision_goggles.minigame.camera.step.ptz": "PTZ",
+  "gui.vision_goggles.minigame.camera.phase.ptz": "단계 2 · PTZ",
+  "gui.vision_goggles.minigame.camera.hint.ptz": "조준선을 각 링 안에 0.6초 유지해 PTZ 서보를 고정하세요.",
+  "gui.vision_goggles.minigame.camera.lock_1": "잠금 1/3",
+  "gui.vision_goggles.minigame.camera.lock_2": "잠금 2/3",
+  "gui.vision_goggles.minigame.camera.lock_ok": "PTZ OK!",
+  "gui.vision_goggles.minigame.antenna.step.dish": "안테나",
+  "gui.vision_goggles.minigame.antenna.phase.dish": "단계 2 · 안테나",
+  "gui.vision_goggles.minigame.antenna.hint.dish": "접시를 돌려 RSSI >=90%를 0.7초 유지하세요 (방위각/고도각).",
+  "gui.vision_goggles.minigame.antenna.azimuth_ok": "방위각 OK",
+  "gui.vision_goggles.minigame.antenna.signal_ok": "신호 OK!",
+  "subtitles.vision_goggles.minigame.lock_on": "표적 고정됨"
 }

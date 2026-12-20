@@ -69,6 +69,19 @@ This document combines the public vision of the project with the technical requi
 
 ---
 
+## v2.1.0 – Modification Station Minigame Suite & Satellite API
+**Goal:** Expand the Modification Station with pluggable, tactile assembly/repair mechanics and a public declarative API for satellite addons.
+
+- [x] **Pluggable Step Mechanics (`AssemblyMechanics`):**
+    - [x] `ORDNANCE`: Charge dosing vessel (`POWDER` / `ENERGY`) + 3-wire fuze sequence.
+    - [x] `CAMERA`: PTZ optical viewfinder with 3 seeded servo-wobble lock rings (`0.6s` hold) + lens calibration.
+    - [x] `ANTENNA`: Parabolic RF dish azimuth/elevation alignment (`RSSI >= 0.90` for `0.7s`) + RF frequency calibration.
+- [x] **Repair Minigames:** PCB thermal diagnosis and optical lens polishing with rank-scaled repair bonuses.
+- [x] **Public Addon API:** `AssemblyMinigameSpec`, `AssemblyRank`, `AssemblyRankHandler`, and `VisionGogglesAPI.registerAssemblyRankHandler(...)`.
+- [x] **Procedural Minigame Audio:** Dedicated mono 44.1 kHz OGG feedback (`snap`, `solder_sizzle`, `calibrate_hit`, `rank_stamp`, `pour_tick`, `arc_spark`, `fuse_cut`, `fuse_wrong`, `scan_ping`, `polish_rub`, `lock_on`).
+
+---
+
 ## v3.0.0 – World Integration (Phase 4a)
 **Goal:** Integrate mod naturally into Minecraft.
 

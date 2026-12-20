@@ -387,5 +387,17 @@
   "gui.vision_goggles.minigame.lens.heat": "Нагрев:",
   "gui.vision_goggles.minigame.lens.reveal_title": "ПОЛИРОВКА ЗАВЕРШЕНА",
   "gui.vision_goggles.minigame.lens.reveal_bonus": "Бонус ремонта:",
-  "subtitles.vision_goggles.minigame.polish_rub": "Полировка оптической линзы"
+  "subtitles.vision_goggles.minigame.polish_rub": "Полировка оптической линзы",
+  "gui.vision_goggles.minigame.camera.step.ptz": "PTZ",
+  "gui.vision_goggles.minigame.camera.phase.ptz": "ФАЗА 2 · PTZ",
+  "gui.vision_goggles.minigame.camera.hint.ptz": "Удерживайте перекрестие в кольце 0.6с для фиксации сервопривода PTZ.",
+  "gui.vision_goggles.minigame.camera.lock_1": "ЗАХВАТ 1/3",
+  "gui.vision_goggles.minigame.camera.lock_2": "ЗАХВАТ 2/3",
+  "gui.vision_goggles.minigame.camera.lock_ok": "PTZ OK!",
+  "gui.vision_goggles.minigame.antenna.step.dish": "АНТЕННА",
+  "gui.vision_goggles.minigame.antenna.phase.dish": "ФАЗА 2 · АНТЕННА",
+  "gui.vision_goggles.minigame.antenna.hint.dish": "Вращайте тарелку до RSSI >=90% и держите 0.7с для азимута и угла места.",
+  "gui.vision_goggles.minigame.antenna.azimuth_ok": "АЗИМУТ OK",
+  "gui.vision_goggles.minigame.antenna.signal_ok": "СИГНАЛ OK!",
+  "subtitles.vision_goggles.minigame.lock_on": "Цель зафиксирована"
 }

@@ -387,5 +387,17 @@
   "gui.vision_goggles.minigame.lens.heat": "温度:",
   "gui.vision_goggles.minigame.lens.reveal_title": "研磨完了",
   "gui.vision_goggles.minigame.lens.reveal_bonus": "修理ボーナス:",
-  "subtitles.vision_goggles.minigame.polish_rub": "光学レンズを研磨"
+  "subtitles.vision_goggles.minigame.polish_rub": "光学レンズを研磨",
+  "gui.vision_goggles.minigame.camera.step.ptz": "PTZ",
+  "gui.vision_goggles.minigame.camera.phase.ptz": "フェーズ 2 · PTZ",
+  "gui.vision_goggles.minigame.camera.hint.ptz": "レティクルを各リング内に0.6秒維持してPTZサーボを固定。",
+  "gui.vision_goggles.minigame.camera.lock_1": "ロック 1/3",
+  "gui.vision_goggles.minigame.camera.lock_2": "ロック 2/3",
+  "gui.vision_goggles.minigame.camera.lock_ok": "PTZ OK!",
+  "gui.vision_goggles.minigame.antenna.step.dish": "アンテナ",
+  "gui.vision_goggles.minigame.antenna.phase.dish": "フェーズ 2 · アンテナ",
+  "gui.vision_goggles.minigame.antenna.hint.dish": "皿をドラッグしてRSSI>=90%を0.7秒維持（方位角・仰角）。",
+  "gui.vision_goggles.minigame.antenna.azimuth_ok": "方位 OK",
+  "gui.vision_goggles.minigame.antenna.signal_ok": "信号 OK!",
+  "subtitles.vision_goggles.minigame.lock_on": "ターゲットロック"
 }
