@@ -403,5 +403,6 @@
   "gui.vision_goggles.tab.cat.goggles": "Brillen",
   "gui.vision_goggles.tab.cat.ordnance": "Waffen",
   "gui.vision_goggles.tab.cat.drones": "Drohnen",
-  "gui.vision_goggles.tab.cat.cctv": "CCTV"
+  "gui.vision_goggles.tab.cat.cctv": "CCTV",
+  "gui.vision_goggles.minigame.reveal.accuracy_pct": "Precision: %s%%"
 }

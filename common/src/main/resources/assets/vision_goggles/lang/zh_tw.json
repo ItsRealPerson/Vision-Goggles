@@ -403,5 +403,6 @@
   "gui.vision_goggles.tab.cat.goggles": "護目鏡",
   "gui.vision_goggles.tab.cat.ordnance": "軍械",
   "gui.vision_goggles.tab.cat.drones": "無人機",
-  "gui.vision_goggles.tab.cat.cctv": "監控"
+  "gui.vision_goggles.tab.cat.cctv": "監控",
+  "gui.vision_goggles.minigame.reveal.accuracy_pct": "Precision: %s%%"
 }

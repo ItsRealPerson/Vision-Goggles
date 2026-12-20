@@ -3472,8 +3472,17 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         }
         if (t >= 1.32f) {
             float p1 = Ease.outCubic((t - 1.32f) / 0.30f);
-            int req = profile.requiredCalibrations();
-            String line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy", perfectHits, req).getString();
+            int req = Math.max(1, profile.requiredCalibrations());
+            String line1;
+            if (mechanic != null) {
+                double acc = mechanic.handlesStep(Step.CALIBRATE)
+                        ? mechanic.getAccuracy()
+                        : (mechanic.getAccuracy() + Math.min(1.0, (double) perfectHits / (double) req)) * 0.5;
+                int accPct = Math.max(0, Math.min(100, (int) Math.round(acc * 100.0)));
+                line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy_pct", accPct).getString();
+            } else {
+                line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy", perfectHits, req).getString();
+            }
             drawRevealStatRow(g, font, statX, wy + 77, statW, line1, 0xFFE6F0F8, p1);
         }
         if (t >= 1.44f) {

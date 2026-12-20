@@ -403,5 +403,6 @@
   "gui.vision_goggles.tab.cat.goggles": "ゴーグル",
   "gui.vision_goggles.tab.cat.ordnance": "武装",
   "gui.vision_goggles.tab.cat.drones": "ドローン",
-  "gui.vision_goggles.tab.cat.cctv": "CCTV"
+  "gui.vision_goggles.tab.cat.cctv": "CCTV",
+  "gui.vision_goggles.minigame.reveal.accuracy_pct": "Precision: %s%%"
 }
