@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "光學鏡片更換 (+25% 耐久)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "光學鏡片修復",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "執行鏡片拋光以獲得修復加成 (+25% -> +40%)。",
+  "gui.vision_goggles.minigame.lens.title": "光學鏡片拋光",
+  "gui.vision_goggles.minigame.lens.hint": "按住左鍵輕柔擦拭污漬，切勿過熱！",
+  "gui.vision_goggles.minigame.lens.clean": "已清潔！",
+  "gui.vision_goggles.minigame.lens.overheated": "過熱！",
+  "gui.vision_goggles.minigame.lens.spots": "污漬：",
+  "gui.vision_goggles.minigame.lens.heat": "溫度：",
+  "gui.vision_goggles.minigame.lens.reveal_title": "拋光完成",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "修復加成：",
+  "subtitles.vision_goggles.minigame.polish_rub": "擦拭光學鏡片"
 }

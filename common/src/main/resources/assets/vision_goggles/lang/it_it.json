@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "Sostituzione lente ottica (+25% Durabilità)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "Riparazione lente ottica",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "Avvia Lucidatura Lente per bonus riparazione (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "Lucidatura Lente Ottica",
+  "gui.vision_goggles.minigame.lens.hint": "Tieni premuto clic sinistro e strofina piano. Non surriscaldare!",
+  "gui.vision_goggles.minigame.lens.clean": "Pulito!",
+  "gui.vision_goggles.minigame.lens.overheated": "Surriscaldato!",
+  "gui.vision_goggles.minigame.lens.spots": "Macchie:",
+  "gui.vision_goggles.minigame.lens.heat": "Calore:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "LUCIDATURA COMPLETATA",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "Bonus riparazione:",
+  "subtitles.vision_goggles.minigame.polish_rub": "Lente ottica lucidata"
 }

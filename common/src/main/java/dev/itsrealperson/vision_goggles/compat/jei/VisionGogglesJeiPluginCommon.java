@@ -185,6 +185,17 @@ public class VisionGogglesJeiPluginCommon {
                 repairedPartial,
                 Component.translatable("jei.vision_goggles.maintenance_repair")
             ));
+
+            if (dev.itsrealperson.vision_goggles.util.ModConfig.isLensRepairEnabled()) {
+                ItemStack repairedLens = g.copy();
+                repairedLens.setDamageValue((int)(damaged.getMaxDamage() * 0.50f));
+                recipes.add(new ModificationStationJeiRecipe(
+                    List.of(damaged),
+                    List.of(new ItemStack(ModItems.OPTICAL_LENS.get())),
+                    repairedLens,
+                    Component.translatable("jei.vision_goggles.lens_repair")
+                ));
+            }
         }
 
         // 5. Module Extraction in Modification Station (Empty Slot 1 extracts module)

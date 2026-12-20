@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fusibles :",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSTIC TERMINÉ",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Bonus réparation :",
-  "subtitles.vision_goggles.minigame.scan_ping": "Panne thermique verrouillée"
+  "subtitles.vision_goggles.minigame.scan_ping": "Panne thermique verrouillée",
+  "jei.vision_goggles.lens_repair": "Remplacement de lentille optique (+25% Durabilité)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "Réparation de lentille optique",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "Polir la lentille pour un bonus de réparation (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "Polissage de lentille optique",
+  "gui.vision_goggles.minigame.lens.hint": "Maintenez clic gauche et frottez doucement. Sans surchauffer !",
+  "gui.vision_goggles.minigame.lens.clean": "Propre !",
+  "gui.vision_goggles.minigame.lens.overheated": "Surchauffé !",
+  "gui.vision_goggles.minigame.lens.spots": "Taches :",
+  "gui.vision_goggles.minigame.lens.heat": "Chaleur :",
+  "gui.vision_goggles.minigame.lens.reveal_title": "POLISSAGE TERMINÉ",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "Bonus réparation :",
+  "subtitles.vision_goggles.minigame.polish_rub": "Lentille optique polie"
 }

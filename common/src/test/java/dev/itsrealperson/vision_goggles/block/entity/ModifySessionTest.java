@@ -113,4 +113,28 @@ class ModifySessionTest {
                         playerA, 100L, ModifyScenario.REPAIR_ELECTRICAL, fp,
                         playerA, 100L + ModificationStationBlockEntity.MAX_SESSION_TICKS, fp, AssemblyRank.A));
     }
+
+    @Test
+    void repairLensSessionEnforces100TickMinimumAndAwards25To40Percent() {
+        ModificationStationBlockEntity.ModifySessionState session = new ModificationStationBlockEntity.ModifySessionState();
+        UUID player = UUID.randomUUID();
+        int fp = 77889;
+        session.onSlotsChanged(fp);
+
+        // Fast path without manual session -> base 25%
+        assertEquals(0.25f, session.getRepairFraction(ModifyScenario.REPAIR_LENS), 1e-6f);
+
+        // 99 ticks < minModifyTicks (100) -> rejected (RANK_NONE)
+        assertEquals(ModificationStationBlockEntity.RANK_NONE,
+                ModificationStationBlockEntity.validateModifyFinish(
+                        player, 200L, ModifyScenario.REPAIR_LENS, fp,
+                        player, 299L, fp, AssemblyRank.S));
+
+        // Exact 100 ticks -> accepted Rank S (+40%)
+        assertTrue(session.start(player, 200L, ModifyScenario.REPAIR_LENS, fp));
+        byte result = session.finish(player, 300L, fp, AssemblyRank.S);
+        assertEquals(AssemblyRank.S, result);
+        assertEquals(0.40f, session.getRepairFraction(ModifyScenario.REPAIR_LENS), 1e-6f);
+        assertNull(session.getModifyPlayer(), "REPAIR_LENS session must be consumed after FINISH");
+    }
 }

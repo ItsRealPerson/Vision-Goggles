@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "Optical Lens Replacement (+25% Durability)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "Optical Lens Repair",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "Run Lens Polishing for repair bonus (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "Optical Lens Polishing",
+  "gui.vision_goggles.minigame.lens.hint": "Hold LMB and rub smudges gently. Do not overheat!",
+  "gui.vision_goggles.minigame.lens.clean": "Clean!",
+  "gui.vision_goggles.minigame.lens.overheated": "Overheated!",
+  "gui.vision_goggles.minigame.lens.spots": "Spots:",
+  "gui.vision_goggles.minigame.lens.heat": "Heat:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "POLISH COMPLETE",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "Repair Bonus:",
+  "subtitles.vision_goggles.minigame.polish_rub": "Optical lens polished"
 }

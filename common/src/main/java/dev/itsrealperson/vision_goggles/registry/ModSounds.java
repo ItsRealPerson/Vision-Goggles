@@ -61,6 +61,9 @@ public class ModSounds {
     public static final RegistrySupplier<SoundEvent> MINIGAME_SCAN_PING = SOUNDS.register("minigame.scan_ping",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.scan_ping")));
 
+    public static final RegistrySupplier<SoundEvent> MINIGAME_POLISH_RUB = SOUNDS.register("minigame.polish_rub",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.polish_rub")));
+
     public static void register() {
         SOUNDS.register();
     }

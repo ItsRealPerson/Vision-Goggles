@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "Замена оптической линзы (+25% прочности)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "Ремонт оптической линзы",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "Полировка линзы для бонуса ремонта (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "Полировка оптической линзы",
+  "gui.vision_goggles.minigame.lens.hint": "Удерживайте ЛКМ и мягко трите пятна. Не перегревайте!",
+  "gui.vision_goggles.minigame.lens.clean": "Чисто!",
+  "gui.vision_goggles.minigame.lens.overheated": "Перегрев!",
+  "gui.vision_goggles.minigame.lens.spots": "Пятна:",
+  "gui.vision_goggles.minigame.lens.heat": "Нагрев:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "ПОЛИРОВКА ЗАВЕРШЕНА",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "Бонус ремонта:",
+  "subtitles.vision_goggles.minigame.polish_rub": "Полировка оптической линзы"
 }

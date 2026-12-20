@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
+import dev.itsrealperson.vision_goggles.client.gui.minigame.LensPolishMinigame;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.PcbDiagnosisMinigame;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.StationMinigame;
 import dev.itsrealperson.vision_goggles.menu.ModificationStationMenu;
@@ -205,14 +206,15 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     private ModifyScenario detectModifyScenario() {
         ItemStack slot0 = this.menu.getStationContainer().getItem(0);
         ItemStack slot1 = this.menu.getStationContainer().getItem(1);
-        return ModifyScenario.detect(slot0, slot1, false);
+        return ModifyScenario.detect(slot0, slot1, ModConfig.isLensRepairEnabled());
     }
 
     private void onManualModifyPressed() {
         if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_MODIFY || isMinigameActive()) {
             return;
         }
-        if (detectModifyScenario() != ModifyScenario.REPAIR_ELECTRICAL) {
+        ModifyScenario scenario = detectModifyScenario();
+        if (scenario != ModifyScenario.REPAIR_ELECTRICAL && scenario != ModifyScenario.REPAIR_LENS) {
             return;
         }
         NetworkManager.INSTANCE.sendToServer(
@@ -220,15 +222,27 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         );
         long seed = this.menu.getStationPos().asLong()
                 ^ ((this.minecraft != null && this.minecraft.level != null) ? this.minecraft.level.getGameTime() * 0x9E3779B97F4A7C15L : System.nanoTime());
-        PcbDiagnosisMinigame minigame = new PcbDiagnosisMinigame();
-        this.activeMinigame = minigame;
-        minigame.start(seed, () -> {
-            byte rank = minigame.getRankByte();
-            this.activeMinigame = null;
-            NetworkManager.INSTANCE.sendToServer(
-                    new ModifyMinigamePacket(this.menu.getStationPos(), ModifyMinigamePacket.Action.FINISH, rank)
-            );
-        });
+        if (scenario == ModifyScenario.REPAIR_LENS) {
+            LensPolishMinigame minigame = new LensPolishMinigame();
+            this.activeMinigame = minigame;
+            minigame.start(seed, () -> {
+                byte rank = minigame.getRankByte();
+                this.activeMinigame = null;
+                NetworkManager.INSTANCE.sendToServer(
+                        new ModifyMinigamePacket(this.menu.getStationPos(), ModifyMinigamePacket.Action.FINISH, rank)
+                );
+            });
+        } else {
+            PcbDiagnosisMinigame minigame = new PcbDiagnosisMinigame();
+            this.activeMinigame = minigame;
+            minigame.start(seed, () -> {
+                byte rank = minigame.getRankByte();
+                this.activeMinigame = null;
+                NetworkManager.INSTANCE.sendToServer(
+                        new ModifyMinigamePacket(this.menu.getStationPos(), ModifyMinigamePacket.Action.FINISH, rank)
+                );
+            });
+        }
     }
 
     private void updateButtonStates() {
@@ -250,7 +264,8 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         if (this.btnManualModify != null) {
             this.btnManualModify.visible = !isAssemble;
             if (!isAssemble) {
-                this.btnManualModify.active = detectModifyScenario() == ModifyScenario.REPAIR_ELECTRICAL && !isMinigameActive();
+                ModifyScenario scenario = detectModifyScenario();
+                this.btnManualModify.active = (scenario == ModifyScenario.REPAIR_ELECTRICAL || scenario == ModifyScenario.REPAIR_LENS) && !isMinigameActive();
             } else {
                 this.btnManualModify.active = false;
             }
@@ -274,6 +289,12 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             } else if (this.activeMinigame instanceof PcbDiagnosisMinigame) {
                 if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_MODIFY
                         || detectModifyScenario() != ModifyScenario.REPAIR_ELECTRICAL) {
+                    this.activeMinigame.cancel();
+                    this.activeMinigame = null;
+                }
+            } else if (this.activeMinigame instanceof LensPolishMinigame) {
+                if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_MODIFY
+                        || detectModifyScenario() != ModifyScenario.REPAIR_LENS) {
                     this.activeMinigame.cancel();
                     this.activeMinigame = null;
                 }
@@ -588,9 +609,15 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                     && mouseX < this.btnManualModify.getX() + this.btnManualModify.getWidth()
                     && mouseY >= this.btnManualModify.getY()
                     && mouseY < this.btnManualModify.getY() + this.btnManualModify.getHeight()) {
-                Component tip = this.btnManualModify.active
-                        ? Component.translatable("gui.vision_goggles.modify.manual.tooltip")
-                        : Component.translatable("gui.vision_goggles.modify.manual.tooltip_disabled");
+                Component tip;
+                if (this.btnManualModify.active) {
+                    ModifyScenario scenario = detectModifyScenario();
+                    tip = (scenario == ModifyScenario.REPAIR_LENS)
+                            ? Component.translatable("gui.vision_goggles.modify.manual.tooltip_lens")
+                            : Component.translatable("gui.vision_goggles.modify.manual.tooltip");
+                } else {
+                    tip = Component.translatable("gui.vision_goggles.modify.manual.tooltip_disabled");
+                }
                 guiGraphics.renderTooltip(this.font, tip, mouseX, mouseY);
             }
             return;

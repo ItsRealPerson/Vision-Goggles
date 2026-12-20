@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "光学レンズ交換 (+25% 耐久値)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "光学レンズ修理",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "レンズ研磨を実行して修理ボーナスを獲得 (+25% -> +40%)。",
+  "gui.vision_goggles.minigame.lens.title": "光学レンズ研磨",
+  "gui.vision_goggles.minigame.lens.hint": "左クリック長押しで汚れを優しく磨く。過熱に注意！",
+  "gui.vision_goggles.minigame.lens.clean": "クリア！",
+  "gui.vision_goggles.minigame.lens.overheated": "過熱！",
+  "gui.vision_goggles.minigame.lens.spots": "汚れ:",
+  "gui.vision_goggles.minigame.lens.heat": "温度:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "研磨完了",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "修理ボーナス:",
+  "subtitles.vision_goggles.minigame.polish_rub": "光学レンズを研磨"
 }

@@ -363,7 +363,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         if (this.level == null || this.level.isClientSide || player == null) return;
         ItemStack slot0 = this.items.get(0);
         ItemStack slot1 = this.items.get(1);
-        ModifyScenario scenario = ModifyScenario.detect(slot0, slot1, false);
+        ModifyScenario scenario = ModifyScenario.detect(slot0, slot1, ModConfig.isLensRepairEnabled());
         if (scenario == ModifyScenario.NONE) return;
         this.modifyPlayer = player.getUUID();
         this.modifyStartTick = this.level.getGameTime();
@@ -380,17 +380,20 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         }
         ItemStack slot0 = this.items.get(0);
         ItemStack slot1 = this.items.get(1);
+        ModifyScenario currentScenario = ModifyScenario.detect(slot0, slot1, ModConfig.isLensRepairEnabled());
         int currentFp = ModifyScenario.computeFingerprint(slot0, slot1);
-        byte validated = validateModifyFinish(
-                this.modifyPlayer,
-                this.modifyStartTick,
-                this.modifyScenario,
-                this.modifyFingerprint,
-                player.getUUID(),
-                this.level.getGameTime(),
-                currentFp,
-                clientRank
-        );
+        byte validated = (currentScenario == this.modifyScenario && currentScenario != ModifyScenario.NONE)
+                ? validateModifyFinish(
+                        this.modifyPlayer,
+                        this.modifyStartTick,
+                        this.modifyScenario,
+                        this.modifyFingerprint,
+                        player.getUUID(),
+                        this.level.getGameTime(),
+                        currentFp,
+                        clientRank
+                )
+                : RANK_NONE;
         clearModifySession();
         this.modifyRank = validated;
         if (validated != RANK_NONE) {
@@ -722,6 +725,13 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
             } else if (repairMaterial.getItem() == dev.itsrealperson.vision_goggles.registry.ModItems.ELECTRICAL_PARTS.get()) {
                 ItemStack repaired = repairGoggles.copy();
                 float fraction = ModifyScenario.repairFraction(ModifyScenario.REPAIR_ELECTRICAL, this.modifyRank);
+                int repairAmt = Math.max(1, (int)(repaired.getMaxDamage() * fraction));
+                repaired.setDamageValue(Math.max(0, repaired.getDamageValue() - repairAmt));
+                newOutput = repaired;
+            } else if (ModConfig.isLensRepairEnabled()
+                    && repairMaterial.getItem() == dev.itsrealperson.vision_goggles.registry.ModItems.OPTICAL_LENS.get()) {
+                ItemStack repaired = repairGoggles.copy();
+                float fraction = ModifyScenario.repairFraction(ModifyScenario.REPAIR_LENS, this.modifyRank);
                 int repairAmt = Math.max(1, (int)(repaired.getMaxDamage() * fraction));
                 repaired.setDamageValue(Math.max(0, repaired.getDamageValue() - repairAmt));
                 newOutput = repaired;

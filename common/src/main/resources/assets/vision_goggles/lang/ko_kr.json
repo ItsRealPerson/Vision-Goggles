@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked",
+  "jei.vision_goggles.lens_repair": "광학 렌즈 교체 (+25% 내구도)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "광학 렌즈 수리",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "렌즈 연마로 수리 보너스 획득 (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "광학 렌즈 연마",
+  "gui.vision_goggles.minigame.lens.hint": "좌클릭 유지로 얼룩을 부드럽게 문지르세요. 과열 주의!",
+  "gui.vision_goggles.minigame.lens.clean": "깨끗함!",
+  "gui.vision_goggles.minigame.lens.overheated": "과열됨!",
+  "gui.vision_goggles.minigame.lens.spots": "얼룩:",
+  "gui.vision_goggles.minigame.lens.heat": "온도:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "연마 완료",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "수리 보너스:",
+  "subtitles.vision_goggles.minigame.polish_rub": "광학 렌즈 연마됨"
 }

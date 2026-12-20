@@ -375,5 +375,17 @@
   "gui.vision_goggles.minigame.pcb.fuses": "Sicherungen:",
   "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSE ABGESCHLOSSEN",
   "gui.vision_goggles.minigame.pcb.reveal_bonus": "Reparaturbonus:",
-  "subtitles.vision_goggles.minigame.scan_ping": "Wärmefehler erkannt"
+  "subtitles.vision_goggles.minigame.scan_ping": "Wärmefehler erkannt",
+  "jei.vision_goggles.lens_repair": "Optischer Linsenaustausch (+25% Haltbarkeit)",
+  "gui.vision_goggles.modify.scenario.repair_lens": "Optische Linsenreparatur",
+  "gui.vision_goggles.modify.manual.tooltip_lens": "Linsenpolitur starten für Reparaturbonus (+25% -> +40%).",
+  "gui.vision_goggles.minigame.lens.title": "Optische Linsenpolitur",
+  "gui.vision_goggles.minigame.lens.hint": "LMT halten und Flecken sanft polieren. Nicht überhitzen!",
+  "gui.vision_goggles.minigame.lens.clean": "Sauber!",
+  "gui.vision_goggles.minigame.lens.overheated": "Überhitzt!",
+  "gui.vision_goggles.minigame.lens.spots": "Flecken:",
+  "gui.vision_goggles.minigame.lens.heat": "Hitze:",
+  "gui.vision_goggles.minigame.lens.reveal_title": "POLITUR ABGESCHLOSSEN",
+  "gui.vision_goggles.minigame.lens.reveal_bonus": "Reparaturbonus:",
+  "subtitles.vision_goggles.minigame.polish_rub": "Optische Linse poliert"
 }
