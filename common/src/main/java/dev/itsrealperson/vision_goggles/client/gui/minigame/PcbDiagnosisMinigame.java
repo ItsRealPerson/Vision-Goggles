@@ -23,10 +23,11 @@ import net.minecraft.sounds.SoundEvents;
  * in the Modification Station's Modify tab.
  * <p>
  * 12 components (4x3) on a 96x64 Jappa PCB rendered at 2x integer scale inside
- * a 244x184 modal (224x128 work area). 3 defective components are chosen
- * deterministically from a seed. The cursor acts as a 22px thermal scanner
- * revealing heat signatures; clicking faults marks them, clicking healthy
- * components blows 1 of 3 fuses. Zero per-frame allocations in update/render.
+ * a 244x184 modal (224x128 work area). 3 defective components and 2 warm
+ * healthy decoys are chosen deterministically from a seed. The cursor acts as a
+ * 15px thermal scanner revealing heat signatures; clicking faults marks them,
+ * clicking healthy (or warm decoy) components blows 1 of 3 fuses. Zero
+ * per-frame allocations in update/render.
  */
 public class PcbDiagnosisMinigame implements StationMinigame {
 
@@ -112,10 +113,11 @@ public class PcbDiagnosisMinigame implements StationMinigame {
     public static final int ROWS = 3;
     public static final int COMPONENT_COUNT = COLS * ROWS; // 12
     public static final int FAULT_COUNT = 3;
+    public static final int WARM_DECOY_COUNT = 2;
     public static final int MAX_FUSES = 3;
-    public static final float TIME_LIMIT_SECONDS = 18.0f;
-    public static final float RANK_S_MAX_SECONDS = 10.0f;
-    public static final float SCANNER_RADIUS = 22.0f;
+    public static final float TIME_LIMIT_SECONDS = 14.0f;
+    public static final float RANK_S_MAX_SECONDS = 8.5f;
+    public static final float SCANNER_RADIUS = 15.0f;
     private static final float SCANNER_RADIUS_SQ = SCANNER_RADIUS * SCANNER_RADIUS;
     public static final int COMP_HALF_W = 13;
     public static final int COMP_HALF_H = 11;
@@ -151,6 +153,7 @@ public class PcbDiagnosisMinigame implements StationMinigame {
     private final float[] compX = new float[COMPONENT_COUNT];
     private final float[] compY = new float[COMPONENT_COUNT];
     private final boolean[] compFaulty = new boolean[COMPONENT_COUNT];
+    private final boolean[] compWarmDecoy = new boolean[COMPONENT_COUNT];
     private final boolean[] compMarked = new boolean[COMPONENT_COUNT];
     private final float[] compReveal = new float[COMPONENT_COUNT];
     private final float[] compPhase = new float[COMPONENT_COUNT];
@@ -243,6 +246,7 @@ public class PcbDiagnosisMinigame implements StationMinigame {
         long rng = (seed == 0L) ? 0x9E3779B97F4A7C15L : seed;
         for (int i = 0; i < COMPONENT_COUNT; i++) {
             compFaulty[i] = false;
+            compWarmDecoy[i] = false;
             compMarked[i] = false;
             compReveal[i] = 0.0f;
             shuffleBuf[i] = i;
@@ -258,6 +262,9 @@ public class PcbDiagnosisMinigame implements StationMinigame {
         }
         for (int i = 0; i < FAULT_COUNT; i++) {
             compFaulty[shuffleBuf[i]] = true;
+        }
+        for (int i = FAULT_COUNT; i < FAULT_COUNT + WARM_DECOY_COUNT; i++) {
+            compWarmDecoy[shuffleBuf[i]] = true;
         }
 
         cacheLocalizedStrings();
@@ -303,7 +310,7 @@ public class PcbDiagnosisMinigame implements StationMinigame {
     /**
      * Pure rank calculator for Minigame A3:
      * <ul>
-     *   <li>S: 3 faults found, 0 mistakes, {@code elapsedSeconds <= 10.0f}</li>
+     *   <li>S: 3 faults found, 0 mistakes, {@code elapsedSeconds <= 8.5f}</li>
      *   <li>A: 3 faults found, {@code mistakes <= 1}</li>
      *   <li>B: {@code foundFaults >= 2}</li>
      *   <li>C: otherwise</li>
@@ -458,6 +465,10 @@ public class PcbDiagnosisMinigame implements StationMinigame {
 
     public boolean isComponentFaulty(int index) {
         return index >= 0 && index < COMPONENT_COUNT && compFaulty[index];
+    }
+
+    public boolean isComponentWarmDecoy(int index) {
+        return index >= 0 && index < COMPONENT_COUNT && compWarmDecoy[index];
     }
 
     public boolean isComponentMarked(int index) {
@@ -716,16 +727,20 @@ public class PcbDiagnosisMinigame implements StationMinigame {
             int cy = my + Math.round(compY[i]);
             float rev = compReveal[i];
             boolean faulty = compFaulty[i];
+            boolean warmDecoy = compWarmDecoy[i];
             boolean marked = compMarked[i];
 
             if (rev > 0.02f) {
+                float pulseSpeed = faulty ? 8.5f : (warmDecoy ? 4.2f : 3.0f);
                 float pulse = (fxLevel == 0) ? 0.75f
-                        : (0.65f + 0.35f * (float) Math.sin(elapsedSeconds * (faulty ? 8.5f : 3.0f) + compPhase[i]));
-                int alphaOuter = Math.min(220, Math.round(rev * (faulty ? 175.0f : 115.0f) * pulse));
-                int alphaInner = Math.min(245, Math.round(rev * (faulty ? 225.0f : 145.0f) * pulse));
+                        : (0.65f + 0.35f * (float) Math.sin(elapsedSeconds * pulseSpeed + compPhase[i]));
+                float baseOuter = faulty ? 175.0f : (warmDecoy ? 135.0f : 115.0f);
+                float baseInner = faulty ? 225.0f : (warmDecoy ? 170.0f : 145.0f);
+                int alphaOuter = Math.min(220, Math.round(rev * baseOuter * pulse));
+                int alphaInner = Math.min(245, Math.round(rev * baseInner * pulse));
 
                 if (faulty) {
-                    // Hot defective signature: red-orange halo + bright amber core
+                    // Hot defective signature: intense red-orange halo + bright amber core
                     int halo = (alphaOuter << 24) | 0x00FF3B1F;
                     int core = (alphaInner << 24) | 0x00FFAE2B;
                     g.fill(cx - 11, cy - 9, cx + 11, cy + 9, halo);
@@ -734,6 +749,12 @@ public class PcbDiagnosisMinigame implements StationMinigame {
                         int hotCenter = (alphaInner << 24) | 0x00FFF2A6;
                         g.fill(cx - 3, cy - 2, cx + 3, cy + 2, hotCenter);
                     }
+                } else if (warmDecoy) {
+                    // Warm healthy decoy: moderate amber heat with slower pulse (no red-orange core)
+                    int halo = (alphaOuter << 24) | 0x00C87D20;
+                    int core = (alphaInner << 24) | 0x00E6A835;
+                    g.fill(cx - 10, cy - 8, cx + 10, cy + 8, halo);
+                    g.fill(cx - 6, cy - 4, cx + 6, cy + 4, core);
                 } else {
                     // Cool healthy signature: deep blue / teal-green
                     int halo = (alphaOuter << 24) | 0x001D6FA5;

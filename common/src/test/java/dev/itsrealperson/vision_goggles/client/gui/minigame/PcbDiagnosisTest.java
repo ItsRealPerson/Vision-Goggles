@@ -34,34 +34,77 @@ class PcbDiagnosisTest {
         b.start(seed, 2, null);
 
         int faultCount = 0;
+        int warmDecoyCount = 0;
         for (int i = 0; i < PcbDiagnosisMinigame.COMPONENT_COUNT; i++) {
             assertEquals(a.isComponentFaulty(i), b.isComponentFaulty(i),
                     "Same seed must produce identical fault mask at index " + i);
+            assertEquals(a.isComponentWarmDecoy(i), b.isComponentWarmDecoy(i),
+                    "Same seed must produce identical warm decoy mask at index " + i);
+            assertFalse(a.isComponentFaulty(i) && a.isComponentWarmDecoy(i),
+                    "Component cannot be both faulty and warm decoy at index " + i);
             if (a.isComponentFaulty(i)) {
                 faultCount++;
             }
+            if (a.isComponentWarmDecoy(i)) {
+                warmDecoyCount++;
+            }
         }
         assertEquals(PcbDiagnosisMinigame.FAULT_COUNT, faultCount, "Must have exactly 3 defective components");
+        assertEquals(PcbDiagnosisMinigame.WARM_DECOY_COUNT, warmDecoyCount, "Must have exactly 2 warm decoys");
+    }
+
+    @Test
+    void tighterScannerRadiusAndWarmDecoyBlowsFuse() {
+        assertEquals(15.0f, PcbDiagnosisMinigame.SCANNER_RADIUS, 1e-6f);
+        assertEquals(14.0f, PcbDiagnosisMinigame.TIME_LIMIT_SECONDS, 1e-6f);
+        assertEquals(8.5f, PcbDiagnosisMinigame.RANK_S_MAX_SECONDS, 1e-6f);
+
+        SoundSpy spy = new SoundSpy();
+        PcbDiagnosisMinigame game = new PcbDiagnosisMinigame(spy);
+        game.start(2026L, 2, null);
+
+        // Scanner radius check: 14px is inside, 17px is outside
+        float cx0 = game.getComponentCenterX(0);
+        float cy0 = game.getComponentCenterY(0);
+        assertTrue(game.isWithinScannerRadius(0, cx0 + 14.0f, cy0));
+        assertFalse(game.isWithinScannerRadius(0, cx0 + 17.0f, cy0));
+
+        // Clicking a warm decoy counts as a mistake (blows a fuse)
+        int decoyIdx = -1;
+        for (int i = 0; i < PcbDiagnosisMinigame.COMPONENT_COUNT; i++) {
+            if (game.isComponentWarmDecoy(i)) {
+                decoyIdx = i;
+                break;
+            }
+        }
+        assertTrue(decoyIdx >= 0, "Must have a warm decoy");
+        int mx = game.getModalX(SCREEN_W);
+        int my = game.getModalY(SCREEN_H);
+        game.mouseClicked(mx + game.getComponentCenterX(decoyIdx), my + game.getComponentCenterY(decoyIdx), 0, SCREEN_W, SCREEN_H);
+        assertEquals(0, game.getFoundFaults());
+        assertEquals(1, game.getMistakes());
+        assertEquals(2, game.getFusesRemaining());
+        assertEquals(1, spy.fuseWrongs);
     }
 
     @Test
     void rankCalculationCoversAllBoundariesSABC() {
-        // S: 3 found, 0 mistakes, <= 10.0s
+        // S: 3 found, 0 mistakes, <= 8.5s
         assertEquals(AssemblyRank.S, PcbDiagnosisMinigame.computeRank(3, 0, 6.5f));
-        assertEquals(AssemblyRank.S, PcbDiagnosisMinigame.computeRank(3, 0, 10.0f));
+        assertEquals(AssemblyRank.S, PcbDiagnosisMinigame.computeRank(3, 0, 8.5f));
 
-        // A: 3 found, <= 1 mistake (or 0 mistakes but > 10.0s)
-        assertEquals(AssemblyRank.A, PcbDiagnosisMinigame.computeRank(3, 0, 10.01f));
+        // A: 3 found, <= 1 mistake (or 0 mistakes but > 8.5s)
+        assertEquals(AssemblyRank.A, PcbDiagnosisMinigame.computeRank(3, 0, 8.51f));
         assertEquals(AssemblyRank.A, PcbDiagnosisMinigame.computeRank(3, 1, 5.0f));
-        assertEquals(AssemblyRank.A, PcbDiagnosisMinigame.computeRank(3, 1, 17.9f));
+        assertEquals(AssemblyRank.A, PcbDiagnosisMinigame.computeRank(3, 1, 13.9f));
 
         // B: >= 2 found (including 3 found with 2 mistakes)
         assertEquals(AssemblyRank.B, PcbDiagnosisMinigame.computeRank(3, 2, 8.0f));
-        assertEquals(AssemblyRank.B, PcbDiagnosisMinigame.computeRank(2, 0, 18.0f));
+        assertEquals(AssemblyRank.B, PcbDiagnosisMinigame.computeRank(2, 0, 14.0f));
         assertEquals(AssemblyRank.B, PcbDiagnosisMinigame.computeRank(2, 3, 12.0f));
 
         // C: rest (0 or 1 found)
-        assertEquals(AssemblyRank.C, PcbDiagnosisMinigame.computeRank(1, 0, 18.0f));
+        assertEquals(AssemblyRank.C, PcbDiagnosisMinigame.computeRank(1, 0, 14.0f));
         assertEquals(AssemblyRank.C, PcbDiagnosisMinigame.computeRank(0, 3, 5.0f));
     }
 
@@ -127,7 +170,7 @@ class PcbDiagnosisTest {
     }
 
     @Test
-    void eighteenSecondTimeLimitEndsGameWithFoundFaults() {
+    void fourteenSecondTimeLimitEndsGameWithFoundFaults() {
         PcbDiagnosisMinigame game = new PcbDiagnosisMinigame(PcbDiagnosisMinigame.SoundPlayer.NOOP);
         game.start(777L, 2, null);
 
@@ -144,8 +187,8 @@ class PcbDiagnosisTest {
         }
         assertEquals(PcbDiagnosisMinigame.State.PLAYING, game.getState());
 
-        // Advance time to 18.0s in 0.1s steps
-        for (int i = 0; i < 185; i++) {
+        // Advance time to 14.0s in 0.1s steps
+        for (int i = 0; i < 145; i++) {
             game.update(0.1f);
             if (game.getState() == PcbDiagnosisMinigame.State.REVEAL) {
                 break;
@@ -153,6 +196,7 @@ class PcbDiagnosisTest {
         }
 
         assertEquals(PcbDiagnosisMinigame.State.REVEAL, game.getState());
+        assertEquals(PcbDiagnosisMinigame.TIME_LIMIT_SECONDS, game.getElapsedSeconds(), 1e-4f);
         assertEquals(2, game.getFoundFaults());
         assertEquals(AssemblyRank.B, game.getRankByte());
     }

@@ -24,7 +24,7 @@ import net.minecraft.sounds.SoundEvents;
  * Renders a 40px-radius circular optical lens centered inside a 244x184 modal
  * (224x128 work area) at 2x integer pixel scale. 5–7 smudges/scratches of
  * hardness 1..3 are placed deterministically from a seed. Holding LMB and
- * rubbing accumulates progress capped at 160 px/s; continuous rubbing &gt; 1.2s
+ * rubbing accumulates progress capped at 160 px/s; continuous rubbing &gt; 0.90s
  * on the same spot overheats the optical coating (+1 mistake, shake, red flash).
  * Zero per-frame allocations in update/render.
  */
@@ -132,11 +132,11 @@ public class LensPolishMinigame implements StationMinigame {
     public static final float SMUDGE_HIT_RADIUS = 12.0f;
     private static final float SMUDGE_HIT_RADIUS_SQ = SMUDGE_HIT_RADIUS * SMUDGE_HIT_RADIUS;
     public static final float MAX_RUB_SPEED = 160.0f; // px/s cap
-    public static final float BASE_POLISH_DISTANCE = 56.0f; // px per hardness level (56 / 112 / 168)
-    public static final float OVERHEAT_SECONDS = 1.2f;
-    public static final float COOL_RATE = 1.15f; // heat-seconds cooled per second
-    public static final float TIME_LIMIT_SECONDS = 18.0f;
-    public static final float RANK_S_MAX_SECONDS = 10.0f;
+    public static final float BASE_POLISH_DISTANCE = 70.0f; // px per hardness level (70 / 140 / 210)
+    public static final float OVERHEAT_SECONDS = 0.90f;
+    public static final float COOL_RATE = 0.85f; // heat-seconds cooled per second
+    public static final float TIME_LIMIT_SECONDS = 15.0f;
+    public static final float RANK_S_MAX_SECONDS = 9.5f;
 
     private static final float RUB_SOUND_INTERVAL = 0.18f;
     private static final float RUB_PARTICLE_INTERVAL = 0.14f;
@@ -376,7 +376,7 @@ public class LensPolishMinigame implements StationMinigame {
     /**
      * Pure rank calculator for Minigame A4:
      * <ul>
-     *   <li>S: all smudges clean, 0 mistakes, {@code elapsedSeconds <= 10.0f}</li>
+     *   <li>S: all smudges clean, 0 mistakes, {@code elapsedSeconds <= 9.5f}</li>
      *   <li>A: all smudges clean, {@code mistakes <= 1}</li>
      *   <li>B: {@code cleanedCount / smudgeCount >= 0.70}</li>
      *   <li>C: otherwise</li>
