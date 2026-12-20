@@ -29,6 +29,10 @@ public interface StationMinigame {
 
     boolean keyPressed(int keyCode, int scanCode, int modifiers);
 
+    default boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        return false;
+    }
+
     default int getModalWidth() {
         return GoggleAssemblyMinigame.MODAL_W;
     }

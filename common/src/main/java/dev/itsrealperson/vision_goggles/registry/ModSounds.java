@@ -46,6 +46,18 @@ public class ModSounds {
     public static final RegistrySupplier<SoundEvent> MINIGAME_REVEAL_STING = SOUNDS.register("minigame.reveal_sting",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.reveal_sting")));
 
+    public static final RegistrySupplier<SoundEvent> MINIGAME_POUR_TICK = SOUNDS.register("minigame.pour_tick",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.pour_tick")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_ARC_SPARK = SOUNDS.register("minigame.arc_spark",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.arc_spark")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_FUSE_CUT = SOUNDS.register("minigame.fuse_cut",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.fuse_cut")));
+
+    public static final RegistrySupplier<SoundEvent> MINIGAME_FUSE_WRONG = SOUNDS.register("minigame.fuse_wrong",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.fuse_wrong")));
+
     public static void register() {
         SOUNDS.register();
     }

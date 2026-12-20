@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Бонус выпуска ранга S (Боеприпасы)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Даёт +1 дополнительный предмет при сборке чертежей ORDNANCE на ранг S (не выше макс. стака).",
   "config.vision_goggles.lens_repair_enabled": "Мини-игра ремонта линз",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Включает интерактивную мини-игру ремонта оптических линз на Станции модификации."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Включает интерактивную мини-игру ремонта оптических линз на Станции модификации.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "ДОЗИРОВКА",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "ВЗРЫВАТЕЛЬ",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "ФАЗА 2 · ДОЗИРОВКА",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "ФАЗА 3 · ВЗРЫВАТЕЛЬ",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Удерживайте ЛКМ или ПРОБЕЛ до зелёной зоны и отпустите.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Запомните 1 -> 2 -> 3 и перережьте провода по порядку.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Перелив!",
+  "gui.vision_goggles.minigame.ordnance.round": "Раунд %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 шт.",
+  "subtitles.vision_goggles.minigame.pour_tick": "Засыпка заряда",
+  "subtitles.vision_goggles.minigame.arc_spark": "Искра перелива",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Провод взрывателя перерезан",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Неверный провод взрывателя"
 }

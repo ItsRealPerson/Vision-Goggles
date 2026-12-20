@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "탄약 랭크 S 생산 보너스",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "ORDNANCE 설계도를 랭크 S로 조립 시 +1 추가 아이템을 지급합니다 (최대 스택 크기 제한).",
   "config.vision_goggles.lens_repair_enabled": "광학 렌즈 수리 미니게임",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "개조 스테이션에서 대화형 광학 렌즈 수리 미니게임을 활성화합니다."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "개조 스테이션에서 대화형 광학 렌즈 수리 미니게임을 활성화합니다.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "계량",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "신관",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "2단계 · 계량",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "3단계 · 신관",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "클릭 또는 SPACE를 눌러 녹색 구간에 맞추고 떼세요.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "1 -> 2 -> 3 순서를 기억해 전선을 차례로 절단하세요.",
+  "gui.vision_goggles.minigame.ordnance.spill": "넘침!",
+  "gui.vision_goggles.minigame.ordnance.round": "라운드 %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 개",
+  "subtitles.vision_goggles.minigame.pour_tick": "장약 계량",
+  "subtitles.vision_goggles.minigame.arc_spark": "과충전 스파크",
+  "subtitles.vision_goggles.minigame.fuse_cut": "신관 전선 절단",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "잘못된 신관 전선"
 }

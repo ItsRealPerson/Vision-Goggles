@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "弾薬ランクS生産ボーナス",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "ORDNANCE設計図をランクSで組み立てた際、追加で+1個獲得します（最大スタック数まで）。",
   "config.vision_goggles.lens_repair_enabled": "光学レンズ修理ミニゲーム",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "改造ステーションでのインタラクティブな光学レンズ修理ミニゲームを有効にします。"
+  "config.vision_goggles.lens_repair_enabled.tooltip": "改造ステーションでのインタラクティブな光学レンズ修理ミニゲームを有効にします。",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "計量",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "信管",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "フェーズ2 · 計量",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "フェーズ3 · 信管",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "クリックまたはSPACE長押しで緑帯まで注ぎ、離して確定。",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "1 -> 2 -> 3の順を記憶して配線を切断。",
+  "gui.vision_goggles.minigame.ordnance.spill": "過剰充填！",
+  "gui.vision_goggles.minigame.ordnance.round": "ラウンド %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 個",
+  "subtitles.vision_goggles.minigame.pour_tick": "装薬を計量",
+  "subtitles.vision_goggles.minigame.arc_spark": "過剰スパーク",
+  "subtitles.vision_goggles.minigame.fuse_cut": "信管配線を切断",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "誤った信管配線"
 }

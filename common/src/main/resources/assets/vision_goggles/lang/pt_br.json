@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Bônus de Produção Rank S (Munição)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Concede +1 item extra ao montar projetos ORDNANCE com Rank S (limitado ao tamanho máximo da pilha).",
   "config.vision_goggles.lens_repair_enabled": "Minijogo de Reparo de Lentes",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Habilita o minijogo interativo de reparo de lentes ópticas na Estação de Modificação."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Habilita o minijogo interativo de reparo de lentes ópticas na Estação de Modificação.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSAR",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "ESPOLETA",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "FASE 2 · DOSAR",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "FASE 3 · ESPOLETA",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Segure clique ou ESPAÇO para despejar na faixa verde e solte.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Memorize 1 -> 2 -> 3 e clique nos fios na ordem.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Transbordou!",
+  "gui.vision_goggles.minigame.ordnance.round": "Rodada %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 unidade",
+  "subtitles.vision_goggles.minigame.pour_tick": "Dosando carga",
+  "subtitles.vision_goggles.minigame.arc_spark": "Faísca de transbordo",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Fio da espoleta cortado",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Fio da espoleta incorreto"
 }

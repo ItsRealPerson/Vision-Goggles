@@ -8,6 +8,7 @@ import dev.itsrealperson.vision_core.client.gui.minigame.RankCalculator;
 import dev.itsrealperson.vision_core.client.gui.minigame.ScreenShake;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
+import dev.itsrealperson.vision_goggles.api.AssemblyRank;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
@@ -123,6 +124,10 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         default void playSolderSizzle() {}
         default void playLensFocus() {}
         default void playRevealSting() {}
+        default void playPourTick(float pitch) {}
+        default void playArcSpark() { playCalibrateMiss(); }
+        default void playFuseCut(int cutCount) { playSnap(cutCount); }
+        default void playFuseWrong() { playCalibrateMiss(); }
 
         static SoundPlayer minecraft() {
             return new SoundPlayer() {
@@ -242,6 +247,27 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 public void playRevealSting() {
                     playUi(resolveOr(ModSounds.MINIGAME_REVEAL_STING, SoundEvents.PLAYER_LEVELUP), 1.0f, 0.68f);
                 }
+
+                @Override
+                public void playPourTick(float pitch) {
+                    playUi(resolveOr(ModSounds.MINIGAME_POUR_TICK, SoundEvents.SAND_PLACE), pitch, 0.34f);
+                }
+
+                @Override
+                public void playArcSpark() {
+                    playUi(resolveOr(ModSounds.MINIGAME_ARC_SPARK, SoundEvents.FIRE_EXTINGUISH), 1.0f, 0.62f);
+                }
+
+                @Override
+                public void playFuseCut(int cutCount) {
+                    float pitch = 0.96f + 0.07f * Math.max(0, cutCount);
+                    playUi(resolveOr(ModSounds.MINIGAME_FUSE_CUT, SoundEvents.SHEEP_SHEAR), pitch, 0.66f);
+                }
+
+                @Override
+                public void playFuseWrong() {
+                    playUi(resolveOr(ModSounds.MINIGAME_FUSE_WRONG, SoundEvents.NOTE_BLOCK_BASS.value()), 0.85f, 0.72f);
+                }
             };
         }
     }
@@ -253,6 +279,8 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_chassis_base.png");     // 96x48
     private static final ResourceLocation TEX_CHASSIS_FLASHLIGHT =
             new ResourceLocation("vision_goggles", "textures/gui/minigame/flashlight_chassis_base.png"); // 96x48
+    private static final ResourceLocation TEX_CHASSIS_ORDNANCE =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/ordnance_chassis.png");         // 96x48
     private static final ResourceLocation TEX_PCB_BOARD =
             new ResourceLocation("vision_goggles", "textures/gui/minigame/goggle_pcb_board.png");        // 96x48
     private static final ResourceLocation TEX_TOOLS_AND_FX =
@@ -275,6 +303,8 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_pro_modular_goggles.png");
     private static final ResourceLocation TEX_OPTICS_FLASHLIGHT =
             new ResourceLocation("vision_goggles", "textures/gui/minigame/optics_tactical_flashlight.png");
+    private static final ResourceLocation TEX_OPTICS_ORDNANCE =
+            new ResourceLocation("vision_goggles", "textures/gui/minigame/ordnance_front.png");
 
     private static final Map<String, BlueprintVisualProfile> VISUAL_PROFILES = createVisualProfiles();
     private static final Map<String, BlueprintVisualProfile> CUSTOM_PROFILES = new ConcurrentHashMap<>();
@@ -347,10 +377,18 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         AssemblyMinigameType resolvedType = (type != null) ? type : AssemblyMinigameType.GOGGLES;
         ResourceLocation resolvedChassis = (chassisTexture != null)
                 ? chassisTexture
-                : (resolvedType == AssemblyMinigameType.FLASHLIGHT ? TEX_CHASSIS_FLASHLIGHT : TEX_CHASSIS_GOGGLES);
+                : switch (resolvedType) {
+                    case FLASHLIGHT -> TEX_CHASSIS_FLASHLIGHT;
+                    case ORDNANCE -> TEX_CHASSIS_ORDNANCE;
+                    default -> TEX_CHASSIS_GOGGLES;
+                };
         ResourceLocation resolvedFinal = (finalTexture != null)
                 ? finalTexture
-                : (resolvedType == AssemblyMinigameType.FLASHLIGHT ? TEX_OPTICS_FLASHLIGHT : TEX_OPTICS_MODULAR);
+                : switch (resolvedType) {
+                    case FLASHLIGHT -> TEX_OPTICS_FLASHLIGHT;
+                    case ORDNANCE -> TEX_OPTICS_ORDNANCE;
+                    default -> TEX_OPTICS_MODULAR;
+                };
         int opaqueAccent = ((accentColor & 0xFF000000) == 0) ? (0xFF000000 | accentColor) : accentColor;
         int targets = Math.max(1, targetCount);
         int[][] centers = generateTargetPoints(targets, resolvedType);
@@ -362,7 +400,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 opaqueAccent,
                 opaqueAccent,
                 centers,
-                resolvedType == AssemblyMinigameType.FLASHLIGHT
+                resolvedType == AssemblyMinigameType.FLASHLIGHT || resolvedType == AssemblyMinigameType.ORDNANCE
         ));
     }
 
@@ -467,7 +505,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
     public static final int WIRE_COUNT = 3;
     public static final float WIRE_HIT_RADIUS = 16.0f;
     public static final int SYNC_SWITCH_COUNT = 3;
-    private static final int[] WIRE_COLORS = {0xFFE84A4A, 0xFFFFD644, 0xFF38E4FF}; // Red, Yellow, Cyan
+    static final int[] WIRE_COLORS = {0xFFE84A4A, 0xFFFFD644, 0xFF38E4FF}; // Red, Yellow, Cyan
 
     // Step 3 constants
     public static final int MAX_STABILITY_PIPS = 3;
@@ -1482,6 +1520,25 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         return true;
     }
 
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (!active) return false;
+        if ((step == Step.SOLDER || step == Step.CALIBRATE) && mechanic != null && mechanic.handlesStep(step)) {
+            boolean handled = mechanic.keyReleased(step, keyCode, scanCode, modifiers, mechanicContext);
+            if (mechanic.isStepComplete(step)) {
+                if (step == Step.SOLDER) {
+                    transitionToStep(Step.CALIBRATE);
+                } else {
+                    completeFromMechanic();
+                }
+            }
+            if (handled) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ─── Step 1 Logic ─────────────────────────────────────────────────────────
 
     private boolean handleAssembleClick(float lx, float ly) {
@@ -1573,11 +1630,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             String key = (overrideKey != null) ? overrideKey : switch (profile.type()) {
                 case DRONE -> "gui.vision_goggles.minigame.phase.rotors";
                 case DATALINK -> "gui.vision_goggles.minigame.phase.connect";
+                case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.phase.dose";
                 default -> "gui.vision_goggles.minigame.phase.solder";
             };
             String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 2 · ROTORS";
                 case DATALINK -> "PHASE 2 · CONNECT";
+                case ORDNANCE -> "PHASE 2 · DOSE";
                 default -> "PHASE 2 · SOLDER";
             };
             cachedPhaseCardText = safeTranslate(key, fallback);
@@ -1589,11 +1648,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             String key = (overrideKey != null) ? overrideKey : switch (profile.type()) {
                 case DRONE -> "gui.vision_goggles.minigame.phase.telemetry";
                 case DATALINK -> "gui.vision_goggles.minigame.phase.frequency";
+                case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.phase.fuse";
                 default -> "gui.vision_goggles.minigame.phase.calibrate";
             };
             String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 3 · TELEMETRY";
                 case DATALINK -> "PHASE 3 · FREQUENCY";
+                case ORDNANCE -> "PHASE 3 · FUZE";
                 default -> "PHASE 3 · CALIBRATE";
             };
             cachedPhaseCardText = safeTranslate(key, fallback);
@@ -2371,11 +2432,13 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         String step2Key = (overrideStep2 != null) ? overrideStep2 : switch (profile.type()) {
             case DRONE -> "gui.vision_goggles.minigame.step.rotors";
             case DATALINK -> "gui.vision_goggles.minigame.step.connect";
+            case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.step.dose";
             default -> "gui.vision_goggles.minigame.step.solder";
         };
         String step3Key = (overrideStep3 != null) ? overrideStep3 : switch (profile.type()) {
             case DRONE -> "gui.vision_goggles.minigame.step.telemetry";
             case DATALINK -> "gui.vision_goggles.minigame.step.frequency";
+            case ORDNANCE -> "gui.vision_goggles.minigame.ordnance.step.fuse";
             default -> "gui.vision_goggles.minigame.step.calibrate";
         };
         String[] keys = {
@@ -3238,7 +3301,10 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         // Tool sprites have their active tip at pixel (1, 14) in 16x16 -> at 2x (32x32) tip is at (+2, +28)
         int drawX = mouseX - 2;
         int drawY = mouseY - 28;
-        if (step == Step.SOLDER && profile.type() != AssemblyMinigameType.DRONE && profile.type() != AssemblyMinigameType.DATALINK) {
+        if (step == Step.SOLDER
+                && (mechanic == null || !mechanic.handlesStep(Step.SOLDER))
+                && profile.type() != AssemblyMinigameType.DRONE
+                && profile.type() != AssemblyMinigameType.DATALINK) {
             if (activeSolderTool == SolderTool.FLUX) {
                 blitToolSprite(g, 1, 1, drawX, drawY, 32); // Flux syringe applicator
             } else {
@@ -3379,6 +3445,11 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             String line2 = Component.translatable("gui.vision_goggles.minigame.reveal.time", timeStr).getString();
             drawRevealStatRow(g, font, statX, wy + 90, statW, line2, 0xFFC0CCD8, p2);
         }
+        if (t >= 1.56f && shouldShowOrdnanceYieldBonus()) {
+            float p3 = Ease.outCubic((t - 1.56f) / 0.30f);
+            String bonusLine = Component.translatable("gui.vision_goggles.minigame.ordnance.yield_bonus").getString();
+            drawRevealStatRow(g, font, statX, wy + 101, statW, bonusLine, 0xFFFFD84D, p3);
+        }
 
         // Gentle blinking "Click to continue" prompt after skip threshold (0.80s)
         if (t >= REVEAL_SKIP_THRESHOLD_SECONDS) {
@@ -3429,6 +3500,9 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 default -> Component.translatable("gui.vision_goggles.minigame.hint.calibrate");
             };
             case COMPLETE -> {
+                if (shouldShowOrdnanceYieldBonus()) {
+                    yield Component.translatable("gui.vision_goggles.minigame.ordnance.yield_bonus");
+                }
                 if (hasBatteryProfile()) {
                     int rank = getRank();
                     int pct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
@@ -3468,6 +3542,17 @@ public class GoggleAssemblyMinigame implements StationMinigame {
     private boolean hasBatteryProfile() {
         return profile.type() == AssemblyMinigameType.GOGGLES
                 || profile.type() == AssemblyMinigameType.FLASHLIGHT;
+    }
+
+    boolean shouldShowOrdnanceYieldBonus() {
+        if (profile.type() != AssemblyMinigameType.ORDNANCE || getRank() != AssemblyRank.S) {
+            return false;
+        }
+        try {
+            return ModConfig.common != null && ModConfig.common.ordnanceYieldBonus;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private boolean isInsideWorkArea(float lx, float ly) {

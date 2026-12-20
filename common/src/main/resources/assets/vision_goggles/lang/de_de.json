@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Munitions-Rang-S-Ertragsbonus",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Gewährt +1 zusätzliches Item beim Zusammenbau von ORDNANCE-Bauplänen mit Rang S (begrenzt auf maximale Stapelgröße).",
   "config.vision_goggles.lens_repair_enabled": "Linsenreparatur-Minispiel",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Aktiviert das interaktive Linsenreparatur-Minispiel in der Modifikationsstation."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Aktiviert das interaktive Linsenreparatur-Minispiel in der Modifikationsstation.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSIEREN",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "ZÜNDER",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "PHASE 2 · DOSIEREN",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "PHASE 3 · ZÜNDER",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Klick oder LEERTASTE halten bis zum grünen Band, dann loslassen.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "1 -> 2 -> 3 merken und Drähte in Reihenfolge durchtrennen.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Übergelaufen!",
+  "gui.vision_goggles.minigame.ordnance.round": "Runde %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 Einheit",
+  "subtitles.vision_goggles.minigame.pour_tick": "Ladung wird dosiert",
+  "subtitles.vision_goggles.minigame.arc_spark": "Überlauffunke",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Zünderdraht durchtrennt",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Falscher Zünderdraht"
 }

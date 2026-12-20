@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Ordnance Rank S Yield Bonus",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Grants +1 extra item when assembling ORDNANCE blueprints with Rank S (capped at max stack size).",
   "config.vision_goggles.lens_repair_enabled": "Optical Lens Repair Minigame",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Enables the interactive optical lens repair minigame in the Modification Station."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Enables the interactive optical lens repair minigame in the Modification Station.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSE",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "FUZE",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "PHASE 2 · DOSE",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "PHASE 3 · FUZE",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Hold click or SPACE to pour into the green band; release to lock.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Memorize 1 -> 2 -> 3 and click wires in order to cut.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Spill!",
+  "gui.vision_goggles.minigame.ordnance.round": "Round %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 unit",
+  "subtitles.vision_goggles.minigame.pour_tick": "Charge pouring",
+  "subtitles.vision_goggles.minigame.arc_spark": "Overfill spark",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Fuze wire cut",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Wrong fuze wire"
 }

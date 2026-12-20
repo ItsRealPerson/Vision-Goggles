@@ -49,6 +49,11 @@ public interface AssemblyStepMechanic {
         return false;
     }
 
+    /** Key release event while {@code step} is active. */
+    default boolean keyReleased(GoggleAssemblyMinigame.Step step, int keyCode, int scanCode, int modifiers, MechanicContext ctx) {
+        return false;
+    }
+
     /** Normalized accuracy in {@code [0.0, 1.0]} fed into {@code RankCalculator.compute}. */
     double getAccuracy();
 

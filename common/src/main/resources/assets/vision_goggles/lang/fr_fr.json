@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Bonus de Production Rang S (Munitions)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Accorde +1 objet supplémentaire lors de l'assemblage de plans ORDNANCE au Rang S (limité à la taille maximale de pile).",
   "config.vision_goggles.lens_repair_enabled": "Mini-jeu de Réparation de Lentilles",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Active le mini-jeu interactif de réparation de lentilles optiques dans la Station de Modification."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Active le mini-jeu interactif de réparation de lentilles optiques dans la Station de Modification.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSER",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "DÉTONATEUR",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "PHASE 2 · DOSER",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "PHASE 3 · DÉTONATEUR",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Maintenez clic ou ESPACE pour verser dans la zone verte et relâchez.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Mémorisez 1 -> 2 -> 3 et cliquez sur les fils dans l ordre.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Débordement !",
+  "gui.vision_goggles.minigame.ordnance.round": "Manche %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 unité",
+  "subtitles.vision_goggles.minigame.pour_tick": "Dosage de la charge",
+  "subtitles.vision_goggles.minigame.arc_spark": "Étincelle de débordement",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Fil de détonateur coupé",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Mauvais fil de détonateur"
 }

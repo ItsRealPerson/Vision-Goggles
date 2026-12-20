@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Premia Produkcji Rangi S (Amunicja)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Przyznaje +1 dodatkowy przedmiot przy montażu schematów ORDNANCE z Rangą S (do limitu stosu).",
   "config.vision_goggles.lens_repair_enabled": "Minigra Naprawy Soczewek",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Włącza interaktywną minigrę naprawy soczewek optycznych w Stacji Modyfikacji."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Włącza interaktywną minigrę naprawy soczewek optycznych w Stacji Modyfikacji.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOZOWANIE",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "ZAPALNIK",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "FAZA 2 · DOZOWANIE",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "FAZA 3 · ZAPALNIK",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Przytrzymaj klik lub SPACJĘ w zielonym pasie i puść.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Zapamiętaj 1 -> 2 -> 3 i kliknij przewody po kolei.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Przelanie!",
+  "gui.vision_goggles.minigame.ordnance.round": "Runda %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 sztuka",
+  "subtitles.vision_goggles.minigame.pour_tick": "Dozowanie ładunku",
+  "subtitles.vision_goggles.minigame.arc_spark": "Iskra przelania",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Przecięto przewód zapalnika",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Błędny przewód zapalnika"
 }

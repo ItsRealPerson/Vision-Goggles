@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Bonificación de Producción Rango S (Munición)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Otorga +1 objeto adicional al ensamblar planos de munición (ORDNANCE) con Rango S (limitado al tamaño máximo de pila).",
   "config.vision_goggles.lens_repair_enabled": "Minijuego de Reparación de Lentes",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Habilita el minijuego interactivo de reparación de lentes ópticos en la Estación de Modificación."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Habilita el minijuego interactivo de reparación de lentes ópticos en la Estación de Modificación.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSIFICAR",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "ESPOLETA",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "FASE 2 · DOSIFICAR",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "FASE 3 · ESPOLETA",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Mantén clic o ESPACIO para verter en la banda verde y suelta.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Memoriza 1 -> 2 -> 3 y haz clic en los cables en orden.",
+  "gui.vision_goggles.minigame.ordnance.spill": "¡Derrame!",
+  "gui.vision_goggles.minigame.ordnance.round": "Ronda %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 unidad",
+  "subtitles.vision_goggles.minigame.pour_tick": "Dosificando carga",
+  "subtitles.vision_goggles.minigame.arc_spark": "Chispa de derrame",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Cable de espoleta cortado",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Cable de espoleta incorrecto"
 }

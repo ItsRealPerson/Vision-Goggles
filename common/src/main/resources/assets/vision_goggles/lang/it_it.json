@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "Bonus Produzione Rango S (Munizioni)",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "Concede +1 oggetto extra assemblando progetti ORDNANCE con Rango S (limitato alla dimensione massima dello stack).",
   "config.vision_goggles.lens_repair_enabled": "Minigioco Riparazione Lenti",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "Abilita il minigioco interattivo di riparazione delle lenti ottiche nella Stazione di Modifica."
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Abilita il minigioco interattivo di riparazione delle lenti ottiche nella Stazione di Modifica.",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "DOSAGGIO",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "SPOLETTA",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "FASE 2 · DOSAGGIO",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "FASE 3 · SPOLETTA",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "Tieni clic o SPAZIO per versare nella fascia verde e rilascia.",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "Memorizza 1 -> 2 -> 3 e clicca i fili in ordine.",
+  "gui.vision_goggles.minigame.ordnance.spill": "Trabocco!",
+  "gui.vision_goggles.minigame.ordnance.round": "Turno %s/%s",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 unità",
+  "subtitles.vision_goggles.minigame.pour_tick": "Dosaggio carica",
+  "subtitles.vision_goggles.minigame.arc_spark": "Scintilla di trabocco",
+  "subtitles.vision_goggles.minigame.fuse_cut": "Filo spoletta tagliato",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Filo spoletta errato"
 }

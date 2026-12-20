@@ -350,5 +350,18 @@
   "config.vision_goggles.ordnance_yield_bonus": "彈藥S級產量加成",
   "config.vision_goggles.ordnance_yield_bonus.tooltip": "以S級完成ORDNANCE藍圖組裝時額外獲得+1個物品（不超過最大堆疊數）。",
   "config.vision_goggles.lens_repair_enabled": "光學鏡片修復小遊戲",
-  "config.vision_goggles.lens_repair_enabled.tooltip": "在改裝台啟用互動式光學鏡片修復小遊戲。"
+  "config.vision_goggles.lens_repair_enabled.tooltip": "在改裝台啟用互動式光學鏡片修復小遊戲。",
+  "gui.vision_goggles.minigame.ordnance.step.dose": "定量裝填",
+  "gui.vision_goggles.minigame.ordnance.step.fuse": "引信",
+  "gui.vision_goggles.minigame.ordnance.phase.dose": "階段 2 · 定量裝填",
+  "gui.vision_goggles.minigame.ordnance.phase.fuse": "階段 3 · 引信",
+  "gui.vision_goggles.minigame.ordnance.hint.dose": "按住左鍵或空白鍵倒入至綠區後放開鎖定。",
+  "gui.vision_goggles.minigame.ordnance.hint.fuse": "記住 1 -> 2 -> 3 順序並依序剪斷導線。",
+  "gui.vision_goggles.minigame.ordnance.spill": "溢出！",
+  "gui.vision_goggles.minigame.ordnance.round": "第 %s/%s 輪",
+  "gui.vision_goggles.minigame.ordnance.yield_bonus": "+1 個",
+  "subtitles.vision_goggles.minigame.pour_tick": "裝填裝藥",
+  "subtitles.vision_goggles.minigame.arc_spark": "溢出電弧",
+  "subtitles.vision_goggles.minigame.fuse_cut": "剪斷引信導線",
+  "subtitles.vision_goggles.minigame.fuse_wrong": "引信導線錯誤"
 }

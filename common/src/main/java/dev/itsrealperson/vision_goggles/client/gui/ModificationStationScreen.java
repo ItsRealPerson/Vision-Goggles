@@ -337,6 +337,14 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     }
 
     @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (isMinigameActive()) {
+            return this.activeMinigame.keyReleased(keyCode, scanCode, modifiers);
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (isMinigameActive()) {
             return true;
