@@ -642,6 +642,28 @@ public final class VisionGogglesClientAPI {
     }
 
     /**
+     * Spec-based overload of {@link #registerAssemblyMinigameProfile(String, AssemblyMinigameType, ResourceLocation, ResourceLocation, int, int)}
+     * that derives {@code type} and {@code targetCount} from an {@link AssemblyMinigameSpec}.
+     *
+     * @param blueprintId    exact blueprint ID registered in {@code StationBlueprints}
+     * @param spec           declarative minigame specification
+     * @param chassisTexture 96x48 pixel-art open chassis texture
+     * @param finalTexture   96x48 pixel-art assembled front/top texture
+     * @param accentColor    packed ARGB/RGB accent color for LEDs, sparks, and highlights
+     * @since 2.1.0
+     */
+    public static void registerAssemblyMinigameProfile(
+            String blueprintId,
+            AssemblyMinigameSpec spec,
+            ResourceLocation chassisTexture,
+            ResourceLocation finalTexture,
+            int accentColor) {
+        AssemblyMinigameType type = (spec != null) ? spec.type() : AssemblyMinigameType.GOGGLES;
+        int targetCount = (spec != null) ? spec.requiredCalibrations() : 1;
+        registerAssemblyMinigameProfile(blueprintId, type, chassisTexture, finalTexture, accentColor, targetCount);
+    }
+
+    /**
      * Returns {@code true} while an isolated offscreen render pass has suppressed flashlight uniforms.
      * Delegates to {@link VisionCoreClientAPI#isFlashlightRenderingSuppressed()}.
      */

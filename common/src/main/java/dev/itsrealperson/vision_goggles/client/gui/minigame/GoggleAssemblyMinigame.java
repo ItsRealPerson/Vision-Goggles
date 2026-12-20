@@ -4,6 +4,7 @@ import com.mojang.math.Axis;
 import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
 import dev.itsrealperson.vision_core.client.gui.minigame.Ease;
 import dev.itsrealperson.vision_core.client.gui.minigame.GuiFx;
+import dev.itsrealperson.vision_core.client.gui.minigame.RankCalculator;
 import dev.itsrealperson.vision_core.client.gui.minigame.ScreenShake;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
@@ -47,7 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       and calibrates its real lenses (1 for flashlight, 2 asymmetric for biometric, 3 for tri-lens goggles).</li>
  * </ul>
  */
-public class GoggleAssemblyMinigame {
+public class GoggleAssemblyMinigame implements StationMinigame {
 
     public enum Step {
         ASSEMBLE,
@@ -496,6 +497,8 @@ public class GoggleAssemblyMinigame {
     private Step step = Step.ASSEMBLE;
     private String blueprintId = "night_vision_goggles";
     private BlueprintVisualProfile profile = getVisualProfile("night_vision_goggles");
+    private MechanicContext mechanicContext = null;
+    private AssemblyStepMechanic mechanic = null;
     private List<AssemblyPiece> pieces = Collections.emptyList();
     private ItemStack resultIcon = null;
     private Runnable onCompleteCallback = null;
@@ -690,6 +693,19 @@ public class GoggleAssemblyMinigame {
         initDroneRotorsLayout();
         initDatalinkWiresLayout();
         initCalibrationState();
+
+        this.mechanicContext = new MechanicContext(
+                this.profile,
+                this.fx,
+                this.shake,
+                this.sound,
+                () -> this.calibrationSeed,
+                this::spawnSparks
+        );
+        this.mechanic = AssemblyMechanics.create(this.profile.type(), this.mechanicContext);
+        if (this.mechanic != null) {
+            this.mechanic.init(this.mechanicContext);
+        }
     }
 
     private void syncFxConfig() {
@@ -711,6 +727,8 @@ public class GoggleAssemblyMinigame {
         this.draggingWire = -1;
         this.fx.clear();
         this.shake.reset();
+        this.mechanic = null;
+        this.mechanicContext = null;
         this.onCompleteCallback = null;
     }
 
@@ -744,6 +762,10 @@ public class GoggleAssemblyMinigame {
 
     public int getRequiredCalibrations() {
         return profile.requiredCalibrations();
+    }
+
+    public AssemblyStepMechanic getMechanic() {
+        return mechanic;
     }
 
     // ─── Layout Initialization ────────────────────────────────────────────────
@@ -1056,6 +1078,9 @@ public class GoggleAssemblyMinigame {
         this.targetCenter = prev;
         this.cursorSpeed = getCalibrationSpeedForIndex(calibrationsDone);
         resetCalibrationCursorForRound(calibrationsDone);
+        if (this.mechanic != null && this.mechanicContext != null) {
+            this.mechanic.onSeedChanged(seed, this.mechanicContext);
+        }
     }
 
     private void setupCalibrationRound(int round, float prevCenter) {
@@ -1174,6 +1199,13 @@ public class GoggleAssemblyMinigame {
                 }
             }
         } else if (step == Step.SOLDER) {
+            if (mechanic != null && mechanic.handlesStep(Step.SOLDER)) {
+                mechanic.update(Step.SOLDER, dt, mechanicContext);
+                if (mechanic.isStepComplete(Step.SOLDER)) {
+                    transitionToStep(Step.CALIBRATE);
+                }
+                return;
+            }
             if (needFluxFeedbackTimer > 0.0f) {
                 needFluxFeedbackTimer = Math.max(0.0f, needFluxFeedbackTimer - dt);
             }
@@ -1186,6 +1218,13 @@ public class GoggleAssemblyMinigame {
                 updateSolderAnimations(dt);
             }
         } else if (step == Step.CALIBRATE) {
+            if (mechanic != null && mechanic.handlesStep(Step.CALIBRATE)) {
+                mechanic.update(Step.CALIBRATE, dt, mechanicContext);
+                if (mechanic.isStepComplete(Step.CALIBRATE)) {
+                    completeFromMechanic();
+                }
+                return;
+            }
             calibrationPhase += dt;
             float waveMod = 1.0f + SPEED_WAVE_AMPLITUDE * (float) Math.sin(calibrationPhase * SPEED_WAVE_FREQ + calibrationWaveOffset);
             cursorPos += cursorDir * (cursorSpeed * waveMod) * dt;
@@ -1274,6 +1313,13 @@ public class GoggleAssemblyMinigame {
         if (step == Step.ASSEMBLE) {
             return handleAssembleClick(lx, ly);
         } else if (step == Step.SOLDER) {
+            if (mechanic != null && mechanic.handlesStep(Step.SOLDER)) {
+                boolean res = mechanic.mouseClicked(Step.SOLDER, lx, ly, button, mechanicContext);
+                if (mechanic.isStepComplete(Step.SOLDER)) {
+                    transitionToStep(Step.CALIBRATE);
+                }
+                return res;
+            }
             if (profile.type() == AssemblyMinigameType.DRONE) {
                 return handleDroneRotorClick(lx, ly);
             } else if (profile.type() == AssemblyMinigameType.DATALINK) {
@@ -1290,6 +1336,13 @@ public class GoggleAssemblyMinigame {
             }
             return true;
         } else if (step == Step.CALIBRATE) {
+            if (mechanic != null && mechanic.handlesStep(Step.CALIBRATE)) {
+                boolean res = mechanic.mouseClicked(Step.CALIBRATE, lx, ly, button, mechanicContext);
+                if (mechanic.isStepComplete(Step.CALIBRATE)) {
+                    completeFromMechanic();
+                }
+                return res;
+            }
             if (isInsideWorkArea(lx, ly)) {
                 triggerCalibration();
             }
@@ -1313,6 +1366,13 @@ public class GoggleAssemblyMinigame {
             checkMagneticSnap(draggingPart);
             return true;
         } else if (step == Step.SOLDER) {
+            if (mechanic != null && mechanic.handlesStep(Step.SOLDER)) {
+                boolean res = mechanic.mouseDragged(Step.SOLDER, lx, ly, button, mechanicContext);
+                if (mechanic.isStepComplete(Step.SOLDER)) {
+                    transitionToStep(Step.CALIBRATE);
+                }
+                return res;
+            }
             if (profile.type() == AssemblyMinigameType.DRONE) {
                 handleDroneRotorDrag(lx, ly);
                 return true;
@@ -1325,6 +1385,12 @@ public class GoggleAssemblyMinigame {
                 lastSolderMouseY = ly;
                 return true;
             }
+        } else if (step == Step.CALIBRATE && mechanic != null && mechanic.handlesStep(Step.CALIBRATE)) {
+            boolean res = mechanic.mouseDragged(Step.CALIBRATE, lx, ly, button, mechanicContext);
+            if (mechanic.isStepComplete(Step.CALIBRATE)) {
+                completeFromMechanic();
+            }
+            return res;
         }
         return true;
     }
@@ -1345,6 +1411,15 @@ public class GoggleAssemblyMinigame {
             return true;
         }
         if (step == Step.SOLDER) {
+            if (mechanic != null && mechanic.handlesStep(Step.SOLDER)) {
+                float lx = (float) (mouseX - getModalX(screenW));
+                float ly = (float) (mouseY - getModalY(screenH));
+                boolean res = mechanic.mouseReleased(Step.SOLDER, lx, ly, button, mechanicContext);
+                if (mechanic.isStepComplete(Step.SOLDER)) {
+                    transitionToStep(Step.CALIBRATE);
+                }
+                return res;
+            }
             solderingDrag = false;
             activeRotorIndex = -1;
             if (profile.type() == AssemblyMinigameType.DATALINK && draggingWire >= 0) {
@@ -1361,6 +1436,15 @@ public class GoggleAssemblyMinigame {
             }
             return true;
         }
+        if (step == Step.CALIBRATE && mechanic != null && mechanic.handlesStep(Step.CALIBRATE)) {
+            float lx = (float) (mouseX - getModalX(screenW));
+            float ly = (float) (mouseY - getModalY(screenH));
+            boolean res = mechanic.mouseReleased(Step.CALIBRATE, lx, ly, button, mechanicContext);
+            if (mechanic.isStepComplete(Step.CALIBRATE)) {
+                completeFromMechanic();
+            }
+            return res;
+        }
         return true;
     }
 
@@ -1369,6 +1453,19 @@ public class GoggleAssemblyMinigame {
         if (keyCode == KEY_ESCAPE) {
             cancel();
             return true;
+        }
+        if ((step == Step.SOLDER || step == Step.CALIBRATE) && mechanic != null && mechanic.handlesStep(step)) {
+            boolean handled = mechanic.keyPressed(step, keyCode, scanCode, modifiers, mechanicContext);
+            if (mechanic.isStepComplete(step)) {
+                if (step == Step.SOLDER) {
+                    transitionToStep(Step.CALIBRATE);
+                } else {
+                    completeFromMechanic();
+                }
+            }
+            if (handled) {
+                return true;
+            }
         }
         if (keyCode == KEY_SPACE) {
             if (step == Step.CALIBRATE) {
@@ -1471,12 +1568,14 @@ public class GoggleAssemblyMinigame {
         if (prev == Step.ASSEMBLE && nextStep == Step.SOLDER) {
             stepperFlashTimer[0] = STEPPER_FLASH_DURATION;
             phaseCardTimer = PHASE_CARD_DURATION;
-            String key = switch (profile.type()) {
+            String overrideKey = (mechanic != null) ? mechanic.getPhaseCardKey(Step.SOLDER) : null;
+            String overrideFallback = (mechanic != null) ? mechanic.getPhaseCardFallback(Step.SOLDER) : null;
+            String key = (overrideKey != null) ? overrideKey : switch (profile.type()) {
                 case DRONE -> "gui.vision_goggles.minigame.phase.rotors";
                 case DATALINK -> "gui.vision_goggles.minigame.phase.connect";
                 default -> "gui.vision_goggles.minigame.phase.solder";
             };
-            String fallback = switch (profile.type()) {
+            String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 2 · ROTORS";
                 case DATALINK -> "PHASE 2 · CONNECT";
                 default -> "PHASE 2 · SOLDER";
@@ -1485,18 +1584,36 @@ public class GoggleAssemblyMinigame {
         } else if (prev == Step.SOLDER && nextStep == Step.CALIBRATE) {
             stepperFlashTimer[1] = STEPPER_FLASH_DURATION;
             phaseCardTimer = PHASE_CARD_DURATION;
-            String key = switch (profile.type()) {
+            String overrideKey = (mechanic != null) ? mechanic.getPhaseCardKey(Step.CALIBRATE) : null;
+            String overrideFallback = (mechanic != null) ? mechanic.getPhaseCardFallback(Step.CALIBRATE) : null;
+            String key = (overrideKey != null) ? overrideKey : switch (profile.type()) {
                 case DRONE -> "gui.vision_goggles.minigame.phase.telemetry";
                 case DATALINK -> "gui.vision_goggles.minigame.phase.frequency";
                 default -> "gui.vision_goggles.minigame.phase.calibrate";
             };
-            String fallback = switch (profile.type()) {
+            String fallback = (overrideFallback != null) ? overrideFallback : switch (profile.type()) {
                 case DRONE -> "PHASE 3 · TELEMETRY";
                 case DATALINK -> "PHASE 3 · FREQUENCY";
                 default -> "PHASE 3 · CALIBRATE";
             };
             cachedPhaseCardText = safeTranslate(key, fallback);
         }
+    }
+
+    private void completeFromMechanic() {
+        step = Step.COMPLETE;
+        stepperFlashTimer[2] = STEPPER_FLASH_DURATION;
+        assemblyDurationSeconds = elapsedSeconds;
+        completeTimer = 0.0f;
+        revealStampTriggered = false;
+        lastCountTickStep = -1;
+        sound.playComplete();
+        sound.playRevealSting();
+        int rank = getRank();
+        fx.flash(0.60f, 0.25f, 0x00FFFFFF);
+        shake.trigger(3.0f, 0.28f);
+        fx.ring(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 6.0f, 62.0f, 0.45f, getRankAccentColor(rank));
+        spawnSparks(WORK_X + WORK_W * 0.5f, WORK_Y + WORK_H * 0.5f, 16, getRankAccentColor(rank));
     }
 
     // ─── Step 2 Logic (Flux + Soldering Iron) ─────────────────────────────────
@@ -2079,6 +2196,18 @@ public class GoggleAssemblyMinigame {
      * 0 (C): otherwise
      */
     public int getRank() {
+        if (mechanic != null) {
+            return RankCalculator.compute(mechanic.getAccuracy(), mechanic.getMistakes());
+        }
+        AssemblyMinigameType type = profile.type();
+        if (type != AssemblyMinigameType.GOGGLES
+                && type != AssemblyMinigameType.FLASHLIGHT
+                && type != AssemblyMinigameType.DRONE
+                && type != AssemblyMinigameType.DATALINK) {
+            int req = Math.max(1, profile.requiredCalibrations());
+            double accuracy = Math.min(1.0, (double) perfectHits / (double) req);
+            return RankCalculator.compute(accuracy, calibrationMisses);
+        }
         int req = profile.requiredCalibrations();
         if (perfectHits >= req && calibrationMisses == 0) {
             return ModificationStationBlockEntity.RANK_S;
@@ -2189,7 +2318,9 @@ public class GoggleAssemblyMinigame {
         if (step == Step.ASSEMBLE) {
             tooltipStack = renderAssembleStep(g, font, mx, my, mouseX, mouseY);
         } else if (step == Step.SOLDER) {
-            if (profile.type() == AssemblyMinigameType.DRONE) {
+            if (mechanic != null && mechanic.handlesStep(Step.SOLDER)) {
+                mechanic.render(Step.SOLDER, g, font, mx, my, mouseX, mouseY, mechanicContext);
+            } else if (profile.type() == AssemblyMinigameType.DRONE) {
                 renderDroneRotorsStep(g, font, mx, my);
             } else if (profile.type() == AssemblyMinigameType.DATALINK) {
                 renderDatalinkConnectStep(g, font, mx, my);
@@ -2197,7 +2328,11 @@ public class GoggleAssemblyMinigame {
                 renderSolderStep(g, font, mx, my);
             }
         } else if (step == Step.CALIBRATE) {
-            renderCalibrateStep(g, font, mx, my);
+            if (mechanic != null && mechanic.handlesStep(Step.CALIBRATE)) {
+                mechanic.render(Step.CALIBRATE, g, font, mx, my, mouseX, mouseY, mechanicContext);
+            } else {
+                renderCalibrateStep(g, font, mx, my);
+            }
         } else {
             renderCompleteOverlay(g, font, mx, my);
         }
@@ -2231,12 +2366,14 @@ public class GoggleAssemblyMinigame {
         int totalW = MODAL_W - 20;
         int stepW = (totalW - gap * 2) / 3;
 
-        String step2Key = switch (profile.type()) {
+        String overrideStep2 = (mechanic != null) ? mechanic.getStepLabelKey(Step.SOLDER) : null;
+        String overrideStep3 = (mechanic != null) ? mechanic.getStepLabelKey(Step.CALIBRATE) : null;
+        String step2Key = (overrideStep2 != null) ? overrideStep2 : switch (profile.type()) {
             case DRONE -> "gui.vision_goggles.minigame.step.rotors";
             case DATALINK -> "gui.vision_goggles.minigame.step.connect";
             default -> "gui.vision_goggles.minigame.step.solder";
         };
-        String step3Key = switch (profile.type()) {
+        String step3Key = (overrideStep3 != null) ? overrideStep3 : switch (profile.type()) {
             case DRONE -> "gui.vision_goggles.minigame.step.telemetry";
             case DATALINK -> "gui.vision_goggles.minigame.step.frequency";
             default -> "gui.vision_goggles.minigame.step.calibrate";
@@ -3269,7 +3406,10 @@ public class GoggleAssemblyMinigame {
     }
 
     private void renderFooter(GuiGraphics g, Font font, int mx, int my) {
-        Component hintComp = switch (step) {
+        Component mechanicHint = (mechanic != null && (step == Step.SOLDER || step == Step.CALIBRATE))
+                ? mechanic.getFooterHint(step)
+                : null;
+        Component hintComp = (mechanicHint != null) ? mechanicHint : switch (step) {
             case ASSEMBLE -> (!chassisPlaced && chassisPieceIndex >= 0)
                     ? Component.translatable("gui.vision_goggles.minigame.hint.place_chassis")
                     : Component.translatable("gui.vision_goggles.minigame.hint.assemble",

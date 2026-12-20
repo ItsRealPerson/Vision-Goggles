@@ -65,6 +65,12 @@ public class ModConfig {
         // ── Security / Permissions ────────────────────────────────────────
         /** Required OP permission level for Lua/config admin actions (2..4). Default: 4. */
         public int luaAdminLevel = 4;
+
+        // ── Assembly / Minigame Bonuses ───────────────────────────────────
+        /** Grants +1 bonus item on Rank S assembly of ORDNANCE blueprints (capped at maxStackSize). */
+        public boolean ordnanceYieldBonus = true;
+        /** Enables the optical lens repair minigame in the Modification Station. */
+        public boolean lensRepairEnabled = true;
     }
 
     public static class ClientConfig {
@@ -249,6 +255,10 @@ public class ModConfig {
 
     // ─── Security / permission getters ────────────────────────────────────────
     public static int getLuaAdminLevel() { return Math.max(2, Math.min(4, common.luaAdminLevel)); }
+
+    // ─── Assembly / minigame bonus getters ────────────────────────────────────
+    public static boolean isOrdnanceYieldBonusEnabled() { return common.ordnanceYieldBonus; }
+    public static boolean isLensRepairEnabled()         { return common.lensRepairEnabled; }
 
     // ─── Client getters ───────────────────────────────────────────────────────
     public static int getNvgColorTheme()             { return client.nvgColorTheme; }

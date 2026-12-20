@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "階段 3 · 頻率",
   "gui.vision_goggles.minigame.rpm_ok": "轉速正常!",
   "gui.vision_goggles.minigame.bus_ok": "匯流排就緒",
-  "gui.vision_goggles.minigame.sync_locked": "已鎖定!"
+  "gui.vision_goggles.minigame.sync_locked": "已鎖定!",
+  "config.vision_goggles.ordnance_yield_bonus": "彈藥S級產量加成",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "以S級完成ORDNANCE藍圖組裝時額外獲得+1個物品（不超過最大堆疊數）。",
+  "config.vision_goggles.lens_repair_enabled": "光學鏡片修復小遊戲",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "在改裝台啟用互動式光學鏡片修復小遊戲。"
 }

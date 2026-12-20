@@ -140,6 +140,19 @@ public class ModConfigGui {
                     .setTooltip(Component.translatable("config.vision_goggles.pro_modular_max_modules.tooltip"))
                     .setSaveConsumer(v -> ModConfig.common.proModularMaxModules = v)
                     .build());
+
+            // --- Assembly / Minigame Bonuses ---
+            server.addEntry(entryBuilder.startBooleanToggle(Component.translatable("config.vision_goggles.ordnance_yield_bonus"), ModConfig.isOrdnanceYieldBonusEnabled())
+                    .setDefaultValue(true)
+                    .setTooltip(Component.translatable("config.vision_goggles.ordnance_yield_bonus.tooltip"))
+                    .setSaveConsumer(v -> ModConfig.common.ordnanceYieldBonus = v)
+                    .build());
+
+            server.addEntry(entryBuilder.startBooleanToggle(Component.translatable("config.vision_goggles.lens_repair_enabled"), ModConfig.isLensRepairEnabled())
+                    .setDefaultValue(true)
+                    .setTooltip(Component.translatable("config.vision_goggles.lens_repair_enabled.tooltip"))
+                    .setSaveConsumer(v -> ModConfig.common.lensRepairEnabled = v)
+                    .build());
         }
 
         // ─────────────────────────────────────────────────────────────────────

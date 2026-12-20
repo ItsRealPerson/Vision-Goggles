@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "フェーズ 3 · 周波数",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "ロック完了!"
+  "gui.vision_goggles.minigame.sync_locked": "ロック完了!",
+  "config.vision_goggles.ordnance_yield_bonus": "弾薬ランクS生産ボーナス",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "ORDNANCE設計図をランクSで組み立てた際、追加で+1個獲得します（最大スタック数まで）。",
+  "config.vision_goggles.lens_repair_enabled": "光学レンズ修理ミニゲーム",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "改造ステーションでのインタラクティブな光学レンズ修理ミニゲームを有効にします。"
 }

@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "FAZA 3 · CZĘSTOTLIWOŚĆ",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "ZABLOKOWANO!"
+  "gui.vision_goggles.minigame.sync_locked": "ZABLOKOWANO!",
+  "config.vision_goggles.ordnance_yield_bonus": "Premia Produkcji Rangi S (Amunicja)",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "Przyznaje +1 dodatkowy przedmiot przy montażu schematów ORDNANCE z Rangą S (do limitu stosu).",
+  "config.vision_goggles.lens_repair_enabled": "Minigra Naprawy Soczewek",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Włącza interaktywną minigrę naprawy soczewek optycznych w Stacji Modyfikacji."
 }

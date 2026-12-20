@@ -73,5 +73,8 @@ public class StationAssemblyCategory implements IRecipeCategory<StationBlueprint
         }
         guiGraphics.fill(119, 13, 137, 31, 0xFF0E1013);
         guiGraphics.drawString(Minecraft.getInstance().font, "->", 88, 18, 0xFF3CFF82, false);
+        if (recipe.resultCount() > 1) {
+            guiGraphics.drawString(Minecraft.getInstance().font, "x" + recipe.resultCount(), 120, 34, 0xFFD0D8E2, false);
+        }
     }
 }

@@ -1,5 +1,7 @@
 package dev.itsrealperson.vision_goggles.recipe;
 
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameSpec;
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.registry.ModItems;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
@@ -13,9 +15,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -34,17 +38,52 @@ public final class StationBlueprints {
             Supplier<Item> result,
             String categoryKey,
             List<IngredientReq> ingredients,
-            boolean isProUpgrade
+            boolean isProUpgrade,
+            int resultCount,
+            @Nullable AssemblyMinigameSpec minigame
     ) {
+        public Blueprint {
+            resultCount = Math.max(1, resultCount);
+        }
+
+        /** Legacy 5-argument constructor preserved for satellite addon compatibility. */
+        public Blueprint(
+                String id,
+                Supplier<Item> result,
+                String categoryKey,
+                List<IngredientReq> ingredients,
+                boolean isProUpgrade
+        ) {
+            this(id, result, categoryKey, ingredients, isProUpgrade, 1, null);
+        }
+
         public ItemStack createDefaultResult() {
-            return new ItemStack(result.get());
+            return new ItemStack(result.get(), Math.max(1, resultCount));
         }
     }
+
+    private static final Map<String, AssemblyMinigameSpec> BUILTIN_SPECS = Map.of(
+            "night_vision_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 3),
+            "thermal_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 3),
+            "hydro_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 3),
+            "biometric_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 2),
+            "modular_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 3),
+            "pro_modular_goggles", AssemblyMinigameSpec.of(AssemblyMinigameType.GOGGLES, 3),
+            "tactical_flashlight", AssemblyMinigameSpec.of(AssemblyMinigameType.FLASHLIGHT, 1)
+    );
 
     private static List<Blueprint> BLUEPRINTS;
     private static final List<Blueprint> EXTERNAL_BLUEPRINTS = new ArrayList<>();
 
     private StationBlueprints() {}
+
+    /**
+     * Returns the declarative {@link AssemblyMinigameSpec} table for all 7 built-in blueprints
+     * without triggering item registry bootstrap (safe in headless unit tests).
+     */
+    public static Map<String, AssemblyMinigameSpec> getBuiltInSpecs() {
+        return BUILTIN_SPECS;
+    }
 
     public static synchronized void registerBlueprint(Blueprint blueprint) {
         if (blueprint == null || blueprint.id() == null || blueprint.id().isBlank()) {
@@ -70,7 +109,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.NVG_MODULE, 1),
                                     new IngredientReq(ModItems.NVG_BATTERY, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("night_vision_goggles")
                     ),
                     new Blueprint(
                             "thermal_goggles",
@@ -81,7 +122,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.THERMAL_MODULE, 1),
                                     new IngredientReq(ModItems.NVG_BATTERY, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("thermal_goggles")
                     ),
                     new Blueprint(
                             "hydro_goggles",
@@ -92,7 +135,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.HYDRO_MODULE, 1),
                                     new IngredientReq(ModItems.NVG_BATTERY, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("hydro_goggles")
                     ),
                     new Blueprint(
                             "biometric_goggles",
@@ -103,7 +148,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.BIO_MODULE, 1),
                                     new IngredientReq(ModItems.NVG_BATTERY, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("biometric_goggles")
                     ),
                     new Blueprint(
                             "modular_goggles",
@@ -117,7 +164,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.ELECTRICAL_PARTS, 2),
                                     new IngredientReq(() -> Items.GOLD_INGOT, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("modular_goggles")
                     ),
                     new Blueprint(
                             "pro_modular_goggles",
@@ -131,7 +180,9 @@ public final class StationBlueprints {
                                     new IngredientReq(() -> Items.ECHO_SHARD, 2),
                                     new IngredientReq(ModItems.BATTERY_EXPANSION_MODULE, 1)
                             ),
-                            true
+                            true,
+                            1,
+                            BUILTIN_SPECS.get("pro_modular_goggles")
                     ),
                     new Blueprint(
                             "tactical_flashlight",
@@ -142,7 +193,9 @@ public final class StationBlueprints {
                                     new IngredientReq(ModItems.FLASHLIGHT_BODY, 1),
                                     new IngredientReq(ModItems.NVG_BATTERY, 1)
                             ),
-                            false
+                            false,
+                            1,
+                            BUILTIN_SPECS.get("tactical_flashlight")
                     )
             ));
             for (Blueprint ext : EXTERNAL_BLUEPRINTS) {

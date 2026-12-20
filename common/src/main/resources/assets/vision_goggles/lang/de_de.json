@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "PHASE 3 · FREQUENZ",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "GESPERRT!"
+  "gui.vision_goggles.minigame.sync_locked": "GESPERRT!",
+  "config.vision_goggles.ordnance_yield_bonus": "Munitions-Rang-S-Ertragsbonus",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "Gewährt +1 zusätzliches Item beim Zusammenbau von ORDNANCE-Bauplänen mit Rang S (begrenzt auf maximale Stapelgröße).",
+  "config.vision_goggles.lens_repair_enabled": "Linsenreparatur-Minispiel",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Aktiviert das interaktive Linsenreparatur-Minispiel in der Modifikationsstation."
 }

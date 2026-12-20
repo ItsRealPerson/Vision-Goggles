@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "FASE 3 · FREQUENZA",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "BLOCCATO!"
+  "gui.vision_goggles.minigame.sync_locked": "BLOCCATO!",
+  "config.vision_goggles.ordnance_yield_bonus": "Bonus Produzione Rango S (Munizioni)",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "Concede +1 oggetto extra assemblando progetti ORDNANCE con Rango S (limitato alla dimensione massima dello stack).",
+  "config.vision_goggles.lens_repair_enabled": "Minigioco Riparazione Lenti",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Abilita il minigioco interattivo di riparazione delle lenti ottiche nella Stazione di Modifica."
 }

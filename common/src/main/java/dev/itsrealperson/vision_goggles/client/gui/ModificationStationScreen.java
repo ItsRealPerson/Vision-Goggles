@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
+import dev.itsrealperson.vision_goggles.client.gui.minigame.StationMinigame;
 import dev.itsrealperson.vision_goggles.menu.ModificationStationMenu;
 import dev.itsrealperson.vision_goggles.network.AssembleBlueprintPacket;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
@@ -38,7 +39,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     private Button btnModifyTab;
     private Button btnAssembleAction;
     private int blueprintOffset = 0;
-    private final GoggleAssemblyMinigame assemblyMinigame = new GoggleAssemblyMinigame();
+    private StationMinigame activeMinigame = null;
 
     public ModificationStationScreen(ModificationStationMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -120,7 +121,10 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     @Override
     public void removed() {
-        this.assemblyMinigame.cancel();
+        if (this.activeMinigame != null) {
+            this.activeMinigame.cancel();
+            this.activeMinigame = null;
+        }
         super.removed();
         StationWorkAnimator.setWorkbenchOpen(false, null);
     }
@@ -130,16 +134,16 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     }
 
     public boolean isMinigameActive() {
-        return this.assemblyMinigame.isActive();
+        return this.activeMinigame != null && this.activeMinigame.isActive();
     }
 
     public Rect2i getMinigameBounds() {
-        if (!this.assemblyMinigame.isActive()) {
+        if (!isMinigameActive()) {
             return new Rect2i(0, 0, 0, 0);
         }
-        int mx = this.assemblyMinigame.getModalX(this.width);
-        int my = this.assemblyMinigame.getModalY(this.height);
-        return new Rect2i(mx, my, GoggleAssemblyMinigame.MODAL_W, GoggleAssemblyMinigame.MODAL_H);
+        int mx = this.activeMinigame.getModalX(this.width);
+        int my = this.activeMinigame.getModalY(this.height);
+        return new Rect2i(mx, my, this.activeMinigame.getModalWidth(), this.activeMinigame.getModalHeight());
     }
 
     private ModificationStationBlockEntity getStation() {
@@ -171,7 +175,9 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
             NetworkManager.INSTANCE.sendToServer(
                     new AssembleBlueprintPacket(this.menu.getStationPos(), AssembleBlueprintPacket.Action.START_MINIGAME, bp.id(), 0)
             );
-            this.assemblyMinigame.start(bp, () -> triggerFinalizeAssembly(this.assemblyMinigame.getRankByte()));
+            GoggleAssemblyMinigame minigame = new GoggleAssemblyMinigame();
+            this.activeMinigame = minigame;
+            minigame.start(bp, () -> triggerFinalizeAssembly(minigame.getRankByte()));
         } else {
             triggerFinalizeAssembly(ModificationStationBlockEntity.RANK_C);
         }
@@ -210,14 +216,15 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (this.assemblyMinigame.isActive()) {
+        if (isMinigameActive()) {
             ModificationStationBlockEntity station = getStation();
             StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
             List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
             if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE
                     || (station != null && station.isAssembling())
                     || !StationBlueprints.areAllStaged(staged, bp)) {
-                this.assemblyMinigame.cancel();
+                this.activeMinigame.cancel();
+                this.activeMinigame = null;
             }
         }
         updateButtonStates();
@@ -225,8 +232,8 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (this.assemblyMinigame.isActive()) {
-            return this.assemblyMinigame.mouseClicked(mouseX, mouseY, button, this.width, this.height);
+        if (isMinigameActive()) {
+            return this.activeMinigame.mouseClicked(mouseX, mouseY, button, this.width, this.height);
         }
         if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE) {
             ModificationStationBlockEntity station = getStation();
@@ -307,31 +314,31 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (this.assemblyMinigame.isActive()) {
-            return this.assemblyMinigame.mouseDragged(mouseX, mouseY, button, this.width, this.height);
+        if (isMinigameActive()) {
+            return this.activeMinigame.mouseDragged(mouseX, mouseY, button, this.width, this.height);
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (this.assemblyMinigame.isActive()) {
-            return this.assemblyMinigame.mouseReleased(mouseX, mouseY, button, this.width, this.height);
+        if (isMinigameActive()) {
+            return this.activeMinigame.mouseReleased(mouseX, mouseY, button, this.width, this.height);
         }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (this.assemblyMinigame.isActive()) {
-            return this.assemblyMinigame.keyPressed(keyCode, scanCode, modifiers);
+        if (isMinigameActive()) {
+            return this.activeMinigame.keyPressed(keyCode, scanCode, modifiers);
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (this.assemblyMinigame.isActive()) {
+        if (isMinigameActive()) {
             return true;
         }
         if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE) {
@@ -355,9 +362,9 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         updateButtonStates();
-        if (this.assemblyMinigame.isActive()) {
+        if (isMinigameActive()) {
             super.render(guiGraphics, -1, -1, partialTick);
-            this.assemblyMinigame.render(guiGraphics, this.font, mouseX, mouseY, this.width, this.height);
+            this.activeMinigame.render(guiGraphics, this.font, mouseX, mouseY, this.width, this.height);
             return;
         }
         super.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -443,7 +450,11 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                 int light = hovered ? 0xFF5A6270 : 0xFF3F454F;
                 drawBevelPanel(guiGraphics, bx, by, 22, 18, body, light, 0xFF16181D, 0xFF0E1012);
             }
-            guiGraphics.renderItem(bp.createDefaultResult(), bx + 3, by + 1);
+            ItemStack resultStack = bp.createDefaultResult();
+            guiGraphics.renderItem(resultStack, bx + 3, by + 1);
+            if (bp.resultCount() > 1) {
+                guiGraphics.renderItemDecorations(this.font, resultStack, bx + 3, by + 1);
+            }
         }
 
         // 2. Step-by-step Ingredient Cards (click to place onto mat, right-click to remove)

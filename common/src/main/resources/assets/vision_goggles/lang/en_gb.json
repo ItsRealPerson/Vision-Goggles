@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "PHASE 3 · FREQUENCY",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "LOCKED!"
+  "gui.vision_goggles.minigame.sync_locked": "LOCKED!",
+  "config.vision_goggles.ordnance_yield_bonus": "Ordnance Rank S Yield Bonus",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "Grants +1 extra item when assembling ORDNANCE blueprints with Rank S (capped at max stack size).",
+  "config.vision_goggles.lens_repair_enabled": "Optical Lens Repair Minigame",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "Enables the interactive optical lens repair minigame in the Modification Station."
 }

@@ -53,6 +53,7 @@ public final class VisionGogglesAPI {
     private static final Map<String, String> EXTERNAL_LUA_SCRIPTS = new ConcurrentHashMap<>();
     private static final Map<Item, String> ADDON_MODULE_ITEMS = new ConcurrentHashMap<>();
     private static final Map<String, Item> ADDON_MODULE_BY_ID = new ConcurrentHashMap<>();
+    private static final Map<String, AssemblyRankHandler> ASSEMBLY_RANK_HANDLERS = new ConcurrentHashMap<>();
     private static final List<BiPredicate<ServerPlayer, ServerPlayer>> ALLY_PREDICATES = new CopyOnWriteArrayList<>();
 
     private VisionGogglesAPI() {
@@ -417,6 +418,39 @@ public final class VisionGogglesAPI {
      */
     public static void registerStationBlueprint(StationBlueprints.Blueprint blueprint) {
         StationBlueprints.registerBlueprint(blueprint);
+    }
+
+    /**
+     * Registers a server-side {@link AssemblyRankHandler} invoked when the specified blueprint
+     * finishes assembly in the Modification Station. If a handler is already registered for
+     * {@code blueprintId}, the latest registration wins.
+     *
+     * <p>Thread-safe; call during common mod initialization.</p>
+     *
+     * @param blueprintId exact blueprint identifier
+     * @param handler     rank handler callback (ignored if {@code null})
+     * @since 2.1.0
+     */
+    public static void registerAssemblyRankHandler(String blueprintId, AssemblyRankHandler handler) {
+        if (blueprintId == null || blueprintId.isBlank() || handler == null) {
+            return;
+        }
+        ASSEMBLY_RANK_HANDLERS.put(blueprintId.trim(), handler);
+    }
+
+    /**
+     * Looks up the registered {@link AssemblyRankHandler} for {@code blueprintId}, or {@code null}
+     * if none is registered.
+     *
+     * @param blueprintId exact blueprint identifier
+     * @return registered handler, or {@code null}
+     * @since 2.1.0
+     */
+    public static AssemblyRankHandler getAssemblyRankHandler(String blueprintId) {
+        if (blueprintId == null || blueprintId.isBlank()) {
+            return null;
+        }
+        return ASSEMBLY_RANK_HANDLERS.get(blueprintId.trim());
     }
 
     /**

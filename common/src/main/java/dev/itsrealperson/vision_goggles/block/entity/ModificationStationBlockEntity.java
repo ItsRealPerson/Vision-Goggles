@@ -1,11 +1,18 @@
 package dev.itsrealperson.vision_goggles.block.entity;
 
+import dev.itsrealperson.vision_goggles.Vision_goggles;
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameSpec;
+import dev.itsrealperson.vision_goggles.api.AssemblyMinigameType;
+import dev.itsrealperson.vision_goggles.api.AssemblyRank;
+import dev.itsrealperson.vision_goggles.api.AssemblyRankHandler;
+import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.VisionModuleItem;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.registry.ModBlockEntities;
 import dev.itsrealperson.vision_goggles.registry.ModItems;
 import dev.itsrealperson.vision_goggles.registry.ModSounds;
+import dev.itsrealperson.vision_goggles.util.ModConfig;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
 import dev.itsrealperson.vision_goggles.util.ModuleType;
 import dev.itsrealperson.vision_goggles.util.VisionMode;
@@ -46,10 +53,11 @@ import java.util.UUID;
 
 public class ModificationStationBlockEntity extends BlockEntity implements WorldlyContainer, dev.architectury.registry.menu.ExtendedMenuProvider {
     public static final int ASSEMBLY_DURATION_TICKS = 60;
-    public static final byte RANK_C = 0;
-    public static final byte RANK_B = 1;
-    public static final byte RANK_A = 2;
-    public static final byte RANK_S = 3;
+    public static final long MAX_SESSION_TICKS = 20L * 60L * 5L;
+    public static final byte RANK_C = AssemblyRank.C;
+    public static final byte RANK_B = AssemblyRank.B;
+    public static final byte RANK_A = AssemblyRank.A;
+    public static final byte RANK_S = AssemblyRank.S;
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(3, ItemStack.EMPTY);
     private String activeBlueprintId = "night_vision_goggles";
@@ -63,6 +71,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     private UUID sessionPlayerUuid = null;
     private long sessionStartTick = -1L;
     private int sessionRequiredCalibrations = 3;
+    private int sessionMinTicks = -1;
 
     public ModificationStationBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MODIFICATION_STATION_BE.get(), pos, state);
@@ -142,6 +151,16 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         this.sessionPlayerUuid = null;
         this.sessionStartTick = -1L;
         this.sessionRequiredCalibrations = 3;
+        this.sessionMinTicks = -1;
+    }
+
+    public static int resolveRequiredCalibrations(@Nullable StationBlueprints.Blueprint bp) {
+        if (bp == null) return 3;
+        AssemblyMinigameSpec spec = bp.minigame();
+        if (spec != null) {
+            return Math.max(1, spec.requiredCalibrations());
+        }
+        return resolveRequiredCalibrations(bp.id());
     }
 
     public static int resolveRequiredCalibrations(String blueprintId) {
@@ -177,6 +196,22 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
             @Nullable UUID callerUuid,
             long currentGameTime,
             byte clientRank) {
+        return validateSessionRankWithMinTicks(
+                sessionPlayerUuid,
+                sessionStartTick,
+                minSessionTicks(sessionRequiredCalibrations),
+                callerUuid,
+                currentGameTime,
+                clientRank);
+    }
+
+    public static byte validateSessionRankWithMinTicks(
+            @Nullable UUID sessionPlayerUuid,
+            long sessionStartTick,
+            int minTicks,
+            @Nullable UUID callerUuid,
+            long currentGameTime,
+            byte clientRank) {
         if (sessionPlayerUuid == null || callerUuid == null || !sessionPlayerUuid.equals(callerUuid)) {
             return RANK_C;
         }
@@ -184,7 +219,7 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
             return RANK_C;
         }
         long elapsed = currentGameTime - sessionStartTick;
-        if (elapsed < minSessionTicks(sessionRequiredCalibrations)) {
+        if (elapsed < Math.max(0, minTicks) || elapsed > MAX_SESSION_TICKS) {
             return RANK_C;
         }
         return clampRank(clientRank);
@@ -197,7 +232,9 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         if (bp == null || !StationBlueprints.areAllStaged(this.stagedItems, bp)) return;
         this.sessionPlayerUuid = player.getUUID();
         this.sessionStartTick = this.level.getGameTime();
-        this.sessionRequiredCalibrations = resolveRequiredCalibrations(bp.id());
+        this.sessionRequiredCalibrations = resolveRequiredCalibrations(bp);
+        AssemblyMinigameSpec spec = bp.minigame();
+        this.sessionMinTicks = (spec != null && spec.minSessionTicks() > 0) ? spec.minSessionTicks() : -1;
     }
 
     private UUID stagedOwnerUuid = null;
@@ -308,10 +345,13 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         StationBlueprints.Blueprint bp = StationBlueprints.byId(this.activeBlueprintId);
         if (bp == null || !StationBlueprints.areAllStaged(this.stagedItems, bp)) return;
 
-        byte validatedRank = validateSessionRank(
+        int effectiveMinTicks = (this.sessionMinTicks > 0)
+                ? this.sessionMinTicks
+                : minSessionTicks(this.sessionRequiredCalibrations);
+        byte validatedRank = validateSessionRankWithMinTicks(
                 this.sessionPlayerUuid,
                 this.sessionStartTick,
-                this.sessionRequiredCalibrations,
+                effectiveMinTicks,
                 player.getUUID(),
                 this.level.getGameTime(),
                 clientRank
@@ -327,6 +367,8 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
             }
         }
         applyAssemblyBatteryBonus(built, validatedRank);
+        applyOrdnanceYieldBonus(built, bp, validatedRank, ModConfig.isOrdnanceYieldBonusEnabled());
+        invokeAssemblyRankHandler(bp.id(), player, built, validatedRank);
 
         this.assemblingParts.clear();
         for (ItemStack s : this.stagedItems) {
@@ -354,6 +396,54 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         } else if (built.getItem() instanceof dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem) {
             dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.setBattery(
                     built, dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem.MAX_BATTERY * ratio);
+        }
+    }
+
+    public static int computeOrdnanceYieldCount(
+            int baseCount,
+            int maxStackSize,
+            @Nullable StationBlueprints.Blueprint bp,
+            byte validatedRank,
+            boolean yieldBonusEnabled) {
+        int count = Math.max(0, baseCount);
+        int cap = Math.max(1, maxStackSize);
+        if (count <= 0 || bp == null || !yieldBonusEnabled) {
+            return Math.min(count, cap);
+        }
+        if (validatedRank != AssemblyRank.S) {
+            return Math.min(count, cap);
+        }
+        AssemblyMinigameSpec spec = bp.minigame();
+        if (spec == null || spec.type() != AssemblyMinigameType.ORDNANCE) {
+            return Math.min(count, cap);
+        }
+        return Math.min(count + 1, cap);
+    }
+
+    public static void applyOrdnanceYieldBonus(
+            ItemStack built,
+            @Nullable StationBlueprints.Blueprint bp,
+            byte validatedRank,
+            boolean yieldBonusEnabled) {
+        if (built == null || built.isEmpty()) return;
+        int targetCount = computeOrdnanceYieldCount(
+                built.getCount(), built.getMaxStackSize(), bp, validatedRank, yieldBonusEnabled);
+        if (targetCount > built.getCount()) {
+            built.grow(targetCount - built.getCount());
+        }
+    }
+
+    public static void invokeAssemblyRankHandler(
+            @Nullable String blueprintId,
+            @Nullable ServerPlayer player,
+            ItemStack result,
+            byte validatedRank) {
+        AssemblyRankHandler handler = VisionGogglesAPI.getAssemblyRankHandler(blueprintId);
+        if (handler == null) return;
+        try {
+            handler.apply(player, result, validatedRank);
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.error("[Vision Goggles] AssemblyRankHandler for blueprint '{}' threw an exception", blueprintId, t);
         }
     }
 

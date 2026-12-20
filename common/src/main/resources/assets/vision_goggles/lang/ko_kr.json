@@ -346,5 +346,9 @@
   "gui.vision_goggles.minigame.phase.frequency": "3단계 · 주파수",
   "gui.vision_goggles.minigame.rpm_ok": "RPM OK!",
   "gui.vision_goggles.minigame.bus_ok": "BUS OK",
-  "gui.vision_goggles.minigame.sync_locked": "잠금 완료!"
+  "gui.vision_goggles.minigame.sync_locked": "잠금 완료!",
+  "config.vision_goggles.ordnance_yield_bonus": "탄약 랭크 S 생산 보너스",
+  "config.vision_goggles.ordnance_yield_bonus.tooltip": "ORDNANCE 설계도를 랭크 S로 조립 시 +1 추가 아이템을 지급합니다 (최대 스택 크기 제한).",
+  "config.vision_goggles.lens_repair_enabled": "광학 렌즈 수리 미니게임",
+  "config.vision_goggles.lens_repair_enabled.tooltip": "개조 스테이션에서 대화형 광학 렌즈 수리 미니게임을 활성화합니다."
 }
