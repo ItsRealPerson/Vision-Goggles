@@ -1797,7 +1797,7 @@ public class GoggleAssemblyMinigame {
                         } else {
                             syncLabel = "2/3";
                         }
-                        fx.floatText(clamp(syncSwitchX[i], WORK_X + 30.0f, WORK_X + WORK_W - 30.0f), syncSwitchY[i] - 12.0f,
+                        fx.floatText(clamp(syncSwitchX[i], WORK_X + 30.0f, WORK_X + WORK_W - 30.0f), WORK_Y + 24.0f,
                                 syncLabel, allLocked ? VisionGuiTheme.ACCENT_OK : 0xFF38E4FF, 0.72f);
                         sound.playSolder(nextSyncSwitch, SYNC_SWITCH_COUNT);
                         if (allLocked) {
@@ -3203,7 +3203,7 @@ public class GoggleAssemblyMinigame {
             float dropP = Ease.outCubic((t - 0.90f) / 0.12f);
             float stampScale = 2.4f - 1.4f * dropP;
             int stampCx = wx + WORK_W - 44;
-            int stampCy = wy + 34;
+            int stampCy = wy + 42;
             int colIdx = Math.max(0, Math.min(3, 3 - rank));
 
             g.pose().pushPose();
@@ -3224,20 +3224,23 @@ public class GoggleAssemblyMinigame {
             float p0 = Ease.outCubic((t - 1.20f) / 0.55f);
             int targetPct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
             int curPct = Math.round(targetPct * p0);
-            String line0 = Component.translatable("gui.vision_goggles.minigame.reveal.charge", curPct).getString();
-            drawRevealStatRow(g, font, statX, wy + 58, statW, line0, accent, p0);
+            String row0Key = hasBatteryProfile()
+                    ? "gui.vision_goggles.minigame.reveal.charge"
+                    : "gui.vision_goggles.minigame.reveal.integrity";
+            String line0 = Component.translatable(row0Key, curPct).getString();
+            drawRevealStatRow(g, font, statX, wy + 64, statW, line0, accent, p0);
         }
         if (t >= 1.32f) {
             float p1 = Ease.outCubic((t - 1.32f) / 0.30f);
             int req = profile.requiredCalibrations();
             String line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy", perfectHits, req).getString();
-            drawRevealStatRow(g, font, statX, wy + 72, statW, line1, 0xFFE6F0F8, p1);
+            drawRevealStatRow(g, font, statX, wy + 77, statW, line1, 0xFFE6F0F8, p1);
         }
         if (t >= 1.44f) {
             float p2 = Ease.outCubic((t - 1.44f) / 0.30f);
             String timeStr = String.format(Locale.ROOT, "%.1f", assemblyDurationSeconds);
             String line2 = Component.translatable("gui.vision_goggles.minigame.reveal.time", timeStr).getString();
-            drawRevealStatRow(g, font, statX, wy + 86, statW, line2, 0xFFC0CCD8, p2);
+            drawRevealStatRow(g, font, statX, wy + 90, statW, line2, 0xFFC0CCD8, p2);
         }
 
         // Gentle blinking "Click to continue" prompt after skip threshold (0.80s)
@@ -3285,9 +3288,16 @@ public class GoggleAssemblyMinigame {
                 case DATALINK -> Component.translatable("gui.vision_goggles.minigame.hint.frequency");
                 default -> Component.translatable("gui.vision_goggles.minigame.hint.calibrate");
             };
-            case COMPLETE -> Component.translatable(isPerfectQuality()
-                    ? "gui.vision_goggles.minigame.complete_perfect_sub"
-                    : "gui.vision_goggles.minigame.complete_good_sub");
+            case COMPLETE -> {
+                if (hasBatteryProfile()) {
+                    int rank = getRank();
+                    int pct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
+                    yield (rank == ModificationStationBlockEntity.RANK_S)
+                            ? Component.translatable("gui.vision_goggles.minigame.complete_perfect_sub")
+                            : Component.translatable("gui.vision_goggles.minigame.reveal.battery_footer", pct);
+                }
+                yield Component.translatable("gui.vision_goggles.minigame.reveal.ready");
+            }
         };
 
         float escScale = 0.68f;
@@ -3314,6 +3324,11 @@ public class GoggleAssemblyMinigame {
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private boolean hasBatteryProfile() {
+        return profile.type() == AssemblyMinigameType.GOGGLES
+                || profile.type() == AssemblyMinigameType.FLASHLIGHT;
+    }
 
     private boolean isInsideWorkArea(float lx, float ly) {
         return lx >= WORK_X && lx <= WORK_X + WORK_W && ly >= WORK_Y && ly <= WORK_Y + WORK_H;
