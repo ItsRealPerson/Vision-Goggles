@@ -87,7 +87,7 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
         if (useCutoutAlpha) {
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             GlStateManager._bindTexture(blockAtlasTexId);
-            GL20.glUseProgram(cutoutDepthProgram);
+            GlStateManager._glUseProgram(cutoutDepthProgram);
             if (uCutoutLightVP != -1) {
                 GL20.glUniformMatrix4fv(uCutoutLightVP, false, vpBuf);
             }
@@ -96,7 +96,7 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
             }
         }
 
-        GL20.glUseProgram(depthProgram);
+        GlStateManager._glUseProgram(depthProgram);
         if (uLightVP != -1) {
             GL20.glUniformMatrix4fv(uLightVP, false, vpBuf);
         }
@@ -126,7 +126,7 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
 
             if (hasSolid) {
                 if (activeProg[0] != depthProgram) {
-                    GL20.glUseProgram(depthProgram);
+                    GlStateManager._glUseProgram(depthProgram);
                     activeProg[0] = depthProgram;
                 }
                 if (uChunkOffset != -1) {
@@ -138,7 +138,7 @@ public final class VanillaTerrainShadowBackend implements TerrainShadowBackend {
                 int targetProg = useCutoutAlpha ? cutoutDepthProgram : depthProgram;
                 int offsetLoc = useCutoutAlpha ? uCutoutChunkOffset : uChunkOffset;
                 if (activeProg[0] != targetProg) {
-                    GL20.glUseProgram(targetProg);
+                    GlStateManager._glUseProgram(targetProg);
                     activeProg[0] = targetProg;
                 }
                 if (offsetLoc != -1) {

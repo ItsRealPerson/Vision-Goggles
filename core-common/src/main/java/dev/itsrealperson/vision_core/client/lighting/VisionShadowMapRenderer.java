@@ -591,8 +591,8 @@ public final class VisionShadowMapRenderer {
             GlStateManager._bindTexture(prevTex0);
             GlStateManager._activeTexture(prevActiveTex);
 
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
             GlStateManager._viewport(viewportBuf[0], viewportBuf[1], viewportBuf[2], viewportBuf[3]);
         }
     }
@@ -801,6 +801,7 @@ public final class VisionShadowMapRenderer {
         GlStateManager._enableDepthTest();
         GlStateManager._depthMask(true);
         GlStateManager._depthFunc(GL11.GL_LEQUAL);
+        GlStateManager._disableCull();
 
         renderEntityDepth(mc, px, py, pz, scratchDir.x, scratchDir.y, scratchDir.z, far, cosOuter, camX, camY, camZ);
 
@@ -1040,7 +1041,7 @@ public final class VisionShadowMapRenderer {
         if (rendered != null) {
             if (renderedAny) {
                 scratchVP.get(entityVpBuf);
-                GL20.glUseProgram(depthProg);
+                GlStateManager._glUseProgram(depthProg);
                 int vpLoc = vanillaBackend.getLightVpLoc();
                 int offsetLoc = vanillaBackend.getChunkOffsetLoc();
                 if (vpLoc != -1) GL20.glUniformMatrix4fv(vpLoc, false, entityVpBuf);
@@ -1228,7 +1229,7 @@ public final class VisionShadowMapRenderer {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, SHADOW_COMPARE_MODE);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_FUNC, SHADOW_COMPARE_FUNC);
 
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboId);
             GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, depthTexId, 0);
             GL11.glDrawBuffer(GL11.GL_NONE);
             GL11.glReadBuffer(GL11.GL_NONE);
@@ -1245,7 +1246,7 @@ public final class VisionShadowMapRenderer {
             fboFailed = true;
             return false;
         } finally {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
         }
     }

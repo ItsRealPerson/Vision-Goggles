@@ -577,7 +577,11 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            GL13.glActiveTexture(prevActive);
+            if (prevActive >= GL13.GL_TEXTURE0 && prevActive < GL13.GL_TEXTURE0 + 12) {
+                GlStateManager._activeTexture(prevActive);
+            } else {
+                GL13.glActiveTexture(prevActive);
+            }
         }
     }
 
@@ -640,7 +644,7 @@ public class FlashlightUniforms {
         try {
             int texId = cachedCookieTexId;
             if (texId <= 0) {
-                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                GlStateManager._activeTexture(GL13.GL_TEXTURE0);
                 int prevTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
                 Minecraft mc = Minecraft.getInstance();
                 if (mc == null || mc.getTextureManager() == null) return false;
@@ -671,7 +675,11 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            GL13.glActiveTexture(prevActive);
+            if (prevActive >= GL13.GL_TEXTURE0 && prevActive < GL13.GL_TEXTURE0 + 12) {
+                GlStateManager._activeTexture(prevActive);
+            } else {
+                GL13.glActiveTexture(prevActive);
+            }
         }
     }
 
