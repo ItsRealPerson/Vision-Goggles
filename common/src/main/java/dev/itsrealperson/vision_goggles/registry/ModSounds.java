@@ -58,6 +58,9 @@ public class ModSounds {
     public static final RegistrySupplier<SoundEvent> MINIGAME_FUSE_WRONG = SOUNDS.register("minigame.fuse_wrong",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.fuse_wrong")));
 
+    public static final RegistrySupplier<SoundEvent> MINIGAME_SCAN_PING = SOUNDS.register("minigame.scan_ping",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(Vision_goggles.MOD_ID, "minigame.scan_ping")));
+
     public static void register() {
         SOUNDS.register();
     }

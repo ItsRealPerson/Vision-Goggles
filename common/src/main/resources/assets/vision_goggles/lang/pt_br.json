@@ -363,5 +363,17 @@
   "subtitles.vision_goggles.minigame.pour_tick": "Dosando carga",
   "subtitles.vision_goggles.minigame.arc_spark": "Faísca de transbordo",
   "subtitles.vision_goggles.minigame.fuse_cut": "Fio da espoleta cortado",
-  "subtitles.vision_goggles.minigame.fuse_wrong": "Fio da espoleta incorreto"
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Fio da espoleta incorreto",
+  "gui.vision_goggles.modify.manual.button": "Modo manual",
+  "gui.vision_goggles.modify.manual.tooltip": "Execute o Diagnóstico de PCB para bônus de reparo (+35% -> +50%).",
+  "gui.vision_goggles.modify.manual.tooltip_disabled": "Coloque óculos danificados + Peças Elétricas.",
+  "gui.vision_goggles.minigame.pcb.title": "Diagnóstico Térmico de PCB",
+  "gui.vision_goggles.minigame.pcb.hint": "Escaneie os componentes e clique nas 3 falhas superaquecidas.",
+  "gui.vision_goggles.minigame.pcb.fault": "Falha!",
+  "gui.vision_goggles.minigame.pcb.healthy": "Saudável",
+  "gui.vision_goggles.minigame.pcb.found": "Falhas:",
+  "gui.vision_goggles.minigame.pcb.fuses": "Fusíveis:",
+  "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNÓSTICO CONCLUÍDO",
+  "gui.vision_goggles.minigame.pcb.reveal_bonus": "Bônus de reparo:",
+  "subtitles.vision_goggles.minigame.scan_ping": "Falha térmica detectada"
 }

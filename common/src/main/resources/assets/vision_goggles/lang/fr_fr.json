@@ -363,5 +363,17 @@
   "subtitles.vision_goggles.minigame.pour_tick": "Dosage de la charge",
   "subtitles.vision_goggles.minigame.arc_spark": "Étincelle de débordement",
   "subtitles.vision_goggles.minigame.fuse_cut": "Fil de détonateur coupé",
-  "subtitles.vision_goggles.minigame.fuse_wrong": "Mauvais fil de détonateur"
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Mauvais fil de détonateur",
+  "gui.vision_goggles.modify.manual.button": "Mode manuel",
+  "gui.vision_goggles.modify.manual.tooltip": "Diagnostic thermique PCB pour bonus de réparation (+35% -> +50%).",
+  "gui.vision_goggles.modify.manual.tooltip_disabled": "Placez lunettes endommagées + Pièces électriques.",
+  "gui.vision_goggles.minigame.pcb.title": "Diagnostic Thermique PCB",
+  "gui.vision_goggles.minigame.pcb.hint": "Scannez les composants et cliquez sur les 3 pannes chaudes.",
+  "gui.vision_goggles.minigame.pcb.fault": "Panne !",
+  "gui.vision_goggles.minigame.pcb.healthy": "Sain",
+  "gui.vision_goggles.minigame.pcb.found": "Pannes :",
+  "gui.vision_goggles.minigame.pcb.fuses": "Fusibles :",
+  "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSTIC TERMINÉ",
+  "gui.vision_goggles.minigame.pcb.reveal_bonus": "Bonus réparation :",
+  "subtitles.vision_goggles.minigame.scan_ping": "Panne thermique verrouillée"
 }

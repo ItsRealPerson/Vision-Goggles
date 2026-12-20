@@ -8,6 +8,7 @@ import dev.itsrealperson.vision_goggles.api.AssemblyRankHandler;
 import dev.itsrealperson.vision_goggles.api.VisionGogglesAPI;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.VisionModuleItem;
+import dev.itsrealperson.vision_goggles.recipe.ModifyScenario;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.registry.ModBlockEntities;
 import dev.itsrealperson.vision_goggles.registry.ModItems;
@@ -54,6 +55,7 @@ import java.util.UUID;
 public class ModificationStationBlockEntity extends BlockEntity implements WorldlyContainer, dev.architectury.registry.menu.ExtendedMenuProvider {
     public static final int ASSEMBLY_DURATION_TICKS = 60;
     public static final long MAX_SESSION_TICKS = 20L * 60L * 5L;
+    public static final byte RANK_NONE = ModifyScenario.RANK_NONE;
     public static final byte RANK_C = AssemblyRank.C;
     public static final byte RANK_B = AssemblyRank.B;
     public static final byte RANK_A = AssemblyRank.A;
@@ -72,6 +74,12 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
     private long sessionStartTick = -1L;
     private int sessionRequiredCalibrations = 3;
     private int sessionMinTicks = -1;
+    @Nullable
+    private UUID modifyPlayer = null;
+    private long modifyStartTick = -1L;
+    private ModifyScenario modifyScenario = ModifyScenario.NONE;
+    private int modifyFingerprint = 0;
+    private byte modifyRank = RANK_NONE;
 
     public ModificationStationBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.MODIFICATION_STATION_BE.get(), pos, state);
@@ -235,6 +243,161 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         this.sessionRequiredCalibrations = resolveRequiredCalibrations(bp);
         AssemblyMinigameSpec spec = bp.minigame();
         this.sessionMinTicks = (spec != null && spec.minSessionTicks() > 0) ? spec.minSessionTicks() : -1;
+    }
+
+    private void clearModifySession() {
+        this.modifyPlayer = null;
+        this.modifyStartTick = -1L;
+        this.modifyScenario = ModifyScenario.NONE;
+    }
+
+    public byte getModifyRank() {
+        return this.modifyRank;
+    }
+
+    /**
+     * Pure server-side validator for manual modify minigame completion.
+     * Returns {@link #RANK_NONE} when no valid matching session exists, when the fingerprint changed,
+     * or when elapsed ticks are outside {@code [scenario.minModifyTicks(), MAX_SESSION_TICKS]}.
+     */
+    public static byte validateModifyFinish(
+            @Nullable UUID sessionPlayer,
+            long sessionStartTick,
+            @Nullable ModifyScenario sessionScenario,
+            int sessionFingerprint,
+            @Nullable UUID callerUuid,
+            long currentGameTime,
+            int currentFingerprint,
+            byte clientRank) {
+        if (sessionPlayer == null || callerUuid == null || !sessionPlayer.equals(callerUuid)) {
+            return RANK_NONE;
+        }
+        if (sessionStartTick < 0L || sessionScenario == null || sessionScenario == ModifyScenario.NONE) {
+            return RANK_NONE;
+        }
+        if (sessionFingerprint != currentFingerprint) {
+            return RANK_NONE;
+        }
+        long elapsed = currentGameTime - sessionStartTick;
+        if (elapsed < sessionScenario.minModifyTicks() || elapsed > MAX_SESSION_TICKS) {
+            return RANK_NONE;
+        }
+        return clampRank(clientRank);
+    }
+
+    /**
+     * Headless stateful mirror of the BlockEntity's 5 modify-session fields, backed by
+     * {@link #validateModifyFinish}, for deterministic unit testing without a Minecraft level.
+     */
+    public static final class ModifySessionState {
+        @Nullable
+        private UUID modifyPlayer = null;
+        private long modifyStartTick = -1L;
+        private ModifyScenario modifyScenario = ModifyScenario.NONE;
+        private int modifyFingerprint = 0;
+        private byte modifyRank = RANK_NONE;
+
+        public void onSlotsChanged(int currentFingerprint) {
+            if (currentFingerprint != this.modifyFingerprint) {
+                clearSession();
+                this.modifyRank = RANK_NONE;
+                this.modifyFingerprint = currentFingerprint;
+            }
+        }
+
+        public boolean start(UUID playerUuid, long gameTime, ModifyScenario scenario, int currentFingerprint) {
+            if (playerUuid == null || scenario == null || scenario == ModifyScenario.NONE) {
+                return false;
+            }
+            this.modifyPlayer = playerUuid;
+            this.modifyStartTick = gameTime;
+            this.modifyScenario = scenario;
+            this.modifyFingerprint = currentFingerprint;
+            this.modifyRank = RANK_NONE;
+            return true;
+        }
+
+        public byte finish(UUID playerUuid, long gameTime, int currentFingerprint, byte clientRank) {
+            if (this.modifyPlayer != null && playerUuid != null && !this.modifyPlayer.equals(playerUuid)) {
+                return RANK_NONE;
+            }
+            byte validated = validateModifyFinish(
+                    this.modifyPlayer,
+                    this.modifyStartTick,
+                    this.modifyScenario,
+                    this.modifyFingerprint,
+                    playerUuid,
+                    gameTime,
+                    currentFingerprint,
+                    clientRank
+            );
+            clearSession();
+            this.modifyRank = validated;
+            if (validated != RANK_NONE) {
+                this.modifyFingerprint = currentFingerprint;
+            }
+            return this.modifyRank;
+        }
+
+        private void clearSession() {
+            this.modifyPlayer = null;
+            this.modifyStartTick = -1L;
+            this.modifyScenario = ModifyScenario.NONE;
+        }
+
+        public byte getModifyRank() {
+            return modifyRank;
+        }
+
+        @Nullable
+        public UUID getModifyPlayer() {
+            return modifyPlayer;
+        }
+
+        public float getRepairFraction(ModifyScenario scenario) {
+            return ModifyScenario.repairFraction(scenario, this.modifyRank);
+        }
+    }
+
+    public void startModifySession(ServerPlayer player) {
+        if (this.level == null || this.level.isClientSide || player == null) return;
+        ItemStack slot0 = this.items.get(0);
+        ItemStack slot1 = this.items.get(1);
+        ModifyScenario scenario = ModifyScenario.detect(slot0, slot1, false);
+        if (scenario == ModifyScenario.NONE) return;
+        this.modifyPlayer = player.getUUID();
+        this.modifyStartTick = this.level.getGameTime();
+        this.modifyScenario = scenario;
+        this.modifyFingerprint = ModifyScenario.computeFingerprint(slot0, slot1);
+        this.modifyRank = RANK_NONE;
+    }
+
+    public void finishModifySession(ServerPlayer player, byte clientRank) {
+        if (this.level == null || this.level.isClientSide || player == null) return;
+        // Ignore foreign packets while another player owns an active session
+        if (this.modifyPlayer != null && !this.modifyPlayer.equals(player.getUUID())) {
+            return;
+        }
+        ItemStack slot0 = this.items.get(0);
+        ItemStack slot1 = this.items.get(1);
+        int currentFp = ModifyScenario.computeFingerprint(slot0, slot1);
+        byte validated = validateModifyFinish(
+                this.modifyPlayer,
+                this.modifyStartTick,
+                this.modifyScenario,
+                this.modifyFingerprint,
+                player.getUUID(),
+                this.level.getGameTime(),
+                currentFp,
+                clientRank
+        );
+        clearModifySession();
+        this.modifyRank = validated;
+        if (validated != RANK_NONE) {
+            this.modifyFingerprint = currentFp;
+        }
+        updateResult();
+        syncToClient();
     }
 
     private UUID stagedOwnerUuid = null;
@@ -504,6 +667,13 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
         ItemStack slot0 = this.items.get(0);
         ItemStack slot1 = this.items.get(1);
 
+        int currentFp = ModifyScenario.computeFingerprint(slot0, slot1);
+        if (currentFp != this.modifyFingerprint) {
+            clearModifySession();
+            this.modifyRank = RANK_NONE;
+            this.modifyFingerprint = currentFp;
+        }
+
         // Reset output if slot 0 is completely empty
         if (slot0.isEmpty()) {
             this.items.set(2, ItemStack.EMPTY);
@@ -551,7 +721,8 @@ public class ModificationStationBlockEntity extends BlockEntity implements World
                 newOutput = repaired;
             } else if (repairMaterial.getItem() == dev.itsrealperson.vision_goggles.registry.ModItems.ELECTRICAL_PARTS.get()) {
                 ItemStack repaired = repairGoggles.copy();
-                int repairAmt = Math.max(1, (int)(repaired.getMaxDamage() * 0.35f));
+                float fraction = ModifyScenario.repairFraction(ModifyScenario.REPAIR_ELECTRICAL, this.modifyRank);
+                int repairAmt = Math.max(1, (int)(repaired.getMaxDamage() * fraction));
                 repaired.setDamageValue(Math.max(0, repaired.getDamageValue() - repairAmt));
                 newOutput = repaired;
             }

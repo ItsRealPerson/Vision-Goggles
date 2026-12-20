@@ -363,5 +363,17 @@
   "subtitles.vision_goggles.minigame.pour_tick": "Dozowanie ładunku",
   "subtitles.vision_goggles.minigame.arc_spark": "Iskra przelania",
   "subtitles.vision_goggles.minigame.fuse_cut": "Przecięto przewód zapalnika",
-  "subtitles.vision_goggles.minigame.fuse_wrong": "Błędny przewód zapalnika"
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Błędny przewód zapalnika",
+  "gui.vision_goggles.modify.manual.button": "Manual Mode",
+  "gui.vision_goggles.modify.manual.tooltip": "Run PCB Thermal Diagnosis for a repair bonus (+35% -> +50%).",
+  "gui.vision_goggles.modify.manual.tooltip_disabled": "Place damaged goggles + Electrical Parts to enable manual diagnosis.",
+  "gui.vision_goggles.minigame.pcb.title": "PCB Thermal Diagnosis",
+  "gui.vision_goggles.minigame.pcb.hint": "Scan components and click the 3 overheated faults.",
+  "gui.vision_goggles.minigame.pcb.fault": "Fault!",
+  "gui.vision_goggles.minigame.pcb.healthy": "Healthy",
+  "gui.vision_goggles.minigame.pcb.found": "Faults:",
+  "gui.vision_goggles.minigame.pcb.fuses": "Fuses:",
+  "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSIS COMPLETE",
+  "gui.vision_goggles.minigame.pcb.reveal_bonus": "Repair Bonus:",
+  "subtitles.vision_goggles.minigame.scan_ping": "Thermal fault locked"
 }

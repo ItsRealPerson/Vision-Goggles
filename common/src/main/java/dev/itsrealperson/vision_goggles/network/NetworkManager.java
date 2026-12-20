@@ -21,6 +21,7 @@ public class NetworkManager {
         INSTANCE.register(OpenLuaScreenPacket.class, OpenLuaScreenPacket::encode, OpenLuaScreenPacket::new, OpenLuaScreenPacket::handle);
         INSTANCE.register(SelectVisionModePacket.class, SelectVisionModePacket::encode, SelectVisionModePacket::new, SelectVisionModePacket::handle);
         INSTANCE.register(AssembleBlueprintPacket.class, AssembleBlueprintPacket::encode, AssembleBlueprintPacket::new, AssembleBlueprintPacket::handle);
+        INSTANCE.register(ModifyMinigamePacket.class, ModifyMinigamePacket::encode, ModifyMinigamePacket::new, ModifyMinigamePacket::handle);
         INSTANCE.register(SyncLuaScriptsPacket.class, SyncLuaScriptsPacket::encode, SyncLuaScriptsPacket::new, SyncLuaScriptsPacket::handle);
         INSTANCE.register(UploadLuaScriptPacket.class, UploadLuaScriptPacket::encode, UploadLuaScriptPacket::new, UploadLuaScriptPacket::handle);
         INSTANCE.register(TacticalPingPacket.class, TacticalPingPacket::encode, TacticalPingPacket::new, TacticalPingPacket::handle);

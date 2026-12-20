@@ -363,5 +363,17 @@
   "subtitles.vision_goggles.minigame.pour_tick": "Dosificando carga",
   "subtitles.vision_goggles.minigame.arc_spark": "Chispa de derrame",
   "subtitles.vision_goggles.minigame.fuse_cut": "Cable de espoleta cortado",
-  "subtitles.vision_goggles.minigame.fuse_wrong": "Cable de espoleta incorrecto"
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Cable de espoleta incorrecto",
+  "gui.vision_goggles.modify.manual.button": "Modo manual",
+  "gui.vision_goggles.modify.manual.tooltip": "Ejecuta Diagnóstico de PCB para bono de reparación (+35% -> +50%).",
+  "gui.vision_goggles.modify.manual.tooltip_disabled": "Coloca gafas dañadas + Piezas Eléctricas para activar el diagnóstico manual.",
+  "gui.vision_goggles.minigame.pcb.title": "Diagnóstico Térmico de PCB",
+  "gui.vision_goggles.minigame.pcb.hint": "Escanea los componentes y haz clic en las 3 fallas calientes.",
+  "gui.vision_goggles.minigame.pcb.fault": "¡Falla!",
+  "gui.vision_goggles.minigame.pcb.healthy": "Sano",
+  "gui.vision_goggles.minigame.pcb.found": "Fallas:",
+  "gui.vision_goggles.minigame.pcb.fuses": "Fusibles:",
+  "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNÓSTICO COMPLETO",
+  "gui.vision_goggles.minigame.pcb.reveal_bonus": "Bono reparación:",
+  "subtitles.vision_goggles.minigame.scan_ping": "Falla térmica detectada"
 }

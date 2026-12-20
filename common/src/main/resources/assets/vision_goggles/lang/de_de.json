@@ -363,5 +363,17 @@
   "subtitles.vision_goggles.minigame.pour_tick": "Ladung wird dosiert",
   "subtitles.vision_goggles.minigame.arc_spark": "Überlauffunke",
   "subtitles.vision_goggles.minigame.fuse_cut": "Zünderdraht durchtrennt",
-  "subtitles.vision_goggles.minigame.fuse_wrong": "Falscher Zünderdraht"
+  "subtitles.vision_goggles.minigame.fuse_wrong": "Falscher Zünderdraht",
+  "gui.vision_goggles.modify.manual.button": "Manuell",
+  "gui.vision_goggles.modify.manual.tooltip": "PCB-Thermodiagnose für Reparaturbonus (+35% -> +50%).",
+  "gui.vision_goggles.modify.manual.tooltip_disabled": "Beschädigte Brille + Elektroteile einlegen.",
+  "gui.vision_goggles.minigame.pcb.title": "PCB-Thermodiagnose",
+  "gui.vision_goggles.minigame.pcb.hint": "Scanne Bauteile und klicke die 3 überhitzten Fehler an.",
+  "gui.vision_goggles.minigame.pcb.fault": "Fehler!",
+  "gui.vision_goggles.minigame.pcb.healthy": "Intakt",
+  "gui.vision_goggles.minigame.pcb.found": "Fehler:",
+  "gui.vision_goggles.minigame.pcb.fuses": "Sicherungen:",
+  "gui.vision_goggles.minigame.pcb.reveal_title": "DIAGNOSE ABGESCHLOSSEN",
+  "gui.vision_goggles.minigame.pcb.reveal_bonus": "Reparaturbonus:",
+  "subtitles.vision_goggles.minigame.scan_ping": "Wärmefehler erkannt"
 }

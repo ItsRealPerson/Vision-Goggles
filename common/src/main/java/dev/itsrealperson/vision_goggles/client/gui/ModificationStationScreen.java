@@ -4,10 +4,13 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.StationWorkAnimator;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.GoggleAssemblyMinigame;
+import dev.itsrealperson.vision_goggles.client.gui.minigame.PcbDiagnosisMinigame;
 import dev.itsrealperson.vision_goggles.client.gui.minigame.StationMinigame;
 import dev.itsrealperson.vision_goggles.menu.ModificationStationMenu;
 import dev.itsrealperson.vision_goggles.network.AssembleBlueprintPacket;
+import dev.itsrealperson.vision_goggles.network.ModifyMinigamePacket;
 import dev.itsrealperson.vision_goggles.network.NetworkManager;
+import dev.itsrealperson.vision_goggles.recipe.ModifyScenario;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import dev.itsrealperson.vision_core.client.gui.VisionGuiTheme;
@@ -38,6 +41,7 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     private Button btnAssembleTab;
     private Button btnModifyTab;
     private Button btnAssembleAction;
+    private Button btnManualModify;
     private int blueprintOffset = 0;
     private StationMinigame activeMinigame = null;
 
@@ -69,6 +73,9 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         );
         this.btnAssembleAction = this.addRenderableWidget(
                 new WorkstationButton(x + 6, y + 77, GUI_W - 12, 14, Component.translatable("gui.vision_goggles.button.assemble"), b -> onAssembleButtonPressed(), false)
+        );
+        this.btnManualModify = this.addRenderableWidget(
+                new WorkstationButton(x + 90, y + 27, 78, 12, Component.translatable("gui.vision_goggles.modify.manual.button"), b -> onManualModifyPressed(), false)
         );
         ensureActiveBlueprintVisible();
         updateButtonStates();
@@ -195,6 +202,35 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
         StationWorkAnimator.startLocalWork(this.menu.getStationPos());
     }
 
+    private ModifyScenario detectModifyScenario() {
+        ItemStack slot0 = this.menu.getStationContainer().getItem(0);
+        ItemStack slot1 = this.menu.getStationContainer().getItem(1);
+        return ModifyScenario.detect(slot0, slot1, false);
+    }
+
+    private void onManualModifyPressed() {
+        if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_MODIFY || isMinigameActive()) {
+            return;
+        }
+        if (detectModifyScenario() != ModifyScenario.REPAIR_ELECTRICAL) {
+            return;
+        }
+        NetworkManager.INSTANCE.sendToServer(
+                new ModifyMinigamePacket(this.menu.getStationPos(), ModifyMinigamePacket.Action.START, (byte) 0)
+        );
+        long seed = this.menu.getStationPos().asLong()
+                ^ ((this.minecraft != null && this.minecraft.level != null) ? this.minecraft.level.getGameTime() * 0x9E3779B97F4A7C15L : System.nanoTime());
+        PcbDiagnosisMinigame minigame = new PcbDiagnosisMinigame();
+        this.activeMinigame = minigame;
+        minigame.start(seed, () -> {
+            byte rank = minigame.getRankByte();
+            this.activeMinigame = null;
+            NetworkManager.INSTANCE.sendToServer(
+                    new ModifyMinigamePacket(this.menu.getStationPos(), ModifyMinigamePacket.Action.FINISH, rank)
+            );
+        });
+    }
+
     private void updateButtonStates() {
         boolean isAssemble = (this.menu.getCurrentTab() == ModificationStationMenu.TAB_ASSEMBLE);
         if (this.btnAssembleTab != null) this.btnAssembleTab.active = !isAssemble;
@@ -211,21 +247,39 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
                 this.btnAssembleAction.active = false;
             }
         }
+        if (this.btnManualModify != null) {
+            this.btnManualModify.visible = !isAssemble;
+            if (!isAssemble) {
+                this.btnManualModify.active = detectModifyScenario() == ModifyScenario.REPAIR_ELECTRICAL && !isMinigameActive();
+            } else {
+                this.btnManualModify.active = false;
+            }
+        }
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
         if (isMinigameActive()) {
-            ModificationStationBlockEntity station = getStation();
-            StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
-            List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
-            if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE
-                    || (station != null && station.isAssembling())
-                    || !StationBlueprints.areAllStaged(staged, bp)) {
-                this.activeMinigame.cancel();
-                this.activeMinigame = null;
+            if (this.activeMinigame instanceof GoggleAssemblyMinigame) {
+                ModificationStationBlockEntity station = getStation();
+                StationBlueprints.Blueprint bp = getSelectedBlueprint(station);
+                List<ItemStack> staged = (station != null) ? station.getStagedItems() : Collections.emptyList();
+                if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE
+                        || (station != null && station.isAssembling())
+                        || !StationBlueprints.areAllStaged(staged, bp)) {
+                    this.activeMinigame.cancel();
+                    this.activeMinigame = null;
+                }
+            } else if (this.activeMinigame instanceof PcbDiagnosisMinigame) {
+                if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_MODIFY
+                        || detectModifyScenario() != ModifyScenario.REPAIR_ELECTRICAL) {
+                    this.activeMinigame.cancel();
+                    this.activeMinigame = null;
+                }
             }
+        } else if (this.activeMinigame != null) {
+            this.activeMinigame = null;
         }
         updateButtonStates();
     }
@@ -528,6 +582,19 @@ public class ModificationStationScreen extends AbstractContainerScreen<Modificat
     }
 
     private void renderExtraTooltips(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+        if (this.menu.getCurrentTab() == ModificationStationMenu.TAB_MODIFY) {
+            if (this.btnManualModify != null && this.btnManualModify.visible
+                    && mouseX >= this.btnManualModify.getX()
+                    && mouseX < this.btnManualModify.getX() + this.btnManualModify.getWidth()
+                    && mouseY >= this.btnManualModify.getY()
+                    && mouseY < this.btnManualModify.getY() + this.btnManualModify.getHeight()) {
+                Component tip = this.btnManualModify.active
+                        ? Component.translatable("gui.vision_goggles.modify.manual.tooltip")
+                        : Component.translatable("gui.vision_goggles.modify.manual.tooltip_disabled");
+                guiGraphics.renderTooltip(this.font, tip, mouseX, mouseY);
+            }
+            return;
+        }
         if (this.menu.getCurrentTab() != ModificationStationMenu.TAB_ASSEMBLE) return;
         List<StationBlueprints.Blueprint> all = StationBlueprints.getAll();
         boolean paginated = isBlueprintRackPaginated(all.size());

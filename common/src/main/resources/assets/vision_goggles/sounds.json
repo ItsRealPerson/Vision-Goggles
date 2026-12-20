@@ -14,5 +14,6 @@
   "minigame.pour_tick":     { "subtitle": "subtitles.vision_goggles.minigame.pour_tick",     "sounds": [ { "name": "vision_goggles:minigame/pour_tick_1",     "stream": false }, { "name": "vision_goggles:minigame/pour_tick_2",     "stream": false } ] },
   "minigame.arc_spark":     { "subtitle": "subtitles.vision_goggles.minigame.arc_spark",     "sounds": [ { "name": "vision_goggles:minigame/arc_spark",       "stream": false } ] },
   "minigame.fuse_cut":      { "subtitle": "subtitles.vision_goggles.minigame.fuse_cut",      "sounds": [ { "name": "vision_goggles:minigame/fuse_cut_1",      "stream": false }, { "name": "vision_goggles:minigame/fuse_cut_2",      "stream": false } ] },
-  "minigame.fuse_wrong":    { "subtitle": "subtitles.vision_goggles.minigame.fuse_wrong",    "sounds": [ { "name": "vision_goggles:minigame/fuse_wrong",      "stream": false } ] }
+  "minigame.fuse_wrong":    { "subtitle": "subtitles.vision_goggles.minigame.fuse_wrong",    "sounds": [ { "name": "vision_goggles:minigame/fuse_wrong",      "stream": false } ] },
+  "minigame.scan_ping":     { "subtitle": "subtitles.vision_goggles.minigame.scan_ping",     "sounds": [ { "name": "vision_goggles:minigame/scan_ping_1",     "stream": false }, { "name": "vision_goggles:minigame/scan_ping_2",     "stream": false } ] }
 }
