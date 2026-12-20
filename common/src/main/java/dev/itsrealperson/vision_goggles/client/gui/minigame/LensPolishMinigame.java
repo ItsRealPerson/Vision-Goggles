@@ -740,8 +740,11 @@ public class LensPolishMinigame implements StationMinigame {
         update(dt);
         if (!active) return;
 
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 350);
+        try {
         // Dim backdrop behind modal
-        g.fill(0, 0, screenW, screenH, 0x88080A0E);
+        g.fill(0, 0, screenW, screenH, 0x900A0C0F);
 
         int mx = baseX + Math.round(shake.getOffsetX());
         int my = baseY + Math.round(shake.getOffsetY());
@@ -797,6 +800,9 @@ public class LensPolishMinigame implements StationMinigame {
             g.pose().scale(0.72f, 0.72f, 1.0f);
             int cancelW = font.width(cachedCancelHint);
             g.drawString(font, cachedCancelHint, -cancelW, 0, VisionGuiTheme.TEXT_MUTED, true);
+            g.pose().popPose();
+        }
+        } finally {
             g.pose().popPose();
         }
     }
