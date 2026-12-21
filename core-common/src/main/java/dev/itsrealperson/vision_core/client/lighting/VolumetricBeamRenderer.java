@@ -391,8 +391,12 @@ public final class VolumetricBeamRenderer {
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
 
             // --- PASS 2: Additive composite onto main framebuffer ---
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            if (prevDrawFbo == prevReadFbo) {
+                GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevDrawFbo);
+            } else {
+                GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+                GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            }
             GlStateManager._viewport(viewportBuf[0], viewportBuf[1], viewportBuf[2], viewportBuf[3]);
 
             GlStateManager._enableBlend();
@@ -408,8 +412,12 @@ public final class VolumetricBeamRenderer {
             // Restore 100% of OpenGL + Blaze3D GlStateManager state
             GlStateManager._glBindVertexArray(prevVao);
             GlStateManager._glUseProgram(prevProg);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            if (prevDrawFbo == prevReadFbo) {
+                GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevDrawFbo);
+            } else {
+                GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+                GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
+            }
             GlStateManager._viewport(viewportBuf[0], viewportBuf[1], viewportBuf[2], viewportBuf[3]);
             GlStateManager._activeTexture(GL13.GL_TEXTURE1);
             GlStateManager._bindTexture(prevTex1);

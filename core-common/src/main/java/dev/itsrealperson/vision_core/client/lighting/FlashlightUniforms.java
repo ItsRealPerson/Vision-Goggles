@@ -577,11 +577,7 @@ public class FlashlightUniforms {
         } catch (Throwable ignored) {
             return false;
         } finally {
-            if (prevActive >= GL13.GL_TEXTURE0 && prevActive < GL13.GL_TEXTURE0 + 12) {
-                GlStateManager._activeTexture(prevActive);
-            } else {
-                GL13.glActiveTexture(prevActive);
-            }
+            GL13.glActiveTexture(prevActive);
         }
     }
 
@@ -677,9 +673,8 @@ public class FlashlightUniforms {
         } finally {
             if (prevActive >= GL13.GL_TEXTURE0 && prevActive < GL13.GL_TEXTURE0 + 12) {
                 GlStateManager._activeTexture(prevActive);
-            } else {
-                GL13.glActiveTexture(prevActive);
             }
+            GL13.glActiveTexture(prevActive);
         }
     }
 
