@@ -10,7 +10,9 @@ architectury {
 
 allprojects {
     group = rootProject.maven_group
-    version = rootProject.mod_version
+    version = project.name.startsWith('core-')
+            ? rootProject.core_version
+            : rootProject.mod_version
 }
 
 subprojects {
