@@ -1,98 +1,46 @@
-# Vision Goggles – Roadmap Oficial y Checklist
+# Vision Goggles — Roadmap Oficial
 
-Este documento combina la visión pública del proyecto con los requisitos técnicos para cada fase. Ha sido revisado para **evitar la sobreingeniería**, manteniendo todas las funcionalidades clave.
-
----
-
-## v1.0.0 – Cimientos y HUD Vital (Fase 1)
-**Objetivo:** Refactorizar la arquitectura principal y entregar un HUD estable y funcional.
-
-### 🛠️ Tareas Técnicas
-- [x] **Refactorizar el renderizador (`VisionRenderer`):**
-    - [x] Desacoplar la lógica de shaders y GUI en `VisionShaderManager` y `VisionHUDOverlay`.
-    - [x] Implementar un sistema simple de widgets con `IHudModule`.
-    - [x] Eliminar Reflection; usar Mixins o Accessors seguros.
-- [x] **Actualización de Assets:**
-    - [x] Rediseñar texturas de Gafas Hidro y Bio.
-    - [x] Unificar el estilo visual de los módulos.
-    - [x] Actualizar la textura y modelo de la *Modification Station*.
-
-### ✨ Funcionalidades Incluidas
-- [x] **Módulo de Información Vital:** Coordenadas XYZ (Overworld/Nether), Saturación, Alerta de durabilidad baja.
-- [x] **Módulo de Entorno Básico:** Contador de oxígeno bajo el agua, overlay de daño en la lente.
-- [x] **Configuración:** Visuales del lado del cliente a través de Cloth Config.
+**Plataforma:** Minecraft `1.20.1` (`Forge` y `Fabric` vía Architectury) | [English Version](ROADMAP.md)
 
 ---
 
-## v1.1.0 – Backend, Seguridad y Estabilidad (Fase 2a)
-**Objetivo:** Eliminar deuda técnica del servidor, asegurar el multijugador e implementar iluminación confiable.
+## v1.0.0 — Cimientos y HUD Base (Completado)
 
-### 🛠️ Tareas Técnicas
-- [x] **Refactorización de `ModularGogglesItem`:**
-    - [x] Migrar NBT de `String` a `ResourceLocation`.
-    - [x] Implementar un `IPowerSourceModule` simple para solar/batería.
-- [x] **Refactorización de la *Modification Station*:**
-    - [x] Mover crafteo fuera de `tick()`, prevenir dupeo con tolvas, centralizar lógica de instalación.
-- [x] **Configuración:** Separar configuración Cliente/Común; solo Admin/OP puede sincronizar cambios de balance.
+- [x] Refactor inicial del renderizador separando shaders (`VisionShaderManager`) y overlays (`VisionHUDOverlay` + `IHudModule`).
+- [x] Primeras gafas especializadas y modulares, Estación de Modificación base y configuración de cliente vía Cloth Config.
+- [x] Base multi-loader en Architectury (`Forge` + `Fabric`, Java 17) con soporte obligatorio de Curios / Accessories y configuración dividida cliente/servidor.
 
 ---
 
-## v1.2.0 – Balance, Restricciones y Dependencias (Fase 2b)
-**Objetivo:** Aplicar reglas de juego, progresión y dependencias de plataforma.
+## v2.0.0 + Vision Core 1.0.0 — Release Actual (Completado)
 
-### ✨ Funcionalidades y Reglas
-- [ ] **Sistema de slots:** Especializadas (1), Modulares (2), Pro (4).
-- [ ] **Dependencias:** Curios (Forge) y Accessories (Fabric) obligatorios.
-- [ ] **Incompatibilidades:** Bloquear Solar en Hidro, Solar/Batería en Bio, evitar sensores incompatibles (NVG + Térmico).
-- [ ] **Energía:** Drenaje pasivo en standby, penalización solar por durabilidad.
-
----
-
-## v1.3.0 – Navegación Avanzada e Inmersión (Fin de Fases 1 y 2)
-**Objetivo:** Pulir el HUD 2D y el feedback de audio.
-
-- [ ] **Elytra HUD:** Altitud, Velocidad, Pitch.
-- [ ] **Audio:** Zumbido de Visión Nocturna, Alerta de oxígeno, Sonido de apagado.
-- [ ] **Finalización:** Sin más cambios en la arquitectura 2D.
+- [x] **Separación Modular (`Vision Core 1.0.0`) y API Pública:** Motor compartido extraído a `vision_core` (`1.0.0`) con `VisionCoreAPI` / `VisionCoreClientAPI` y `VisionGogglesAPI` / `VisionGogglesClientAPI` (incluyendo tablas Lua seguras frente a relocación y motores de humo 3D / CCTV remoto).
+- [x] **Modelos 3D Tri-Lens, Huesos Dinámicos y Animaciones:** 6 modelos GeckoLib 4 Tri-Lens (`64×64`) con piezas modulares dinámicas por NBT, animaciones 1P/3P de equipado y visor, y **Rueda Radial Táctica** (`Mantener N`).
+- [x] **Iluminación Dinámica y Sombras en Tiempo Real:** Hasta **128 luces dinámicas**, **24 conos volumétricos** y **atlas de sombras 4×4 (16 sombras reales)** compatibles con Vanilla, Embeddium, Sodium y Xenon, además de Linterna Táctica de 4 modos (Estrobo `10 Hz`) y API de faros de vehículos.
+- [x] **Estación de Modificación 2.0, Minijuegos y Contenido:** Rediseño `1:1` Jappa, **minijuegos de ensamblaje** (`S/A/B/C` y mecánicas pluggables `ORDNANCE` / `CAMERA` / `ANTENNA`), **Modo Manual de reparación** opcional (diagnóstico PCB y Pulido de Lente), **21 SFX**, integración **JEI**, **6 Advancements**, **Manual Táctico de Campo** y **16 idiomas**.
+- [x] **Modos de Visión y HUD Renovados:**
+  - **Visión Nocturna** 100% cliente con Fósforo Verde (`P43`) y **Blanco (`P45`)**, glare, interferencia EMP y cortocircuito bajo el agua.
+  - **Visión Térmica FLIR** aislada con FBO `ThermalMask` sin X-Ray, aislamiento térmico por tiers en armaduras Vanilla y calor progresivo de cañón.
+  - **Suite Táctica `HYDRO`** (rebreather `2× O2`, propulsión `+20%`, minado subacuático, niebla por profundidad) y **Elytra HUD**.
+- [x] **Pings Tácticos 3D y Canales de Escuadrón:** Marcado 3D (`G`) compartido por escuadrones vía `/vg channel`, **FTB Teams** y **Open Parties and Claims (OPAC)**.
+- [x] **Sandbox LuaJ 3.0.1 Endurecido:** Motor reubicado con protección ReDoS/OOM, **6 scripts tácticos incluidos** y sincronización servidor→cliente con `/vg upload`.
+- [x] **Ecosistema de Addons Oficiales:** Lanzado junto a **Vision Tactical: EagleEye & Drones** y **Vision Tactical: IR & Ballistics**.
 
 ---
 
-## v2.0.0 – Renderizado 3D y Óptica Avanzada Experimental (Fase 3)
-**Objetivo:** Introducir renderizado 3D de forma segura, añadir overlays técnicos e implementar efectos visuales complejos.
+## Descartado / Reemplazado
 
-- [x] **Infraestructura 3D:** Pipeline simple del lado del cliente específico para el mod.
-- [x] **Módulo de Seguridad de Spawn:** Overlay de niveles de luz con tecla dedicada (Radio: 32 bloques).
-- [x] **Módulo Visor de Chunks:** Renderiza los bordes de los chunks dinámicamente (similar a F3+G).
-- [x] **Gestión de overlays:** Sistema de prioridad simple para información 3D.
-- [x] **Shaders:** Interferencia térmica (Nether), deslumbramiento/ceguera para NVG.
-- [x] **Compatibilidad:** Asegurar funcionamiento con Sodium/Iris sin romper nada. Evitar crear APIs abstractas o registros genéricos.
+- ~~Prohibir NVG + Térmico en las mismas gafas~~ → Reemplazado por el diseño de **Gafas Modulares / Pro Modulares** con cambio de modo en la Rueda Radial.
+- ~~Módulo de Seguridad de Spawn y Visor de Chunks hardware~~ → Reemplazado por el enfoque táctico y **scripts HUD programables en Lua**.
+- ~~Temas hardcoded del HUD (Retro / Cyber / Rusty)~~ → Reemplazado por **HUDs programables en Lua**.
+- ~~Lentes teñibles cosméticos~~ → Reemplazado por el selector **P43 / P45** y la identidad visual diferenciada por variante 3D.
 
 ---
 
-## v3.0.0 – Integración con el Mundo (Fase 4a)
-**Objetivo:** Integrar el mod de forma natural en Minecraft.
+## Futuro (`v2.1+` / `v3.0`)
 
-- [ ] **Aldeano Óptico:** Profesión, estación de trabajo, comercios.
-- [ ] **Botín estructural:** Ancient Cities, Bastiones, Minas.
-
----
-
-## v3.1.0 – Estética y Personalización (Fase 4b)
-**Objetivo:** Personalización estética para jugadores.
-
-- [ ] **Cosmética:** Lentes teñibles.
-- [ ] **Temas del HUD:** Retro, Cyber, Rusty. Usar temas predefinidos, sin motores complejos.
-
----
-
-## v3.2.0 – Ecosistema y Finalización (Fase 4c)
-**Objetivo:** Asegurar compatibilidad y finalizar funciones.
-
-- [ ] **Compatibilidad:** Soporte FE/Energy (Mekanism, Create).
-- [ ] **Integración:** JEI / REI plugins.
-- [ ] **Progresión:** Logros y balance final.
-
----
-
-## Principio del Roadmap
-> **Regla:** Si no se necesita ahora, no lo abstraigas. Cada versión debe ser entregable y centrada en Vision Goggles, no en un framework genérico.
+- [ ] **Botín Táctico en Estructuras:** Loot raro en *Ancient Cities*, *Bastions* y *Mineshafts*.
+- [ ] **Aldeano Técnico / Óptico *(opcional)*:** Intercambios dedicados para componentes tácticos y planos.
+- [ ] **Soporte FE / Energy:** Recarga compatible con Mekanism, Create y Thermal.
+- [ ] **Compatibilidad REI / EMI:** Soporte adicional de visores de recetas junto a JEI.
+- [ ] **Port a Minecraft 1.21.1+:** Migración moderna a NeoForge y Fabric (Data Components y pipeline de render actualizado).
