@@ -8,6 +8,7 @@ modId = "vision_core"
 version = "${version}"
 displayName = "Vision Core"
 displayURL = "https://github.com/ItsRealPerson/Vision-Goggles"
+logoFile = "icon.png"
 authors = "ItsRealPerson"
 description = '''
 Shared optical, shader, dynamic lighting, and scripting runtime library for Vision Goggles and satellite addons.
