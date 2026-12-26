@@ -1,8 +1,8 @@
 🌐 **Español** | [English](API-EN)
 
 > [!IMPORTANT]
-> **Rama `refactor/vision-core-split` (`vision_core` 2.0.0 + `vision_goggles` 2.0.0)**
-> Esta documentación corresponde a la nueva arquitectura modular de la rama **`refactor/vision-core-split`**, donde el motor gráfico, iluminación dinámica, humo volumétrico 3D, CCTV remoto y sandbox LuaJ viven en **`vision_core`** (independiente), mientras que las gafas, módulos, batería, visión térmica y HUD permanecen en **`vision_goggles`**.
+> **Rama `1.20.1` (`vision_core` 1.0.0 + `vision_goggles` 2.0.0)**
+> Esta documentación corresponde a la arquitectura modular de la rama de release **`1.20.1`**, donde el motor gráfico, iluminación dinámica, humo volumétrico 3D, CCTV remoto y sandbox LuaJ viven en **`vision_core`** (independiente), mientras que las gafas, módulos, batería, visión térmica y HUD permanecen en **`vision_goggles`**.
 
 # Vision Core & Vision Goggles — Documentación de la API (v2.0.0)
 
@@ -27,12 +27,12 @@ Referencia técnica para creadores de addons y mods satélites en **Minecraft 1.
 
 ## 1. Instalación en Gradle y Descriptores
 
-Publica ambos artefactos en `mavenLocal()` ejecutando `./gradlew build publishToMavenLocal` en la rama `refactor/vision-core-split`.
+Publica ambos artefactos en `mavenLocal()` ejecutando `./gradlew build publishToMavenLocal` en la rama `1.20.1`.
 
-- **Requisitos:** Minecraft `1.20.1`, Java `17`, Forge `47.4.16+` / Fabric Loader `0.18.4+` (Architectury `9.2.14`).
-- **Coordenadas Maven (`dev.itsrealperson`, versión `2.0.0`):**
-  - Solo motor gráfico/luces/humo/CCTV/Lua: `vision-core-common:2.0.0` (no requiere `vision_goggles`).
-  - Motor + Gafas/Térmica/EMP/HUD: `vision-core-common:2.0.0` + `vision-goggles-common:2.0.0`.
+- **Requisitos:** Minecraft `1.20.1`, Java `17`, Forge `47.4.16+` / Fabric Loader `0.15.0+` (Architectury `9.2.14`).
+- **Coordenadas Maven (`dev.itsrealperson`):**
+  - Solo motor gráfico/luces/humo/CCTV/Lua: `vision-core-common:1.0.0` (no requiere `vision_goggles`).
+  - Motor + Gafas/Térmica/EMP/HUD: `vision-core-common:1.0.0` + `vision-goggles-common:2.0.0`.
 
 ### `common/build.gradle`
 
@@ -41,7 +41,7 @@ repositories { mavenLocal() }
 
 dependencies {
     // Opción A: Solo motor Vision Core (vehículos, humo 3D, CCTV, luces dinámicas, Lua)
-    modCompileOnly "dev.itsrealperson:vision-core-common:2.0.0"
+    modCompileOnly "dev.itsrealperson:vision-core-common:1.0.0"
 
     // Opción B: Añadir además Vision Goggles (gafas, módulos, batería, térmica, EMP, HUD)
     modCompileOnly "dev.itsrealperson:vision-goggles-common:2.0.0"
@@ -55,7 +55,7 @@ dependencies {
 [[dependencies.mi_addon]]
     modId = "vision_core"
     mandatory = true
-    versionRange = "[2.0.0,)"
+    versionRange = "[1.0.0,)"
     ordering = "AFTER"
     side = "BOTH"
 ```
@@ -63,7 +63,7 @@ dependencies {
 ```json
 // fabric.mod.json (añade "vision_goggles": ">=2.0.0" solo si usas el Módulo 2)
 "depends": {
-  "vision_core": ">=2.0.0"
+  "vision_core": ">=1.0.0"
 }
 ```
 
