@@ -1,6 +1,7 @@
 # Vision Goggles — Minecraft 1.20.1 (v2.0.0)
 
-**Platform:** Minecraft `1.20.1` (`Forge` & `Fabric` via Architectury) | **Java:** `17`
+**Platform:** Minecraft `1.20.1` (`Forge` & `Fabric` via Architectury) | **Java:** `17`  
+**Official Downloads:** [Modrinth](https://modrinth.com/mod/vision-goggles) | [CurseForge (Official)](https://www.curseforge.com/minecraft/mc-mods/vision-goggles-was-taken/)
 
 Vision Goggles 2.0.0 is a tactical optics and lighting mod featuring custom GLSL post-processing shaders, 3D GeckoLib 4 Tri-Lens goggles with first- and third-person visor animations, an interactive 3D Modification Station, a dynamic Tactical Flashlight with real-time shadows (Vanilla, Sodium & Embeddium), and a sandboxed LuaJ 3.0.1 HUD/AR scripting engine.
 
