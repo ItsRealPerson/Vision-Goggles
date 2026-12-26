@@ -25,12 +25,20 @@ public class GogglesStatusModule implements IHudModule {
         if (nbt == null) return;
 
         // 1. Renderizar Modo de Visión Actual (Arriba a la Derecha)
-        int modeId = nbt.getInt(ModConstants.TAG_MODE);
+        boolean isServerActive = nbt.getBoolean(ModConstants.TAG_ACTIVE);
+        int modeId = nbt.contains(ModConstants.TAG_MODE) ? nbt.getInt(ModConstants.TAG_MODE) : -1;
         VisionMode mode = VisionMode.byId(modeId);
-        if (mode != null) {
+        
+        boolean showMode = isServerActive && mode != null;
+        if (showMode && goggles.getItem() instanceof dev.itsrealperson.vision_goggles.item.ModularGogglesItem modular) {
+            showMode = modular.getModes(goggles).contains(mode);
+        }
+
+        if (showMode) {
             Component modeName = mode.getDisplayName();
-            int xMode = width - mc.font.width(modeName) - 5;
-            gui.drawString(mc.font, modeName.getVisualOrderText(), xMode, 5, 0xFFAAAAAA, true);
+            int xMode = width - mc.font.width(modeName) - 8;
+            int yMode = height - 15; // Posición abajo a la derecha
+            gui.drawString(mc.font, modeName.getVisualOrderText(), xMode, yMode, 0xFFAAAAAA, true);
         }
 
         // 2. Renderizar Batería (Lógica original recuperada)

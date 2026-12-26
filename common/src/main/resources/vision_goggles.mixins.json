@@ -1,17 +1,28 @@
 {
   "required": true,
+  "minVersion": "0.8",
   "package": "dev.itsrealperson.vision_goggles.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "vision_goggles.refmap.json",
   "mixins": [
+    "ItemStackMixin",
+    "MixinPlayer"
   ],
   "client": [
-    "client.MixinFogRenderer",
     "client.MixinLevelRenderer",
+    "client.MixinLivingEntity",
+    "client.MixinItemInHandRenderer",
     "client.MixinGameRenderer",
     "client.MixinMinecraft",
+    "client.MixinMouseHandler",
     "client.GameRendererAccessor",
-    "client.PostChainAccessor"
+    "client.KeyMappingAccessor",
+    "client.PostChainAccessor",
+    "client.MixinFogRenderer",
+    "client.MixinClientPacketListener",
+    "client.MixinClientLevel",
+    "client.MixinSoundEngine",
+    "client.MixinHumanoidModel"
   ],
   "injectors": {
     "defaultRequire": 1

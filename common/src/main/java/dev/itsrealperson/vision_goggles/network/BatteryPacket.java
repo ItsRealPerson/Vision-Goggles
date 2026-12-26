@@ -1,18 +1,20 @@
 package dev.itsrealperson.vision_goggles.network;
 
 import dev.architectury.networking.NetworkManager;
+import dev.itsrealperson.vision_goggles.item.BatteryItem;
+import dev.itsrealperson.vision_goggles.item.BatteryItem.RechargeTargetInfo;
+import dev.itsrealperson.vision_goggles.item.BatteryItem.TargetType;
+import dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem;
+import dev.itsrealperson.vision_goggles.registry.ModSounds;
 import dev.itsrealperson.vision_goggles.util.ModConfig;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
-import dev.itsrealperson.vision_goggles.util.PlatformMethods;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.function.Supplier;
-
-import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
-import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 
 public class BatteryPacket {
     public BatteryPacket() {}
@@ -25,47 +27,72 @@ public class BatteryPacket {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
             if (player == null) return;
 
-            ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
-            if (helmet.isEmpty() || !(helmet.getItem() instanceof VisionGogglesItem goggles)) return;
-
-            float max = (float) goggles.getBatteryCapacity();
-            if (goggles instanceof ModularGogglesItem modular) {
-                max = (float) modular.getBatteryCapacity(helmet);
+            RechargeTargetInfo target = BatteryItem.resolveTarget(player);
+            if (!target.canCharge()) {
+                rechargeWithStack(player, ItemStack.EMPTY, true);
+                return;
             }
 
-            CompoundTag nbt = helmet.getOrCreateTag();
-            float current = nbt.getFloat(ModConstants.TAG_BATTERY);
-            
-            if (current < max) {
-                boolean batteryFound = false;
-                float chargeAmount = 0.0f;
-                ItemStack batteryStack = ItemStack.EMPTY;
-                
-                ItemStack handStack = player.getMainHandItem();
-                if (ModConfig.getBatteryCharge(handStack) > 0) {
-                    batteryStack = handStack;
-                    chargeAmount = ModConfig.getBatteryCharge(handStack);
-                    batteryFound = true;
-                } else {
-                    ItemStack offHandStack = player.getOffhandItem();
-                    if (ModConfig.getBatteryCharge(offHandStack) > 0) {
-                        batteryStack = offHandStack;
-                        chargeAmount = ModConfig.getBatteryCharge(offHandStack);
-                        batteryFound = true;
-                    }
-                }
-
-                if (batteryFound && !batteryStack.isEmpty()) {
-                    if (!player.getAbilities().instabuild) {
-                        batteryStack.shrink(1);
-                    }
-                    
-                    // Recharge 50% of the CURRENT max capacity
-                    float news = Math.min(max, current + (max * chargeAmount));
-                    nbt.putFloat(ModConstants.TAG_BATTERY, news);
-                    player.containerMenu.broadcastChanges();
-                }
-            }
+            ItemStack batteryStack = findBattery(player);
+            rechargeWithStack(player, batteryStack, true);
         });
+    }
+
+    public static boolean rechargeWithStack(ServerPlayer player, ItemStack batteryStack, boolean notifyIfNotNeeded) {
+        if (player == null) return false;
+
+        RechargeTargetInfo target = BatteryItem.resolveTarget(player);
+        if (!target.canCharge()) {
+            if (notifyIfNotNeeded) {
+                if (target.type != TargetType.NONE && !target.stack.isEmpty()) {
+                    Component targetName = Component.translatable(target.stack.getDescriptionId());
+                    player.displayClientMessage(Component.translatable("message.vision_goggles.target_full", targetName), true);
+                } else {
+                    player.displayClientMessage(Component.translatable("message.vision_goggles.no_rechargeable"), true);
+                }
+            }
+            return false;
+        }
+
+        if (batteryStack.isEmpty() || ModConfig.getBatteryCharge(batteryStack) <= 0) {
+            player.displayClientMessage(Component.translatable("message.vision_goggles.no_batteries"), true);
+            player.level().playSound(null, player.blockPosition(), ModSounds.BLIP.get(), SoundSource.PLAYERS, 0.4f, 0.6f);
+            return false;
+        }
+
+        float chargeAmount = ModConfig.getBatteryCharge(batteryStack);
+        if (!player.getAbilities().instabuild) {
+            batteryStack.shrink(1);
+        }
+        float news = Math.min(target.max, target.current + (target.max * chargeAmount));
+        if (target.type == TargetType.FLASHLIGHT) {
+            TacticalFlashlightItem.setBattery(target.stack, news);
+            dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayer(player, new BatterySyncPacket(news, true));
+        } else {
+            target.stack.getOrCreateTag().putFloat(ModConstants.TAG_BATTERY, news);
+            target.stack.getOrCreateTag().putFloat(ModConstants.TAG_LAST_SYNC, news);
+            dev.itsrealperson.vision_goggles.network.NetworkManager.INSTANCE.sendToPlayer(player, new BatterySyncPacket(news, false));
+        }
+
+        Component targetName = Component.translatable(target.stack.getDescriptionId());
+        int pct = (int) Math.round((news / target.max) * 100.0);
+        player.level().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_IRON, SoundSource.PLAYERS, 0.8f, 1.3f);
+        player.level().playSound(null, player.blockPosition(), ModSounds.BLIP.get(), SoundSource.PLAYERS, 0.6f, 1.4f);
+        player.displayClientMessage(Component.translatable("message.vision_goggles.recharged_named", targetName, pct), true);
+        player.containerMenu.broadcastChanges();
+        return true;
+    }
+
+    private static ItemStack findBattery(ServerPlayer player) {
+        // 1. Check hands
+        ItemStack handStack = player.getMainHandItem();
+        if (ModConfig.getBatteryCharge(handStack) > 0) return handStack;
+        ItemStack offHandStack = player.getOffhandItem();
+        if (ModConfig.getBatteryCharge(offHandStack) > 0) return offHandStack;
+        // 2. Check full inventory
+        for (ItemStack stack : player.getInventory().items) {
+            if (ModConfig.getBatteryCharge(stack) > 0) return stack;
+        }
+        return ItemStack.EMPTY;
     }
 }

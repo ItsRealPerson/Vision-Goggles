@@ -1,22 +1,24 @@
 {
     "blend": {
         "func": "add",
-        "srcrgb": "one",
-        "dstrgb": "zero",
-        "srcalpha": "one",
-        "dstalpha": "zero"
+        "srcrgb": "1",
+        "dstrgb": "0"
     },
-    "vertex": "vision_goggles:flashlight",
+    "vertex": "sobel",
     "fragment": "vision_goggles:flashlight",
     "attributes": [ "Position" ],
-    "samplers": [
-        { "name": "DiffuseSampler" }
-    ],
+    "samplers": [ { "name": "DiffuseSampler" } ],
     "uniforms": [
         { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
-        { "name": "InSize",  "type": "float",     "count": 2,  "values": [ 1.0, 1.0 ] },
-        { "name": "OutSize", "type": "float",     "count": 2,  "values": [ 1.0, 1.0 ] },
+        { "name": "InSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+        { "name": "OutSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+        { "name": "time", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "battery", "type": "float", "count": 1, "values": [ 1.0 ] },
         { "name": "AspectRatio", "type": "float", "count": 1, "values": [ 1.0 ] },
-        { "name": "FlashlightActive", "type": "float", "count": 1, "values": [ 0.0 ] }
+        { "name": "FlashlightMode", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "u_DSPActive", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "IrisActive", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "BeamDistance", "type": "float", "count": 1, "values": [ 16.0 ] },
+        { "name": "StrobeFactor", "type": "float", "count": 1, "values": [ 1.0 ] }
     ]
 }

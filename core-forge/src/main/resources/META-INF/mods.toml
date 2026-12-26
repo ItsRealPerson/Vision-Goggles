@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "GNU GPL 3.0"
+issueTrackerURL = "https://github.com/ItsRealPerson/Vision-Goggles/issues"
+
+[[mods]]
+modId = "vision_core"
+version = "${version}"
+displayName = "Vision Core"
+displayURL = "https://github.com/ItsRealPerson/Vision-Goggles"
+logoFile = "icon.png"
+authors = "ItsRealPerson"
+description = '''
+Shared optical, shader, dynamic lighting, and scripting runtime library for Vision Goggles and satellite addons.
+'''
+
+[[dependencies.vision_core]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.vision_core]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.vision_core]]
+modId = "architectury"
+mandatory = true
+versionRange = "[9.2.14,)"
+ordering = "AFTER"
+side = "BOTH"

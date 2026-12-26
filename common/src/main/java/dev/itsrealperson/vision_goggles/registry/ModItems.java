@@ -20,7 +20,7 @@ public class ModItems {
             () -> new VisionGogglesItem(ModConfig::getNvgDuration, VisionMode.NIGHT_VISION));
 
     public static final RegistrySupplier<Item> THERMAL_GOGGLES = ITEMS.register("thermal_goggles",
-            () -> new VisionGogglesItem(ModConfig::getThermalDuration, VisionMode.THERMAL, VisionMode.NIGHT_VISION));
+            () -> new VisionGogglesItem(ModConfig::getThermalDuration, VisionMode.THERMAL));
 
     public static final RegistrySupplier<Item> HYDRO_GOGGLES = ITEMS.register("hydro_goggles",
             () -> new VisionGogglesItem(ModConfig::getHydroDuration, VisionMode.HYDRO));
@@ -59,21 +59,46 @@ public class ModItems {
     
     public static final RegistrySupplier<Item> SONAR_MODULE = ITEMS.register("sonar_module",
             () -> new Item(new Item.Properties().stacksTo(1)));
-
-    public static final RegistrySupplier<Item> VITAL_INFO_MODULE = ITEMS.register("vital_info_module",
-            () -> new Item(new Item.Properties().stacksTo(1)));
-
+            
     public static final RegistrySupplier<Item> FLASHLIGHT_MODULE = ITEMS.register("flashlight_module",
             () -> new Item(new Item.Properties().stacksTo(1)));
-
-    public static final RegistrySupplier<Item> ENVIRONMENT_MODULE = ITEMS.register("environment_module",
-            () -> new Item(new Item.Properties().stacksTo(1)));
+            
+    public static final RegistrySupplier<Item> TACTICAL_FLASHLIGHT = ITEMS.register("tactical_flashlight",
+            () -> new dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem(new Item.Properties().stacksTo(1)));
 
     public static final RegistrySupplier<Item> MODIFICATION_STATION = ITEMS.register("modification_station",
             () -> new net.minecraft.world.item.BlockItem(ModBlocks.MODIFICATION_STATION.get(), new Item.Properties()));
 
     public static final RegistrySupplier<Item> NVG_BATTERY = ITEMS.register("nvg_battery",
             () -> new BatteryItem(new Item.Properties().stacksTo(16)));
+
+    public static final RegistrySupplier<Item> PROGRAMMABLE_MODULE = ITEMS.register("programmable_module",
+            () -> new dev.itsrealperson.vision_goggles.item.ProgrammableModuleItem());
+
+    public static final RegistrySupplier<Item> INSTALLATION_SCRIPT = ITEMS.register("installation_script",
+            () -> new dev.itsrealperson.vision_goggles.item.InstallationScriptItem());
+
+    // Tactical Engineering Manufacturing System (TEMS)
+    public static final RegistrySupplier<Item> OPTICAL_LENS = ITEMS.register("optical_lens",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> TACTICAL_FRAME = ITEMS.register("tactical_frame",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> FLASHLIGHT_BODY = ITEMS.register("flashlight_body",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> TACTICAL_PROCESSOR = ITEMS.register("tactical_processor",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> THERMAL_CORE = ITEMS.register("thermal_core",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> LIFESIGN_SENSOR = ITEMS.register("lifesign_sensor",
+            () -> new Item(new Item.Properties()));
+
+    public static final RegistrySupplier<Item> TACTICAL_MANUAL = ITEMS.register("tactical_manual",
+            () -> new dev.itsrealperson.vision_goggles.item.TacticalManualItem());
 
     public static void register() {
         ITEMS.register();

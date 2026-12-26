@@ -9,6 +9,7 @@ pluginManagement {
 
 rootProject.name = 'vision_goggles'
 
+include("core-common", "core-forge", "core-fabric")
 include 'common'
 include 'fabric'
 include 'forge'

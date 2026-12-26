@@ -12,13 +12,6 @@ public class ModKeyMappings {
             "key.categories.vision_goggles"
     );
 
-    public static final KeyMapping switchModeKey = new KeyMapping(
-            "key.vision_goggles.switch",
-            InputConstants.Type.KEYSYM,
-            InputConstants.KEY_M,
-            "key.categories.vision_goggles"
-    );
-
     public static final KeyMapping zoomKey = new KeyMapping(
             "key.vision_goggles.zoom",
             InputConstants.Type.KEYSYM,
@@ -26,11 +19,40 @@ public class ModKeyMappings {
             "key.categories.vision_goggles"
     );
 
-    public static void init() {
+    public static final KeyMapping toggleFlashlightKey = new KeyMapping(
+            "key.vision_goggles.toggle_flashlight",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_L,
+            "key.categories.vision_goggles"
+    );
+
+    public static final KeyMapping cycleFlashlightModeKey = new KeyMapping(
+            "key.vision_goggles.cycle_flashlight_mode",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_K,
+            "key.categories.vision_goggles"
+    );
+
+    public static final KeyMapping markTargetKey = new KeyMapping(
+            "key.vision_goggles.mark_target",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_G,
+            "key.categories.vision_goggles"
+    );
+
+    private static boolean initialized = false;
+
+    public static synchronized void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
         try {
             KeyMappingRegistry.register(toggleGrayscaleKey);
-            KeyMappingRegistry.register(switchModeKey);
             KeyMappingRegistry.register(zoomKey);
+            KeyMappingRegistry.register(toggleFlashlightKey);
+            KeyMappingRegistry.register(cycleFlashlightModeKey);
+            KeyMappingRegistry.register(markTargetKey);
         } catch (Exception e) {
             // Log or ignore if already registered
         }

@@ -16,6 +16,14 @@
         { "name": "time", "type": "float", "count": 1, "values": [ 0.0 ] },
         { "name": "battery", "type": "float", "count": 1, "values": [ 1.0 ] },
         { "name": "colorFilter", "type": "float", "count": 3, "values": [ 0.05, 1.0, 0.05 ] },
-        { "name": "focus", "type": "float", "count": 1, "values": [ 0.0 ] }
+        { "name": "focus", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Glare", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "AspectRatio", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "ScopeRadius", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "ScopeCenter", "type": "float", "count": 2, "values": [ 0.5, 0.5 ] },
+        { "name": "ScopeRadiusUV", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "ScopeOuterDim", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "GogglesOuterMode", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "u_DSPActive", "type": "float", "count": 1, "values": [ 0.0 ] }
     ]
 }

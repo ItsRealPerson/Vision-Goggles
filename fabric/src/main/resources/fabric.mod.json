@@ -3,12 +3,14 @@
   "id": "vision_goggles",
   "version": "${version}",
   "name": "Vision Goggles",
-  "description": "",
+  "description": "Tactical Night Vision, Thermal, Biometric, and Hydro goggles with modular upgrades, dynamic flashlights, and programmable Lua HUD scripts.",
   "authors": [
     "ItsRealPerson"
   ],
   "contact": {
-    "homepage": ""
+    "homepage": "https://github.com/ItsRealPerson/Vision-Goggles",
+    "sources": "https://github.com/ItsRealPerson/Vision-Goggles",
+    "issues": "https://github.com/ItsRealPerson/Vision-Goggles/issues"
   },
   "license": "GPL-3.0",
   "icon": "icon.png",
@@ -22,19 +24,24 @@
     ],
     "modmenu": [
       "dev.itsrealperson.vision_goggles.fabric.client.ModMenuIntegration"
+    ],
+    "jei_mod_plugin": [
+      "dev.itsrealperson.vision_goggles.fabric.compat.jei.VisionGogglesJeiFabricPlugin"
     ]
   },
   "depends": {
-    "fabricloader": ">=0.18.4",
+    "fabricloader": ">=0.15.0",
     "minecraft": "~1.20.1",
     "java": ">=17",
     "architectury": ">=9.2.14",
-    "fabric-api": "*"
+    "vision_core": ">=1.0.0",
+    "fabric-api": "*",
+    "accessories": "*",
+    "cloth-config": "*",
+    "geckolib": ">=4.4"
   },
   "mixins": [
-    "vision_goggles.mixins.json"
-  ],
-  "suggests": {
-    "another-mod": "*"
-  }
+    "vision_goggles.mixins.json",
+    "vision_goggles-fabric.mixins.json"
+  ]
 }

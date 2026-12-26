@@ -1,15 +1,22 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
-#issueTrackerURL = ""
+issueTrackerURL = "https://github.com/ItsRealPerson/Vision-Goggles/issues"
 license = "GNU GPL 3.0"
+
+[[mixins]]
+config = "vision_goggles.mixins.json"
+
+[[mixins]]
+config = "vision_goggles.forge.mixins.json"
 
 [[mods]]
 modId = "vision_goggles"
 version = "${version}"
 displayName = "Vision Goggles"
+displayURL = "https://github.com/ItsRealPerson/Vision-Goggles"
 authors = "ItsRealPerson"
 description = '''
-
+Tactical Night Vision, Thermal, Biometric, and Hydro goggles with modular upgrades, dynamic flashlights, and programmable Lua HUD scripts.
 '''
 logoFile = "icon.png"
 
@@ -35,8 +42,29 @@ ordering = "AFTER"
 side = "BOTH"
 
 [[dependencies.vision_goggles]]
+modId = "vision_core"
+mandatory = true
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.vision_goggles]]
 modId = "cloth_config"
 mandatory = true
 versionRange = "[11.1.118,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.vision_goggles]]
+modId = "curios"
+mandatory = true
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.vision_goggles]]
+modId = "geckolib"
+mandatory = true
+versionRange = "[4.4,)"
 ordering = "NONE"
 side = "BOTH"

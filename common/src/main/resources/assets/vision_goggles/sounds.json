@@ -1,4 +1,21 @@
 {
-  "visor_on":  { "sounds": [ { "name": "vision_goggles:visor_on",  "stream": false } ] },
-  "visor_off": { "sounds": [ { "name": "vision_goggles:visor_off", "stream": false } ] }
+  "visor_on":          { "subtitle": "subtitles.vision_goggles.visor_on",          "sounds": [ { "name": "vision_goggles:visor_on",          "stream": false } ] },
+  "visor_off":         { "subtitle": "subtitles.vision_goggles.visor_off",         "sounds": [ { "name": "vision_goggles:visor_off",         "stream": false } ] },
+  "blip":              { "subtitle": "subtitles.vision_goggles.blip",              "sounds": [ { "name": "vision_goggles:blip",              "stream": false } ] },
+  "sonar":             { "subtitle": "subtitles.vision_goggles.sonar",             "sounds": [ { "name": "vision_goggles:sonar",             "stream": false } ] },
+  "flashlight_switch":      { "subtitle": "subtitles.vision_goggles.flashlight_switch",      "sounds": [ { "name": "vision_goggles:flashlight_switch",      "stream": false } ] },
+  "flashlight_mode":        { "subtitle": "subtitles.vision_goggles.flashlight_mode",        "sounds": [ { "name": "vision_goggles:flashlight_mode",        "stream": false } ] },
+  "minigame.snap":          { "subtitle": "subtitles.vision_goggles.minigame.snap",          "sounds": [ { "name": "vision_goggles:minigame/snap_1",          "stream": false }, { "name": "vision_goggles:minigame/snap_2",          "stream": false } ] },
+  "minigame.solder_sizzle": { "subtitle": "subtitles.vision_goggles.minigame.solder_sizzle", "sounds": [ { "name": "vision_goggles:minigame/solder_sizzle_1", "stream": false }, { "name": "vision_goggles:minigame/solder_sizzle_2", "stream": false } ] },
+  "minigame.calibrate_hit": { "subtitle": "subtitles.vision_goggles.minigame.calibrate_hit", "sounds": [ { "name": "vision_goggles:minigame/calibrate_hit_1", "stream": false }, { "name": "vision_goggles:minigame/calibrate_hit_2", "stream": false } ] },
+  "minigame.rank_stamp":    { "subtitle": "subtitles.vision_goggles.minigame.rank_stamp",    "sounds": [ { "name": "vision_goggles:minigame/rank_stamp",      "stream": false } ] },
+  "minigame.count_tick":    { "subtitle": "subtitles.vision_goggles.minigame.count_tick",    "sounds": [ { "name": "vision_goggles:minigame/count_tick",      "stream": false } ] },
+  "minigame.reveal_sting":  { "subtitle": "subtitles.vision_goggles.minigame.reveal_sting",  "sounds": [ { "name": "vision_goggles:minigame/reveal_sting",    "stream": false } ] },
+  "minigame.pour_tick":     { "subtitle": "subtitles.vision_goggles.minigame.pour_tick",     "sounds": [ { "name": "vision_goggles:minigame/pour_tick_1",     "stream": false }, { "name": "vision_goggles:minigame/pour_tick_2",     "stream": false } ] },
+  "minigame.arc_spark":     { "subtitle": "subtitles.vision_goggles.minigame.arc_spark",     "sounds": [ { "name": "vision_goggles:minigame/arc_spark",       "stream": false } ] },
+  "minigame.fuse_cut":      { "subtitle": "subtitles.vision_goggles.minigame.fuse_cut",      "sounds": [ { "name": "vision_goggles:minigame/fuse_cut_1",      "stream": false }, { "name": "vision_goggles:minigame/fuse_cut_2",      "stream": false } ] },
+  "minigame.fuse_wrong":    { "subtitle": "subtitles.vision_goggles.minigame.fuse_wrong",    "sounds": [ { "name": "vision_goggles:minigame/fuse_wrong",      "stream": false } ] },
+  "minigame.scan_ping":     { "subtitle": "subtitles.vision_goggles.minigame.scan_ping",     "sounds": [ { "name": "vision_goggles:minigame/scan_ping_1",     "stream": false }, { "name": "vision_goggles:minigame/scan_ping_2",     "stream": false } ] },
+  "minigame.polish_rub":    { "subtitle": "subtitles.vision_goggles.minigame.polish_rub",    "sounds": [ { "name": "vision_goggles:minigame/polish_rub_1",    "stream": false }, { "name": "vision_goggles:minigame/polish_rub_2",    "stream": false } ] },
+  "minigame.lock_on":       { "subtitle": "subtitles.vision_goggles.minigame.lock_on",       "sounds": [ { "name": "vision_goggles:minigame/lock_on_1",       "stream": false }, { "name": "vision_goggles:minigame/lock_on_2",       "stream": false } ] }
 }

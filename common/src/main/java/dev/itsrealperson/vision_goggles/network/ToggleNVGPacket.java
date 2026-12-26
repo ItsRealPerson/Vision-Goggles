@@ -36,7 +36,7 @@ public class ToggleNVGPacket {
         NetworkManager.PacketContext context = contextSupplier.get();
         context.queue(() -> {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
-            if (player == null) return;
+            if (player == null || !PacketRateLimiter.allow(player, "toggle_nvg")) return;
 
             ItemStack helmet = PlatformMethods.getEquippedHelmet(player);
             if (helmet.isEmpty() || !(helmet.getItem() instanceof VisionGogglesItem goggles)) return;
@@ -44,11 +44,16 @@ public class ToggleNVGPacket {
             CompoundTag nbt = helmet.getOrCreateTag();
             List<VisionMode> modes;
             List<ModuleType> utils = new java.util.ArrayList<>();
+            boolean hasAnyModules = false;
             if (goggles instanceof ModularGogglesItem modular) {
                 modes = modular.getModes(helmet);
                 utils = modular.getUtilityModules(helmet);
+                if (nbt.contains(ModConstants.TAG_MODULES) && !nbt.getList(ModConstants.TAG_MODULES, net.minecraft.nbt.Tag.TAG_STRING).isEmpty()) {
+                    hasAnyModules = true;
+                }
             } else {
                 modes = goggles.getSupportedModes();
+                hasAnyModules = !modes.isEmpty();
             }
             
             if (this.switchMode) {
@@ -69,8 +74,8 @@ public class ToggleNVGPacket {
             } else {
                 boolean newState = !nbt.getBoolean(ModConstants.TAG_ACTIVE);
                 if (newState) {
-                    // Can activate if has vision modes OR utility modules
-                    if (modes.isEmpty() && utils.isEmpty()) {
+                    // Can activate if has vision modes, utility modules, OR any custom programmed modules
+                    if (!hasAnyModules && modes.isEmpty() && utils.isEmpty()) {
                         newState = false; 
                     } else {
                         // If has modes, ensure one is selected
@@ -101,11 +106,24 @@ public class ToggleNVGPacket {
                         }
 
                         if (!nbt.contains(ModConstants.TAG_BATTERY)) nbt.putFloat(ModConstants.TAG_BATTERY, max);
-                        if (nbt.getFloat(ModConstants.TAG_BATTERY) <= 0) newState = false;
+                        if (nbt.getFloat(ModConstants.TAG_BATTERY) <= 0) {
+                            newState = false;
+                            player.level().playSound(null, player.blockPosition(),
+                                    dev.itsrealperson.vision_goggles.registry.ModSounds.BLIP.get(),
+                                    net.minecraft.sounds.SoundSource.PLAYERS, 0.4f, 0.5f);
+                            player.displayClientMessage(
+                                    net.minecraft.network.chat.Component.translatable("message.vision_goggles.low_battery")
+                                            .withStyle(net.minecraft.ChatFormatting.RED),
+                                    true
+                            );
+                        }
                     }
                 }
+                boolean wasActive = nbt.getBoolean(ModConstants.TAG_ACTIVE);
                 nbt.putBoolean(ModConstants.TAG_ACTIVE, newState);
-                if (!newState) {
+                if (newState && !wasActive) {
+                    VisionGogglesItem.triggerActivationWarmup(player);
+                } else if (!newState) {
                     VisionGogglesItem.cleanUpEffect(player);
                 }
             }

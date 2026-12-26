@@ -5,6 +5,7 @@ plugins {
 loom {
     forge {
         mixinConfig "vision_goggles.mixins.json"
+        mixinConfig "vision_goggles.forge.mixins.json"
     }
 }
 
@@ -39,8 +40,21 @@ dependencies {
     
     modApi "me.shedaniel.cloth:cloth-config-forge:$rootProject.cloth_config_version"
 
+    // Geckolib
+    modImplementation "software.bernie.geckolib:geckolib-forge-${rootProject.minecraft_version}:${rootProject.geckolib_version}"
+
+    // Lua Scripting Engine (provided at runtime by vision_core, relocated to match)
+    implementation "org.luaj:luaj-jse:3.0.1"
+
+    // JEI Forge API (Compile only)
+    modCompileOnly "mezz.jei:jei-${rootProject.minecraft_version}-forge-api:${rootProject.jei_version}"
+
     common(project(path: ':common', configuration: 'namedElements')) { transitive false }
     shadowBundle project(path: ':common', configuration: 'transformProductionForge')
+
+    // Vision Core library modules (loaded as a separate mod at runtime)
+    implementation(project(path: ':core-common', configuration: 'namedElements')) { transitive false }
+    implementation(project(path: ':core-forge', configuration: 'namedElements')) { transitive false }
 }
 
 processResources {
@@ -55,9 +69,12 @@ processResources {
 shadowJar {
     exclude "fabric.mod.json"
     exclude "architectury.common.json"
+    exclude "META-INF/services/**"
 
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = 'dev-shadow'
+
+    relocate 'org.luaj', 'dev.itsrealperson.vision_core.shadow.org.luaj'
 }
 
 remapJar {
