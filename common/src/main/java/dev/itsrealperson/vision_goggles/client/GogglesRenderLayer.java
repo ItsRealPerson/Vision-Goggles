@@ -24,6 +24,22 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 public class GogglesRenderLayer<T extends LivingEntity, M extends EntityModel<T>> extends RenderLayer<T, M> {
+    public static volatile boolean previewOverride = false;
+    public static ItemStack previewHead = ItemStack.EMPTY;
+    public static ItemStack previewChest = ItemStack.EMPTY;
+
+    public static void beginPreview(ItemStack head, ItemStack chest) {
+        previewHead = head == null ? ItemStack.EMPTY : head;
+        previewChest = chest == null ? ItemStack.EMPTY : chest;
+        previewOverride = true;
+    }
+
+    public static void endPreview() {
+        previewOverride = false;
+        previewHead = ItemStack.EMPTY;
+        previewChest = ItemStack.EMPTY;
+    }
+
     public GogglesRenderLayer(RenderLayerParent<T, M> parent) {
         super(parent);
     }
@@ -32,8 +48,10 @@ public class GogglesRenderLayer<T extends LivingEntity, M extends EntityModel<T>
     public void render(PoseStack matrixStack, MultiBufferSource buffer, int packedLight, T livingEntity, float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {
         if (!(livingEntity instanceof Player player)) return;
 
+        boolean preview = previewOverride && (player == Minecraft.getInstance().player);
+
         // 1. Render Vest Mounted Flashlight on torso if equipped
-        ItemStack flashlight = PlatformMethods.getEquippedFlashlight(player);
+        ItemStack flashlight = preview ? previewChest : PlatformMethods.getEquippedFlashlight(player);
         if (!flashlight.isEmpty() && this.getParentModel() instanceof HumanoidModel<?> baseModel) {
             matrixStack.pushPose();
             baseModel.body.translateAndRotate(matrixStack);
@@ -57,7 +75,7 @@ public class GogglesRenderLayer<T extends LivingEntity, M extends EntityModel<T>
         }
 
         // 2. Render Goggles on head
-        ItemStack stack = PlatformMethods.getEquippedHelmet(player);
+        ItemStack stack = preview ? previewHead : PlatformMethods.getEquippedHelmet(player);
         boolean hasRealGoggles = !stack.isEmpty() && stack.getItem() instanceof VisionGogglesItem;
         if (!hasRealGoggles) return;
 
@@ -69,9 +87,9 @@ public class GogglesRenderLayer<T extends LivingEntity, M extends EntityModel<T>
         matrixStack.scale(-1.0f, -1.0f, 1.0f);
         matrixStack.translate(0.0f, -24.0f / 16.0f, 0.0f);
 
-        boolean isActive = false;
+        boolean isActive = preview;
         boolean isFlashlightOn = false;
-        if (stack.hasTag()) {
+        if (!preview && stack.hasTag()) {
             float batt = stack.getTag().contains(ModConstants.TAG_BATTERY)
                     ? stack.getTag().getFloat(ModConstants.TAG_BATTERY)
                     : (float) ((VisionGogglesItem) stack.getItem()).getBatteryCapacity(stack);
@@ -84,9 +102,9 @@ public class GogglesRenderLayer<T extends LivingEntity, M extends EntityModel<T>
         }
 
         boolean isLocalPlayer = (player == Minecraft.getInstance().player);
-        float progress = isLocalPlayer
+        float progress = preview ? 1.0f : (isLocalPlayer
             ? GogglesFlipAnimator.getLocalProgress()
-            : GogglesFlipAnimator.getEntityProgress(player.getUUID(), isActive);
+            : GogglesFlipAnimator.getEntityProgress(player.getUUID(), isActive));
 
         dev.itsrealperson.vision_goggles.client.renderer.TriLensManualRenderer.render(
             stack, (VisionGogglesItem) stack.getItem(), matrixStack, buffer, progress, partialTicks, packedLight,
