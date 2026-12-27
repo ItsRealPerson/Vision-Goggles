@@ -443,5 +443,15 @@
   "gui.vision_goggles.manual.tactics.lua.title": "Lua Scripting (/vg)",
   "gui.vision_goggles.manual.tactics.lua.desc": "Flash custom LuaJ 3.0.1 scripts from config/vision_goggles/scripts/ onto a Programmable Module using an Installation Script in the Modification Station.",
   "gui.vision_goggles.manual.tactics.lua.notes": "Use /vg reload to hot-reload scripts in-game. Sandboxed API supports AR HUD overlays, entity radar, and post-shaders.",
-  "gui.vision_goggles.manual.tactics.controls.notes": "[N] Tap: Toggle Visor | [N] Hold: Radial Wheel | [G]: 3D Ping | [V]+Scroll: Zoom | [L]: Flashlight | [K]: Beam Mode"
+  "gui.vision_goggles.manual.tactics.controls.notes": "[N] Tap: Toggle Visor | [N] Hold: Radial Wheel | [G]: 3D Ping | [V]+Scroll: Zoom | [L]: Flashlight | [K]: Beam Mode",
+  "gui.vision_goggles.manual.flash.wide.title": "Wide Mode (32m)",
+  "gui.vision_goggles.manual.flash.wide.desc": "Balanced wide floodlight up to 32m for sweeping open rooms, caves, and outdoor paths.",
+  "gui.vision_goggles.manual.flash.wide.notes": "Toggle [L] | Cycle mode [K]. Covers broad peripheral angles with moderate NVG glare.",
+  "gui.vision_goggles.manual.flash.close.title": "Close Mode (18m)",
+  "gui.vision_goggles.manual.flash.close.desc": "Ultra-wide, high-intensity close-range burst up to 18m for tight CQB interiors.",
+  "gui.vision_goggles.manual.flash.close.notes": "Maximizes near-field contrast without washing out distant sightlines.",
+  "gui.vision_goggles.manual.beam_test.title": "Beam Pattern Test",
+  "gui.vision_goggles.manual.beam_test.on": "ON",
+  "gui.vision_goggles.manual.beam_test.off": "OFF",
+  "gui.vision_goggles.manual.beam_test.hint": "Click: Toggle | Aim: Cursor"
 }

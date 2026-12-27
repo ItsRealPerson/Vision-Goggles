@@ -7,14 +7,18 @@ import dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
 import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.registry.ModItems;
+import dev.itsrealperson.vision_goggles.util.FlashlightMode;
+import dev.itsrealperson.vision_goggles.util.ModConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
@@ -65,8 +69,18 @@ public class TacticalManualScreen extends Screen {
             String titleKey,
             String descKey,
             @Nullable String notesKey,
-            PreviewKind preview
-    ) {}
+            PreviewKind preview,
+            @Nullable FlashlightMode beamMode
+    ) {
+        Entry(Supplier<Item> icon,
+              @Nullable Supplier<Item> recipeTarget,
+              String titleKey,
+              String descKey,
+              @Nullable String notesKey,
+              PreviewKind preview) {
+            this(icon, recipeTarget, titleKey, descKey, notesKey, preview, null);
+        }
+    }
 
     private record DetailView(
             ItemStack displayStack,
@@ -74,7 +88,8 @@ public class TacticalManualScreen extends Screen {
             Component title,
             Component description,
             @Nullable Component notes,
-            PreviewKind preview
+            PreviewKind preview,
+            @Nullable FlashlightMode beamMode
     ) {}
 
     private record SlotHitbox(int x, int y, int size, ItemStack stack, boolean clickable) {}
@@ -128,13 +143,16 @@ public class TacticalManualScreen extends Screen {
                     "gui.vision_goggles.manual.mod.flashlight.title", "gui.vision_goggles.manual.mod.flashlight.desc", null, PreviewKind.ITEM_PEDESTAL),
             new Entry(ModItems.OPTICAL_LENS, null,
                     "gui.vision_goggles.manual.flash.focused.title", "gui.vision_goggles.manual.flash.focused.desc",
-                    "gui.vision_goggles.manual.flash.focused.notes", PreviewKind.PLAYER_FLASHLIGHT),
+                    "gui.vision_goggles.manual.flash.focused.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.FOCUSED),
             new Entry(ModItems.FLASHLIGHT_BODY, null,
-                    "gui.vision_goggles.manual.flash.wide_close.title", "gui.vision_goggles.manual.flash.wide_close.desc",
-                    "gui.vision_goggles.manual.flash.wide_close.notes", PreviewKind.PLAYER_FLASHLIGHT),
+                    "gui.vision_goggles.manual.flash.wide.title", "gui.vision_goggles.manual.flash.wide.desc",
+                    "gui.vision_goggles.manual.flash.wide.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.WIDE),
+            new Entry(ModItems.ELECTRICAL_PARTS, null,
+                    "gui.vision_goggles.manual.flash.close.title", "gui.vision_goggles.manual.flash.close.desc",
+                    "gui.vision_goggles.manual.flash.close.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.CLOSE),
             new Entry(ModItems.TACTICAL_PROCESSOR, null,
                     "gui.vision_goggles.manual.flash.strobe.title", "gui.vision_goggles.manual.flash.strobe.desc",
-                    "gui.vision_goggles.manual.flash.strobe.notes", PreviewKind.PLAYER_FLASHLIGHT)
+                    "gui.vision_goggles.manual.flash.strobe.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.STROBE)
     );
 
     private static final List<Entry> STATION_ENTRIES = List.of(
@@ -187,9 +205,25 @@ public class TacticalManualScreen extends Screen {
     private final Deque<DetailView> history = new ArrayDeque<>();
     private final List<SlotHitbox> recipeSlots = new ArrayList<>();
 
+    private static final Component FIELD_NOTES_HEADER = Component.translatable("gui.vision_goggles.manual.field_notes");
+    private static final Component BEAM_TEST_TITLE = Component.translatable("gui.vision_goggles.manual.beam_test.title");
+    private static final Component BEAM_TEST_ON = Component.translatable("gui.vision_goggles.manual.beam_test.on");
+    private static final Component BEAM_TEST_OFF = Component.translatable("gui.vision_goggles.manual.beam_test.off");
+    private static final Component BEAM_TEST_HINT = Component.translatable("gui.vision_goggles.manual.beam_test.hint");
+    private static final String[] BEAM_DIST_LABELS = {"10m", "20m", "30m", "40m", "50m"};
+    private static final String BEAM_STROBE_MARK = "24m";
+
     private float previewYaw = -22.0f;
     private boolean draggingPreview = false;
     private double lastDragX = 0.0;
+
+    private boolean beamTestEnabled = true;
+    private float beamAimAngle = 0.0f;
+    private boolean beamBoxVisible = false;
+    private int beamBoxX;
+    private int beamBoxY;
+    private int beamBoxW;
+    private int beamBoxH;
 
     private ManualButton btnBack;
     private final List<TabButton> tabButtons = new ArrayList<>();
@@ -280,13 +314,16 @@ public class TacticalManualScreen extends Screen {
         Entry e = list.get(this.selectedIndex);
         this.history.clear();
         this.descScroll = 0;
+        this.beamTestEnabled = true;
+        this.beamAimAngle = 0.0f;
         this.currentView = new DetailView(
                 new ItemStack(e.icon().get()),
                 e.recipeTarget() != null ? e.recipeTarget().get() : null,
                 Component.translatable(e.titleKey()),
                 Component.translatable(e.descKey()),
                 e.notesKey() != null ? Component.translatable(e.notesKey()) : null,
-                e.preview()
+                e.preview(),
+                e.beamMode()
         );
         updateBackButton();
     }
@@ -321,7 +358,8 @@ public class TacticalManualScreen extends Screen {
                 title,
                 desc,
                 null,
-                kind
+                kind,
+                null
         );
         updateBackButton();
     }
@@ -477,6 +515,7 @@ public class TacticalManualScreen extends Screen {
     private void renderDetailColumn(GuiGraphics g, int colX, int colY, int colW, int colH, int mouseX, int mouseY, float partialTick) {
         VisionGuiTheme.drawRecessedBox(g, colX, colY, colW, colH);
         this.recipeSlots.clear();
+        this.beamBoxVisible = false;
         if (this.currentView == null) return;
 
         int rx = colX + 6;
@@ -614,16 +653,39 @@ public class TacticalManualScreen extends Screen {
 
     private void renderDescriptionBox(GuiGraphics g, int dx, int dy, int dw, int dh) {
         List<FormattedCharSequence> lines = this.font.split(this.currentView.description(), dw - 5);
+        List<FormattedCharSequence> noteLines = (this.currentView.beamMode() != null && this.currentView.notes() != null)
+                ? this.font.split(this.currentView.notes(), dw - 5)
+                : null;
         int lineH = 10;
+        int notesGap = 4;
+        int notesHeaderH = 10;
         int totalH = lines.size() * lineH;
+        if (noteLines != null && !noteLines.isEmpty()) {
+            totalH += notesGap + notesHeaderH + noteLines.size() * lineH;
+        }
         int maxScroll = Math.max(0, totalH - dh);
         this.descScroll = Mth.clamp(this.descScroll, 0, maxScroll);
 
         g.enableScissor(dx, dy, dx + dw, dy + dh);
+        int cursorY = dy - this.descScroll;
         for (int i = 0; i < lines.size(); i++) {
-            int ly = dy + i * lineH - this.descScroll;
-            if (ly + lineH < dy || ly > dy + dh) continue;
-            g.drawString(this.font, lines.get(i), dx, ly, VisionGuiTheme.TEXT_PRIMARY, false);
+            if (cursorY + lineH >= dy && cursorY <= dy + dh) {
+                g.drawString(this.font, lines.get(i), dx, cursorY, VisionGuiTheme.TEXT_PRIMARY, false);
+            }
+            cursorY += lineH;
+        }
+        if (noteLines != null && !noteLines.isEmpty()) {
+            cursorY += notesGap;
+            if (cursorY + notesHeaderH >= dy && cursorY <= dy + dh) {
+                g.drawString(this.font, FIELD_NOTES_HEADER, dx, cursorY, VisionGuiTheme.TEXT_MUTED, false);
+            }
+            cursorY += notesHeaderH;
+            for (int i = 0; i < noteLines.size(); i++) {
+                if (cursorY + lineH >= dy && cursorY <= dy + dh) {
+                    g.drawString(this.font, noteLines.get(i), dx, cursorY, VisionGuiTheme.TEXT_PRIMARY, false);
+                }
+                cursorY += lineH;
+            }
         }
         g.disableScissor();
 
@@ -637,6 +699,11 @@ public class TacticalManualScreen extends Screen {
     }
 
     private void renderRecipeOrNotes(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY) {
+        if (this.currentView.beamMode() != null) {
+            renderBeamPatternTest(g, x, y, w, h, this.currentView.beamMode(), mouseX, mouseY);
+            return;
+        }
+
         Item target = this.currentView.recipeTarget();
         StationBlueprints.Blueprint bp = target != null ? findBlueprint(target) : null;
         if (bp != null) {
@@ -651,8 +718,7 @@ public class TacticalManualScreen extends Screen {
         }
 
         // Field notes fallback for Tactics / conceptual entries
-        Component header = Component.translatable("gui.vision_goggles.manual.field_notes");
-        g.drawString(this.font, header, x, y, VisionGuiTheme.TEXT_MUTED, false);
+        g.drawString(this.font, FIELD_NOTES_HEADER, x, y, VisionGuiTheme.TEXT_MUTED, false);
         Component notes = this.currentView.notes() != null
                 ? this.currentView.notes()
                 : Component.translatable("gui.vision_goggles.manual.no_recipe");
@@ -661,6 +727,257 @@ public class TacticalManualScreen extends Screen {
         for (int i = 0; i < Math.min(maxLines, lines.size()); i++) {
             g.drawString(this.font, lines.get(i), x, y + 12 + i * 10, VisionGuiTheme.TEXT_PRIMARY, false);
         }
+    }
+
+    private void renderBeamPatternTest(GuiGraphics g, int x, int y, int w, int h, FlashlightMode mode, int mouseX, int mouseY) {
+        // Header row: title + ON/OFF badge + subtle interaction hint
+        g.drawString(this.font, BEAM_TEST_TITLE, x, y, VisionGuiTheme.TEXT_MUTED, false);
+        int badgeX = x + this.font.width(BEAM_TEST_TITLE) + 5;
+        Component statusComp = this.beamTestEnabled ? BEAM_TEST_ON : BEAM_TEST_OFF;
+        int statusColor = this.beamTestEnabled ? VisionGuiTheme.ACCENT_OK : VisionGuiTheme.TEXT_DISABLED;
+        g.drawString(this.font, statusComp, badgeX, y, statusColor, false);
+        drawScaledRightHint(g, BEAM_TEST_HINT, x + w, y + 1);
+
+        // Beveled inset test chamber (~214x58px)
+        int bw = Math.min(214, w);
+        int bh = Math.min(58, h - 10);
+        int bx = x + (w - bw) / 2;
+        int by = y + 10;
+        this.beamBoxVisible = true;
+        this.beamBoxX = bx;
+        this.beamBoxY = by;
+        this.beamBoxW = bw;
+        this.beamBoxH = bh;
+
+        VisionGuiTheme.drawRecessedBox(g, bx, by, bw, bh);
+
+        int ix = bx + 2;
+        int iy = by + 2;
+        int iw = bw - 4;
+        int ih = bh - 4;
+
+        // Dark chamber floor
+        g.fill(ix, iy, ix + iw, iy + ih, 0xFF0E1217);
+
+        int emitX = ix + 8;
+        int emitY = iy + ih / 2;
+        float pxPerMeter = 3.5f;
+
+        // Subtle horizontal grid
+        g.fill(ix, emitY, ix + iw, emitY + 1, 0xFF171D26);
+        if (emitY - 16 > iy) g.fill(ix, emitY - 16, ix + iw, emitY - 15, 0xFF131820);
+        if (emitY + 16 < iy + ih) g.fill(ix, emitY + 16, ix + iw, emitY + 17, 0xFF131820);
+
+        // Vertical distance grid lines at 10m..50m
+        for (int i = 0; i < BEAM_DIST_LABELS.length; i++) {
+            int meters = (i + 1) * 10;
+            int gx = emitX + (int) (meters * pxPerMeter);
+            if (gx < ix + iw - 2) {
+                g.fill(gx, iy, gx + 1, iy + ih, 0xFF1A212B);
+                g.fill(gx, iy + ih - 3, gx + 1, iy + ih, 0xFF3A4454);
+            }
+        }
+
+        // Subtle 24m Creeper halt / disorientation threshold marker for Tactical Strobe
+        if (mode == FlashlightMode.STROBE) {
+            int sx24 = emitX + (int) (24.0f * pxPerMeter);
+            for (int dy = iy + 1; dy < iy + ih - 8; dy += 5) {
+                int segEnd = Math.min(dy + 3, iy + ih - 8);
+                g.fill(sx24, dy, sx24 + 1, segEnd, 0x77E5B84B);
+            }
+            PoseStack pose = g.pose();
+            pose.pushPose();
+            pose.translate(sx24 + 2.0f, iy + 2.0f, 0.0f);
+            pose.scale(0.62f, 0.62f, 1.0f);
+            g.drawString(this.font, BEAM_STROBE_MARK, 0, 0, VisionGuiTheme.ACCENT_WARN, false);
+            pose.popPose();
+        }
+
+        // Smooth cursor aiming inside the chamber
+        boolean cursorInside = mouseX >= ix && mouseX < ix + iw && mouseY >= iy && mouseY < iy + ih;
+        float targetAngle = 0.0f;
+        if (cursorInside) {
+            double dx = Math.max(12.0, mouseX - emitX);
+            double dy = mouseY - emitY;
+            targetAngle = Mth.clamp((float) Math.atan2(dy, dx), -0.38f, 0.38f);
+        }
+        this.beamAimAngle += (targetAngle - this.beamAimAngle) * 0.25f;
+        float tanAim = (float) Math.tan(this.beamAimAngle);
+
+        // Mode-specific beam geometry & color (zero heap allocations)
+        float tanOuter;
+        float tanInner;
+        float outerAlpha;
+        float coreAlpha;
+        float hotAlpha;
+        int beamR;
+        int beamG;
+        int beamB;
+        float targetDistM;
+        int targetOffY;
+        switch (mode) {
+            case FOCUSED -> {
+                tanOuter = 0.16f;
+                tanInner = 0.075f;
+                outerAlpha = 0.34f;
+                coreAlpha = 0.56f;
+                hotAlpha = 0.45f;
+                beamR = 236;
+                beamG = 244;
+                beamB = 255;
+                targetDistM = 38.0f;
+                targetOffY = -6;
+            }
+            case WIDE -> {
+                tanOuter = 0.44f;
+                tanInner = 0.23f;
+                outerAlpha = 0.30f;
+                coreAlpha = 0.42f;
+                hotAlpha = 0.0f;
+                beamR = 255;
+                beamG = 246;
+                beamB = 224;
+                targetDistM = 24.0f;
+                targetOffY = -8;
+            }
+            case CLOSE -> {
+                tanOuter = 0.76f;
+                tanInner = 0.44f;
+                outerAlpha = 0.38f;
+                coreAlpha = 0.54f;
+                hotAlpha = 0.36f;
+                beamR = 255;
+                beamG = 242;
+                beamB = 212;
+                targetDistM = 13.0f;
+                targetOffY = -7;
+            }
+            default -> { // STROBE
+                tanOuter = 0.29f;
+                tanInner = 0.14f;
+                outerAlpha = 0.34f;
+                coreAlpha = 0.54f;
+                hotAlpha = 0.34f;
+                beamR = 232;
+                beamG = 245;
+                beamB = 255;
+                targetDistM = 21.0f;
+                targetOffY = -6;
+            }
+        }
+
+        // Real 10 Hz strobe pulse (soft reduced pulse if minigameFx == 0)
+        float pulse = 1.0f;
+        if (mode == FlashlightMode.STROBE) {
+            if (ModConfig.client.minigameFx == 0) {
+                float wave = 0.5f + 0.5f * Mth.sin((float) ((System.nanoTime() * 1e-9) * 3.0 * Math.PI));
+                pulse = 0.35f + 0.45f * wave;
+            } else {
+                pulse = FlashlightMode.getStrobeFactor(System.nanoTime());
+            }
+        }
+
+        int beamRgb = (beamR << 16) | (beamG << 8) | beamB;
+
+        g.enableScissor(ix, iy, ix + iw, iy + ih);
+
+        // Projected beam cone (2px vertical slices, clipped to chamber)
+        if (this.beamTestEnabled && pulse > 0.01f) {
+            float rangePx = mode.range * pxPerMeter;
+            int maxPx = Math.min(iw - 8, (int) rangePx);
+            for (int col = 0; col < maxPx; col += 2) {
+                float reach = col + 1.5f;
+                float distNorm = reach / rangePx;
+                float atten = 1.0f - distNorm * distNorm;
+                if (atten <= 0.01f) continue;
+
+                float cy = emitY + tanAim * reach;
+                float oh = Math.max(1.5f, (col + 2.0f) * tanOuter);
+                float ihf = Math.max(1.0f, (col + 2.0f) * tanInner);
+
+                int cx = emitX + col;
+                int aOuter = Mth.clamp((int) (outerAlpha * atten * pulse * 255.0f), 0, 255);
+                if (aOuter > 2) {
+                    g.fill(cx, (int) (cy - oh), cx + 2, (int) (cy + oh), (aOuter << 24) | beamRgb);
+                }
+                int aCore = Mth.clamp((int) (coreAlpha * atten * pulse * 255.0f), 0, 255);
+                if (aCore > 2) {
+                    g.fill(cx, (int) (cy - ihf), cx + 2, (int) (cy + ihf), (aCore << 24) | beamRgb);
+                }
+                if (hotAlpha > 0.0f) {
+                    float hh = Math.max(0.8f, ihf * 0.45f);
+                    int aHot = Mth.clamp((int) (hotAlpha * atten * pulse * 255.0f), 0, 255);
+                    if (aHot > 2) {
+                        g.fill(cx, (int) (cy - hh), cx + 2, (int) (cy + hh), (aHot << 24) | 0xFFFFFF);
+                    }
+                }
+            }
+        }
+
+        // Interactive test target block inside the chamber
+        int tx = emitX + (int) (targetDistM * pxPerMeter) - 4;
+        int ty = emitY + targetOffY - 4;
+        float targetLit = 0.0f;
+        if (this.beamTestEnabled && pulse > 0.01f && targetDistM <= mode.range) {
+            float dxT = (tx + 4) - emitX;
+            float beamCyT = emitY + tanAim * dxT;
+            float offY = Math.abs((ty + 4) - beamCyT);
+            float outerAtT = Math.max(2.0f, dxT * tanOuter);
+            float innerAtT = Math.max(1.0f, dxT * tanInner);
+            if (offY <= outerAtT + 4.0f) {
+                float radial = offY <= innerAtT
+                        ? 1.0f
+                        : Mth.clamp(1.0f - (offY - innerAtT) / Math.max(1.0f, (outerAtT + 4.0f) - innerAtT), 0.0f, 1.0f);
+                float distFactor = 1.0f - (targetDistM / mode.range) * (targetDistM / mode.range) * 0.55f;
+                targetLit = Mth.clamp(radial * distFactor * pulse, 0.0f, 1.0f);
+            }
+        }
+
+        int bodyCol = lerpRgb(0x2A303A, 0xA4B2C0, targetLit);
+        int hiCol = lerpRgb(0x424B59, 0xE6EEF5, targetLit);
+        int faceCol = lerpRgb(0x363E4B, beamRgb, targetLit);
+        g.fill(tx, ty, tx + 8, ty + 8, VisionGuiTheme.BORDER_OUTER);
+        g.fill(tx + 1, ty + 1, tx + 7, ty + 7, bodyCol);
+        g.fill(tx + 1, ty + 1, tx + 7, ty + 2, hiCol);
+        g.fill(tx + 1, ty + 1, tx + 3, ty + 7, faceCol);
+
+        // Distance scale labels (10m..50m) along the bottom edge
+        PoseStack pose = g.pose();
+        for (int i = 0; i < BEAM_DIST_LABELS.length; i++) {
+            int meters = (i + 1) * 10;
+            int gx = emitX + (int) (meters * pxPerMeter);
+            if (gx + 10 < ix + iw) {
+                pose.pushPose();
+                pose.translate(gx - 6.0f, iy + ih - 7.5f, 0.0f);
+                pose.scale(0.62f, 0.62f, 1.0f);
+                g.drawString(this.font, BEAM_DIST_LABELS[i], 0, 0, VisionGuiTheme.TEXT_DISABLED, false);
+                pose.popPose();
+            }
+        }
+
+        // Tactical emitter housing on the left edge
+        int ex = ix + 2;
+        int ey = emitY - 4;
+        g.fill(ex, ey, ex + 6, ey + 8, VisionGuiTheme.BORDER_OUTER);
+        g.fill(ex + 1, ey + 1, ex + 5, ey + 7, 0xFF3A414C);
+        g.fill(ex + 1, ey + 1, ex + 5, ey + 2, 0xFF6B7482);
+        int lensCol = this.beamTestEnabled ? lerpRgb(0x222831, beamRgb, Math.max(0.20f, pulse)) : 0xFF222831;
+        g.fill(ex + 5, ey + 1, ex + 7, ey + 7, lensCol);
+
+        g.disableScissor();
+    }
+
+    private static int lerpRgb(int c0, int c1, float t) {
+        int r0 = (c0 >> 16) & 0xFF;
+        int g0 = (c0 >> 8) & 0xFF;
+        int b0 = c0 & 0xFF;
+        int r1 = (c1 >> 16) & 0xFF;
+        int g1 = (c1 >> 8) & 0xFF;
+        int b1 = c1 & 0xFF;
+        int r = r0 + (int) ((r1 - r0) * t);
+        int g = g0 + (int) ((g1 - g0) * t);
+        int b = b0 + (int) ((b1 - b0) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private void renderStationBlueprint(GuiGraphics g, int x, int y, int w, StationBlueprints.Blueprint bp, int mouseX, int mouseY) {
@@ -798,6 +1115,15 @@ public class TacticalManualScreen extends Screen {
                     && mouseY >= prevY && mouseY < prevY + 90) {
                 this.draggingPreview = true;
                 this.lastDragX = mouseX;
+                return true;
+            }
+
+            // Click inside Beam Pattern Test chamber to toggle test emitter ON/OFF
+            if (this.beamBoxVisible
+                    && mouseX >= this.beamBoxX && mouseX < this.beamBoxX + this.beamBoxW
+                    && mouseY >= this.beamBoxY && mouseY < this.beamBoxY + this.beamBoxH) {
+                this.beamTestEnabled = !this.beamTestEnabled;
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                 return true;
             }
 

@@ -443,5 +443,15 @@
   "gui.vision_goggles.manual.tactics.lua.title": "Scripting Lua (/vg)",
   "gui.vision_goggles.manual.tactics.lua.desc": "Graba scripts LuaJ 3.0.1 desde config/vision_goggles/scripts/ en un Módulo Programable usando un Script de Instalación en la Estación.",
   "gui.vision_goggles.manual.tactics.lua.notes": "Usa /vg reload para recargar scripts en caliente. El sandbox soporta HUDs AR, radar de entidades y shaders.",
-  "gui.vision_goggles.manual.tactics.controls.notes": "[N] Toque: Visor | [N] Mantener: Rueda Radial | [G]: Ping 3D | [V]+Rueda: Zoom | [L]: Linterna | [K]: Modo Haz"
+  "gui.vision_goggles.manual.tactics.controls.notes": "[N] Toque: Visor | [N] Mantener: Rueda Radial | [G]: Ping 3D | [V]+Rueda: Zoom | [L]: Linterna | [K]: Modo Haz",
+  "gui.vision_goggles.manual.flash.wide.title": "Modo Amplio (32m)",
+  "gui.vision_goggles.manual.flash.wide.desc": "Haz amplio y equilibrado hasta 32m para iluminar salas abiertas, cuevas y caminos.",
+  "gui.vision_goggles.manual.flash.wide.notes": "Encender [L] | Cambiar modo [K]. Cubre gran campo periférico con deslumbramiento moderado en NVG.",
+  "gui.vision_goggles.manual.flash.close.title": "Modo Cercano (18m)",
+  "gui.vision_goggles.manual.flash.close.desc": "Haz muy abierto e intenso hasta 18m para combate cercano e interiores estrechos.",
+  "gui.vision_goggles.manual.flash.close.notes": "Maximiza el contraste a corta distancia sin sobreexponer objetivos lejanos.",
+  "gui.vision_goggles.manual.beam_test.title": "Prueba de Haz",
+  "gui.vision_goggles.manual.beam_test.on": "ENC",
+  "gui.vision_goggles.manual.beam_test.off": "APAG",
+  "gui.vision_goggles.manual.beam_test.hint": "Clic: Encender | Apunta: Cursor"
 }
