@@ -141,16 +141,16 @@ public class TacticalManualScreen extends Screen {
                     "gui.vision_goggles.manual.flash.item.title", "gui.vision_goggles.manual.flash.item.desc", null, PreviewKind.PLAYER_FLASHLIGHT),
             new Entry(ModItems.FLASHLIGHT_MODULE, ModItems.FLASHLIGHT_MODULE,
                     "gui.vision_goggles.manual.mod.flashlight.title", "gui.vision_goggles.manual.mod.flashlight.desc", null, PreviewKind.ITEM_PEDESTAL),
-            new Entry(ModItems.OPTICAL_LENS, null,
+            new Entry(ModItems.TACTICAL_FLASHLIGHT, null,
                     "gui.vision_goggles.manual.flash.focused.title", "gui.vision_goggles.manual.flash.focused.desc",
                     "gui.vision_goggles.manual.flash.focused.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.FOCUSED),
-            new Entry(ModItems.FLASHLIGHT_BODY, null,
+            new Entry(ModItems.TACTICAL_FLASHLIGHT, null,
                     "gui.vision_goggles.manual.flash.wide.title", "gui.vision_goggles.manual.flash.wide.desc",
                     "gui.vision_goggles.manual.flash.wide.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.WIDE),
-            new Entry(ModItems.ELECTRICAL_PARTS, null,
+            new Entry(ModItems.TACTICAL_FLASHLIGHT, null,
                     "gui.vision_goggles.manual.flash.close.title", "gui.vision_goggles.manual.flash.close.desc",
                     "gui.vision_goggles.manual.flash.close.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.CLOSE),
-            new Entry(ModItems.TACTICAL_PROCESSOR, null,
+            new Entry(ModItems.TACTICAL_FLASHLIGHT, null,
                     "gui.vision_goggles.manual.flash.strobe.title", "gui.vision_goggles.manual.flash.strobe.desc",
                     "gui.vision_goggles.manual.flash.strobe.notes", PreviewKind.PLAYER_FLASHLIGHT, FlashlightMode.STROBE)
     );
@@ -488,7 +488,11 @@ public class TacticalManualScreen extends Screen {
                 g.fill(innerX, ry, innerX + rowW, ry + ROW_H - 1, VisionGuiTheme.BG_SLOT);
             }
 
-            g.renderItem(new ItemStack(e.icon().get()), innerX + 3, ry + 2);
+            if (e.beamMode() != null) {
+                renderBeamModeIcon(g, innerX + 4, ry + 3, e.beamMode());
+            } else {
+                g.renderItem(new ItemStack(e.icon().get()), innerX + 3, ry + 2);
+            }
 
             String label = Component.translatable(e.titleKey()).getString();
             int maxTextW = rowW - 24;
@@ -510,6 +514,80 @@ public class TacticalManualScreen extends Screen {
             int thumbY = trackY + (int) ((float) (trackH - thumbH) * this.listScroll / maxScroll);
             g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, VisionGuiTheme.BEVEL_LIGHT);
         }
+    }
+
+    private void renderBeamModeIcon(GuiGraphics g, int x, int y, FlashlightMode mode) {
+        // 14x14 recessed pixel-art badge
+        g.fill(x, y, x + 14, y + 14, VisionGuiTheme.BORDER_OUTER);
+        g.fill(x + 1, y + 1, x + 13, y + 13, 0xFF10151C);
+
+        int lensCol;
+        switch (mode) {
+            case FOCUSED -> {
+                // Long, narrow piercing beam
+                g.fill(x + 4, y + 6, x + 13, y + 8, 0xFFEBF4FF);
+                g.fill(x + 7, y + 5, x + 13, y + 9, 0x66DCEBFF);
+                g.fill(x + 10, y + 5, x + 13, y + 9, 0x44C8E0FF);
+                g.fill(x + 4, y + 6, x + 11, y + 8, 0xFFFFFFFF);
+                lensCol = 0xFFFFFFFF;
+            }
+            case WIDE -> {
+                // Medium-reach, wide flood cone
+                g.fill(x + 4, y + 6, x + 5, y + 8, 0xFFFFF8DC);
+                g.fill(x + 5, y + 5, x + 6, y + 9, 0xDDFFF3C4);
+                g.fill(x + 6, y + 4, x + 8, y + 10, 0xAAFFF0B8);
+                g.fill(x + 8, y + 3, x + 10, y + 11, 0x77FFEBA8);
+                g.fill(x + 10, y + 2, x + 12, y + 12, 0x44FFE699);
+                // Brighter soft inner core
+                g.fill(x + 5, y + 6, x + 9, y + 8, 0xEEFFFBE8);
+                g.fill(x + 9, y + 5, x + 11, y + 9, 0x66FFF8D8);
+                lensCol = 0xFFFFF6D6;
+            }
+            case CLOSE -> {
+                // Short, very wide, high-intensity close burst
+                g.fill(x + 4, y + 5, x + 5, y + 9, 0xFFFFF4C8);
+                g.fill(x + 5, y + 3, x + 6, y + 11, 0xEEFFEEB0);
+                g.fill(x + 6, y + 2, x + 8, y + 12, 0xBBFFE89E);
+                g.fill(x + 8, y + 2, x + 9, y + 12, 0x55FFE08A);
+                // Intense bright core near emitter
+                g.fill(x + 4, y + 6, x + 7, y + 8, 0xFFFFFFFF);
+                g.fill(x + 5, y + 4, x + 7, y + 10, 0xCCFFF8DC);
+                lensCol = 0xFFFFFFFF;
+            }
+            default -> { // STROBE
+                float pulse;
+                if (ModConfig.client.minigameFx == 0) {
+                    float wave = 0.5f + 0.5f * Mth.sin((float) ((System.nanoTime() * 1e-9) * 3.0 * Math.PI));
+                    pulse = 0.45f + 0.55f * wave;
+                } else {
+                    pulse = 0.28f + 0.72f * FlashlightMode.getStrobeFactor(System.nanoTime());
+                }
+                int aCore = Mth.clamp((int) (pulse * 255.0f), 40, 255);
+                int aRay = Mth.clamp((int) (pulse * 210.0f), 30, 210);
+                int aGlow = Mth.clamp((int) (pulse * 120.0f), 20, 120);
+                int coreCol = (aCore << 24) | 0xFFFFFF;
+                int rayCol = (aRay << 24) | 0xFFF2A6;
+                int glowCol = (aGlow << 24) | 0xDCEBFF;
+
+                // Central flash burst + radiating strobe rays
+                g.fill(x + 4, y + 5, x + 7, y + 9, glowCol);
+                g.fill(x + 4, y + 6, x + 9, y + 8, coreCol);
+                g.fill(x + 9, y + 6, x + 12, y + 8, rayCol);
+                // Upper & lower diagonal strobe rays
+                g.fill(x + 6, y + 4, x + 8, y + 5, rayCol);
+                g.fill(x + 8, y + 3, x + 10, y + 4, rayCol);
+                g.fill(x + 10, y + 2, x + 12, y + 3, glowCol);
+                g.fill(x + 6, y + 9, x + 8, y + 10, rayCol);
+                g.fill(x + 8, y + 10, x + 10, y + 11, rayCol);
+                g.fill(x + 10, y + 11, x + 12, y + 12, glowCol);
+                lensCol = lerpRgb(0x3A414C, 0xFFF6C2, pulse);
+            }
+        }
+
+        // Dark gunmetal emitter housing on the left
+        g.fill(x + 1, y + 5, x + 4, y + 9, 0xFF3A414C);
+        g.fill(x + 1, y + 5, x + 4, y + 6, 0xFF6B7482);
+        g.fill(x + 3, y + 6, x + 4, y + 8, lensCol);
     }
 
     private void renderDetailColumn(GuiGraphics g, int colX, int colY, int colW, int colH, int mouseX, int mouseY, float partialTick) {

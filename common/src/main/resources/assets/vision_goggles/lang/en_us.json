@@ -241,7 +241,7 @@
   "gui.vision_goggles.manual.flash.focused.desc": "Tight long-range tactical spot beam with strong NVG glare against foes.",
   "gui.vision_goggles.manual.flash.wide_close.title": "Wide (32m) & Close (18m)",
   "gui.vision_goggles.manual.flash.wide_close.desc": "Wide covers open rooms; Close delivers intense short-range floodlight.",
-  "gui.vision_goggles.manual.flash.strobe.title": "Tactical Strobe (10 Hz)",
+  "gui.vision_goggles.manual.flash.strobe.title": "Strobe (10 Hz)",
   "gui.vision_goggles.manual.flash.strobe.desc": "Slows hostiles (Slowness II), halts Creepers (24m), and pulses NVG glare.",
   "gui.vision_goggles.manual.station.assemble.title": "3D Modification Station",
   "gui.vision_goggles.manual.station.assemble.desc": "All goggles & flashlights are assembled here using TEMS components.",

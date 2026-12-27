@@ -241,7 +241,7 @@
   "gui.vision_goggles.manual.flash.focused.desc": "Haz estrecho de largo alcance con alto deslumbramiento contra NVG.",
   "gui.vision_goggles.manual.flash.wide_close.title": "Amplio (32m) y Cercano (18m)",
   "gui.vision_goggles.manual.flash.wide_close.desc": "Amplio cubre áreas abiertas; Cercano ilumina intensamente de cerca.",
-  "gui.vision_goggles.manual.flash.strobe.title": "Estrobo Táctico (10 Hz)",
+  "gui.vision_goggles.manual.flash.strobe.title": "Estrobo (10 Hz)",
   "gui.vision_goggles.manual.flash.strobe.desc": "Aplica Lentitud II, frena Creepers (24m) y pulsa destellos en NVG.",
   "gui.vision_goggles.manual.station.assemble.title": "Estación de Modificación 3D",
   "gui.vision_goggles.manual.station.assemble.desc": "Todas las gafas y linternas se ensamblan aquí con piezas TEMS.",
