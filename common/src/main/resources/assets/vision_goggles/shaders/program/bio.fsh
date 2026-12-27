@@ -90,23 +90,10 @@ void main() {
     float subpixelMask = 0.96 + 0.04 * sin(uv.x * 1200.0) * sin(uv.y * 1200.0);
     techColor *= subpixelMask;
 
-    // DSP Mode Improvements: SDF Target Acquisition & IFF
+    // DSP Mode Improvements: SDF Target Acquisition
     if (u_DSPActive > 0.5) {
         float reticle = drawBracketReticle(uv, focus, time);
         vec3 reticleColor = vec3(0.12, 0.92, 1.00); // Tactical Cyan vector
-        
-        // IFF (Identify Friend or Foe) System
-        float chrominance = max(baseColor.r, max(baseColor.g, baseColor.b)) - min(baseColor.r, min(baseColor.g, baseColor.b));
-        float isEntity = clamp(chrominance * 2.8, 0.0, 1.0);
-        if (isEntity > 0.35) {
-            bool isHostile = (baseColor.g > baseColor.r * 1.15) || (baseColor.r > 0.52 && baseColor.b < 0.38);
-            vec3 iffColor = isHostile ? 
-                vec3(1.00, 0.12, 0.08) * (0.85 + 0.15 * sin(time * 14.0)) : // Hostile pulsing red
-                vec3(0.08, 1.00, 0.45); // Friendly / Neutral emerald green
-            
-            techColor = mix(techColor, iffColor, 0.72 * isEntity);
-        }
-        
         techColor += reticleColor * reticle;
     }
 
