@@ -172,9 +172,11 @@ void main() {
         heatSignal = 0.0;
     }
     // Natural thermal sources (Lava, Fire, Magma, Lit Furnaces, Campfires, Torches)
-    else if (baseColor.r > baseColor.b * 1.35 && baseColor.r > 0.35 && lum > 0.30) {
-        float chromaticHeat = (baseColor.r - baseColor.b * 1.35) * 1.8;
-        float lumHeat = clamp((lum - 0.30) * 1.5, 0.0, 1.0);
+    // Strict intense red-orange / fullbright flame-core gate to avoid false positives on gold/yellow/wood surfaces
+    else if (baseColor.r > 0.68 && baseColor.r > baseColor.b * 2.0 && lum > 0.45
+             && (baseColor.r > baseColor.g * 1.18 || (baseColor.r > 0.94 && baseColor.g > 0.78 && baseColor.b < 0.30))) {
+        float chromaticHeat = (baseColor.r - baseColor.b * 2.0) * 1.8;
+        float lumHeat = clamp((lum - 0.45) * 2.0, 0.0, 1.0);
         heatSignal = clamp(chromaticHeat * lumHeat * 2.2, 0.0, 1.0);
     }
     // Cryogenic cold sources: high blue dominance and moderate luminance (Ice, Packed Ice, Blue Ice, Powder Snow)
