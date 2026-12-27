@@ -2,21 +2,9 @@ package dev.itsrealperson.vision_goggles.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import dev.itsrealperson.vision_goggles.util.PlatformMethods;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderType;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -27,10 +15,6 @@ import java.util.Iterator;
 import java.util.List;
 
 public class VisionWorldRenderer {
-    private static final ResourceLocation WHITE = new ResourceLocation("minecraft", "textures/misc/white.png");
-    private static final List<BlockPos> HOT_BLOCKS = new ArrayList<>();
-    private static int hotBlocksTick = 0;
-
     private static final List<DebugBox> debugBoxes = new ArrayList<>();
 
     private static class DebugBox {
@@ -102,108 +86,15 @@ public class VisionWorldRenderer {
             mc.renderBuffers().bufferSource().endBatch(RenderType.lines());
             poseStack.popPose();
         }
-
-        if (mc.player == null) return;
-        
-        ItemStack helmet = PlatformMethods.getEquippedHelmet(mc.player);
-        if (helmet.isEmpty()) return;
-
-        boolean isThermal = VisionRenderer.isVisionModeActive() && VisionRenderer.getCurrentVisionMode() == dev.itsrealperson.vision_goggles.util.VisionMode.THERMAL;
-        if (!isThermal) return;
-
-        Vec3 cameraPos = camera.getPosition();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder builder = tesselator.getBuilder();
-
-        if (isThermal && !HOT_BLOCKS.isEmpty()) {
-            RenderSystem.enableCull();
-            RenderSystem.disableDepthTest(); // Thermal cubes should be seen through walls
-            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            for (BlockPos pos : HOT_BLOCKS) {
-                poseStack.pushPose();
-                poseStack.translate(pos.getX() - cameraPos.x, pos.getY() - cameraPos.y, pos.getZ() - cameraPos.z);
-                
-                float s = 1.005f;
-                poseStack.translate((1-s)/2, (1-s)/2, (1-s)/2);
-                poseStack.scale(s, s, s);
-                
-                renderCube(poseStack.last().pose(), builder, 1.0f, 0.5f, 0.0f, 0.28f);
-                poseStack.popPose();
-            }
-            tesselator.end();
-            RenderSystem.enableDepthTest();
-        }
-
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
     }
 
     /**
      * Ticked once per client tick (20 TPS) from VisionRenderer.onClientTick.
      */
     public static void clientTick(Minecraft mc) {
-        if (mc.player == null || mc.level == null) return;
-
-        ItemStack helmet = PlatformMethods.getEquippedHelmet(mc.player);
-        boolean hasHelmet = !helmet.isEmpty();
-        boolean isThermal = hasHelmet && VisionRenderer.isVisionModeActive() && VisionRenderer.getCurrentVisionMode() == dev.itsrealperson.vision_goggles.util.VisionMode.THERMAL;
-
-        // Thermal hot blocks: update once per second (every 20 ticks)
-        if (isThermal) {
-            if (hotBlocksTick++ % 20 == 0) {
-                updateHotBlocks(mc);
-            }
-        } else {
-            if (!HOT_BLOCKS.isEmpty()) HOT_BLOCKS.clear();
-            hotBlocksTick = 0;
-        }
+        // Legacy HOT_BLOCKS X-Ray pass removed; thermal visibility is handled by shader + ThermalEntityPainter.
     }
 
-    public static void updateHotBlocks(Minecraft mc) {
-        HOT_BLOCKS.clear();
-        if (mc.player == null || mc.level == null) return;
-        BlockPos p = mc.player.blockPosition();
-        int r = 12;
-        int rSq = r * r;
-        int px = p.getX(), py = p.getY(), pz = p.getZ();
-        BlockPos.MutableBlockPos mutPos = new BlockPos.MutableBlockPos();
-
-        for (int x = -r; x <= r; x++) {
-            for (int y = -r; y <= r; y++) {
-                int worldY = py + y;
-                if (worldY < mc.level.getMinBuildHeight() || worldY >= mc.level.getMaxBuildHeight()) continue;
-                for (int z = -r; z <= r; z++) {
-                    if (x * x + y * y + z * z <= rSq) {
-                        mutPos.set(px + x, worldY, pz + z);
-                        BlockState s = mc.level.getBlockState(mutPos);
-                        if (s.is(Blocks.LAVA) || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.FIRE) || s.is(Blocks.SOUL_FIRE)) {
-                            HOT_BLOCKS.add(mutPos.immutable());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private static void renderCube(Matrix4f matrix, VertexConsumer builder, float r, float g, float b, float a) {
-        addV(matrix, builder, 0,0,0, r,g,b,a); addV(matrix, builder, 0,1,0, r,g,b,a); addV(matrix, builder, 1,1,0, r,g,b,a); addV(matrix, builder, 1,0,0, r,g,b,a);
-        addV(matrix, builder, 0,0,1, r,g,b,a); addV(matrix, builder, 1,0,1, r,g,b,a); addV(matrix, builder, 1,1,1, r,g,b,a); addV(matrix, builder, 0,1,1, r,g,b,a);
-        addV(matrix, builder, 0,0,0, r,g,b,a); addV(matrix, builder, 0,0,1, r,g,b,a); addV(matrix, builder, 0,1,1, r,g,b,a); addV(matrix, builder, 0,1,0, r,g,b,a);
-        addV(matrix, builder, 1,0,0, r,g,b,a); addV(matrix, builder, 1,1,0, r,g,b,a); addV(matrix, builder, 1,1,1, r,g,b,a); addV(matrix, builder, 1,0,1, r,g,b,a);
-        addV(matrix, builder, 0,1,0, r,g,b,a); addV(matrix, builder, 0,1,1, r,g,b,a); addV(matrix, builder, 1,1,1, r,g,b,a); addV(matrix, builder, 1,1,0, r,g,b,a);
-        addV(matrix, builder, 0,0,0, r,g,b,a); addV(matrix, builder, 1,0,0, r,g,b,a); addV(matrix, builder, 1,0,1, r,g,b,a); addV(matrix, builder, 0,0,1, r,g,b,a);
-    }
-
-    private static void addV(Matrix4f m, VertexConsumer b, float x, float y, float z, float r, float g, float bl, float a) {
-        b.vertex(m, x, y, z).color(r, g, bl, a).endVertex();
-    }
-    
     private static void drawLine(VertexConsumer builder, Matrix4f pose, org.joml.Matrix3f normal, float x1, float y1, float z1, float x2, float y2, float z2, int r, int g, int b, int a) {
         builder.vertex(pose, x1, y1, z1).color(r, g, b, a).normal(normal, 0, 1, 0).endVertex();
         builder.vertex(pose, x2, y2, z2).color(r, g, b, a).normal(normal, 0, 1, 0).endVertex();
