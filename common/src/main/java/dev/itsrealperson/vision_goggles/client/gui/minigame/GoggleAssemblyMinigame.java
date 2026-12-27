@@ -3389,13 +3389,45 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             g.fill(wx, wy, wx + WORK_W, wy + WORK_H, (dimAlpha << 24) | 0x090C10);
         }
 
-        // Subtle recessed reveal card behind stats
+        // Neutral metallic 3D Minecraft-beveled reveal card (no neon borders)
+        int cardX = wx + 8;
+        int cardY = wy + 8;
+        int cardW = WORK_W - 16;
+        int cardH = WORK_H - 16;
+        int rightX = wx + 88;
+        int rightW = (cardX + cardW - 8) - rightX;
         if (t >= 0.15f) {
-            int cardX = wx + 8;
-            int cardY = wy + 8;
-            int cardW = WORK_W - 16;
-            int cardH = WORK_H - 16;
-            drawBevelPanel(g, cardX, cardY, cardW, cardH, 0xCC181E24, accent, 0xFF0E1216, VisionGuiTheme.BORDER_OUTER);
+            drawBevelPanel(g, cardX, cardY, cardW, cardH,
+                    VisionGuiTheme.BG_PANEL,
+                    VisionGuiTheme.BEVEL_LIGHT,
+                    VisionGuiTheme.BEVEL_SHADOW,
+                    VisionGuiTheme.BORDER_OUTER);
+
+            // Clean header aligned beside the rank stamp + neutral 1px horizontal divider
+            int headerX = rightX + 36;
+            int maxHeaderW = (rightX + rightW) - headerX;
+            String headerText = Component.translatable(
+                    rank == ModificationStationBlockEntity.RANK_S
+                            ? "gui.vision_goggles.minigame.complete_perfect"
+                            : "gui.vision_goggles.minigame.complete"
+            ).getString();
+            float headerScale = Math.min(0.74f, (maxHeaderW - 2.0f) / Math.max(1, font.width(headerText)));
+            g.pose().pushPose();
+            g.pose().translate(headerX, wy + 24, 50.0f);
+            g.pose().scale(headerScale, headerScale, 1.0f);
+            g.drawString(font, headerText, 0, 0, VisionGuiTheme.TEXT_PRIMARY, true);
+            g.pose().popPose();
+
+            String subText = Component.translatable("gui.vision_goggles.minigame.reveal.ready").getString();
+            float subScale = Math.min(0.64f, (maxHeaderW - 2.0f) / Math.max(1, font.width(subText)));
+            g.pose().pushPose();
+            g.pose().translate(headerX, wy + 35, 50.0f);
+            g.pose().scale(subScale, subScale, 1.0f);
+            g.drawString(font, subText, 0, 0, VisionGuiTheme.TEXT_MUTED, true);
+            g.pose().popPose();
+
+            // Neutral 1px horizontal divider between header/stamp and stat rows
+            g.fill(rightX, wy + 52, rightX + rightW, wy + 53, VisionGuiTheme.BEVEL_SHADOW);
         }
 
         // 0.15–0.80s: Result item at 4x scale with Ease.outBack, gentle sin float & +-5 deg tilt
@@ -3405,11 +3437,10 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             float floatY = (float) Math.sin(t * 3.8f) * 2.4f;
             float tiltDeg = (float) Math.sin(t * 2.5f) * 5.0f;
             int itemCx = wx + 48;
-            int itemCy = wy + 58;
+            int itemCy = wy + 57;
 
-            // Soft spotlight plinth under item
-            g.fill(itemCx - 30, itemCy - 30, itemCx + 30, itemCy + 30, (0x24 << 24) | (accent & 0x00FFFFFF));
-            drawRecessedBox(g, itemCx - 32, itemCy - 32, 64, 64, 0xAA10151A);
+            // Neutral recessed inventory showcase slot under item
+            drawRecessedBox(g, itemCx - 32, itemCy - 32, 64, 64, VisionGuiTheme.BG_INSET);
 
             if (resultIcon != null && !resultIcon.isEmpty() && itemScale > 0.05f) {
                 g.pose().pushPose();
@@ -3442,8 +3473,8 @@ public class GoggleAssemblyMinigame implements StationMinigame {
         if (t >= 0.90f) {
             float dropP = Ease.outCubic((t - 0.90f) / 0.12f);
             float stampScale = 2.4f - 1.4f * dropP;
-            int stampCx = wx + WORK_W - 44;
-            int stampCy = wy + 42;
+            int stampCx = rightX + 16;
+            int stampCy = wy + 33;
             int colIdx = Math.max(0, Math.min(3, 3 - rank));
 
             g.pose().pushPose();
@@ -3457,9 +3488,9 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             g.pose().popPose();
         }
 
-        // 1.20–2.40s: 3 staggered stat rows (0.12s offset each)
-        int statX = wx + 90;
-        int statW = WORK_W - 102;
+        // 1.20–2.40s: 3 staggered stat rows (0.12s offset each), tightened beneath divider
+        int statX = rightX;
+        int statW = rightW;
         if (t >= 1.20f) {
             float p0 = Ease.outCubic((t - 1.20f) / 0.55f);
             int targetPct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
@@ -3468,7 +3499,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                     ? "gui.vision_goggles.minigame.reveal.charge"
                     : "gui.vision_goggles.minigame.reveal.integrity";
             String line0 = Component.translatable(row0Key, curPct).getString();
-            drawRevealStatRow(g, font, statX, wy + 64, statW, line0, accent, p0);
+            drawRevealStatRow(g, font, statX, wy + 59, statW, line0, accent, p0);
         }
         if (t >= 1.32f) {
             float p1 = Ease.outCubic((t - 1.32f) / 0.30f);
@@ -3480,18 +3511,18 @@ public class GoggleAssemblyMinigame implements StationMinigame {
             } else {
                 line1 = Component.translatable("gui.vision_goggles.minigame.reveal.accuracy", perfectHits, req).getString();
             }
-            drawRevealStatRow(g, font, statX, wy + 77, statW, line1, 0xFFE6F0F8, p1);
+            drawRevealStatRow(g, font, statX, wy + 71, statW, line1, VisionGuiTheme.TEXT_PRIMARY, p1);
         }
         if (t >= 1.44f) {
             float p2 = Ease.outCubic((t - 1.44f) / 0.30f);
             String timeStr = String.format(Locale.ROOT, "%.1f", assemblyDurationSeconds);
             String line2 = Component.translatable("gui.vision_goggles.minigame.reveal.time", timeStr).getString();
-            drawRevealStatRow(g, font, statX, wy + 90, statW, line2, 0xFFC0CCD8, p2);
+            drawRevealStatRow(g, font, statX, wy + 83, statW, line2, VisionGuiTheme.TEXT_MUTED, p2);
         }
         if (t >= 1.56f && shouldShowOrdnanceYieldBonus()) {
             float p3 = Ease.outCubic((t - 1.56f) / 0.30f);
             String bonusLine = Component.translatable("gui.vision_goggles.minigame.ordnance.yield_bonus").getString();
-            drawRevealStatRow(g, font, statX, wy + 101, statW, bonusLine, 0xFFFFD84D, p3);
+            drawRevealStatRow(g, font, statX, wy + 95, statW, bonusLine, VisionGuiTheme.ACCENT_WARN, p3);
         }
 
         // Gentle blinking "Click to continue" prompt after skip threshold (0.80s)
@@ -3520,6 +3551,9 @@ public class GoggleAssemblyMinigame implements StationMinigame {
     }
 
     private void renderFooter(GuiGraphics g, Font font, int mx, int my) {
+        if (step == Step.COMPLETE) {
+            return;
+        }
         Component mechanicHint = (mechanic != null && (step == Step.SOLDER || step == Step.CALIBRATE))
                 ? mechanic.getFooterHint(step)
                 : null;
@@ -3542,19 +3576,7 @@ public class GoggleAssemblyMinigame implements StationMinigame {
                 case DATALINK, ANTENNA -> Component.translatable("gui.vision_goggles.minigame.hint.frequency");
                 default -> Component.translatable("gui.vision_goggles.minigame.hint.calibrate");
             };
-            case COMPLETE -> {
-                if (shouldShowOrdnanceYieldBonus()) {
-                    yield Component.translatable("gui.vision_goggles.minigame.ordnance.yield_bonus");
-                }
-                if (hasBatteryProfile()) {
-                    int rank = getRank();
-                    int pct = Math.round(ModificationStationBlockEntity.batteryRatioForRank((byte) rank) * 100.0f);
-                    yield (rank == ModificationStationBlockEntity.RANK_S)
-                            ? Component.translatable("gui.vision_goggles.minigame.complete_perfect_sub")
-                            : Component.translatable("gui.vision_goggles.minigame.reveal.battery_footer", pct);
-                }
-                yield Component.translatable("gui.vision_goggles.minigame.reveal.ready");
-            }
+            case COMPLETE -> Component.empty();
         };
 
         float escScale = 0.68f;
