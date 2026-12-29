@@ -24,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,7 +34,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.GlowItemFrame;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -49,14 +53,57 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = Vision_goggles.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class AutoCaptureClientHandler {
 
     private static final String WORLD_NAME = "vg_autocapture_world";
     private static final long HARD_TIMEOUT_MS = 90_000L;
+    private static final int WALL_START_X = 20;
+    private static final int WALL_Z = 4;
+    private static final int WALL_COLS = 7;
+
+    private static final Map<String, Integer> ITEM_ORDER_OVERRIDES = Map.ofEntries(
+            // 0: Goggles
+            Map.entry("night_vision_goggles", 10),
+            Map.entry("thermal_goggles", 11),
+            Map.entry("hydro_goggles", 12),
+            Map.entry("biometric_goggles", 13),
+            Map.entry("modular_goggles", 14),
+            Map.entry("pro_modular_goggles", 15),
+            // 1: Flashlight / Station / Manual
+            Map.entry("tactical_flashlight", 100),
+            Map.entry("modification_station", 101),
+            Map.entry("tactical_manual", 102),
+            // 2: Modules
+            Map.entry("nvg_module", 200),
+            Map.entry("thermal_module", 201),
+            Map.entry("hydro_module", 202),
+            Map.entry("bio_module", 203),
+            Map.entry("flashlight_module", 204),
+            Map.entry("zoom_module", 205),
+            Map.entry("solar_module", 206),
+            Map.entry("sonar_module", 207),
+            Map.entry("battery_expansion_module", 208),
+            Map.entry("programmable_module", 209),
+            // 3: Components / Battery / Scripts
+            Map.entry("nvg_battery", 300),
+            Map.entry("installation_script", 301),
+            Map.entry("electrical_parts", 302),
+            Map.entry("optical_lens", 303),
+            Map.entry("tactical_frame", 304),
+            Map.entry("flashlight_body", 305),
+            Map.entry("tactical_processor", 306),
+            Map.entry("thermal_core", 307),
+            Map.entry("lifesign_sensor", 308)
+    );
 
     private enum State {
         IDLE,
@@ -70,6 +117,7 @@ public final class AutoCaptureClientHandler {
         SHOT_05_SETUP, SHOT_05_SNAP,
         SHOT_06_SETUP, SHOT_06_SNAP,
         SHOT_07_SETUP, SHOT_07_SNAP,
+        SHOT_08_SETUP, SHOT_08_SNAP,
         CLEANUP_AND_STOP,
         DONE
     }
@@ -78,6 +126,9 @@ public final class AutoCaptureClientHandler {
     private static long startTimeMs = -1L;
     private static int waitTicks = 0;
     private static int baseY = -60;
+    private static int wallCols = WALL_COLS;
+    private static int wallRows = 1;
+    private static int wallItemCount = 0;
     private static boolean manualMode = false;
 
     private AutoCaptureClientHandler() {}
@@ -178,7 +229,7 @@ public final class AutoCaptureClientHandler {
         if (mc.screen instanceof PauseScreen) {
             mc.setScreen(null);
         }
-        if (state == State.SHOT_04_SNAP || state == State.SHOT_05_SNAP || state == State.SHOT_07_SNAP) {
+        if (state == State.SHOT_04_SNAP || state == State.SHOT_05_SNAP || state == State.SHOT_07_SNAP || state == State.SHOT_08_SNAP) {
             mc.getToasts().clear();
             mc.gui.getChat().clearMessages(true);
         }
@@ -386,13 +437,54 @@ public final class AutoCaptureClientHandler {
             }
             case SHOT_07_SNAP -> {
                 grabScreenshot(mc, "07_tactical_manual_ui.png");
+                state = State.SHOT_08_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_08_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = true;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                double fovDeg = mc.options.fov().get();
+                double aspect = mc.getWindow().getWidth() / (double) Math.max(1, mc.getWindow().getHeight());
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(6000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+
+                        double totalWidth = wallCols + 2.0;
+                        double totalHeight = wallRows + 2.0;
+                        double tanHalfV = Math.tan(Math.toRadians(fovDeg / 2.0));
+                        double tanHalfH = tanHalfV * aspect;
+                        double margin = 1.12;
+                        double distV = (totalHeight * 0.5) * margin / tanHalfV;
+                        double distH = (totalWidth * 0.5) * margin / tanHalfH;
+                        double dist = Math.max(distV, distH);
+
+                        double centerX = WALL_START_X + wallCols * 0.5;
+                        double centerY = baseY + (wallRows + 2) * 0.5;
+                        double camZ = WALL_Z - dist;
+                        teleportAndLook(sp, centerX, centerY - 1.62, camZ, 0.0f, 0.0f);
+                    }
+                });
+                state = State.SHOT_08_SNAP;
+                waitTicks = 25;
+            }
+            case SHOT_08_SNAP -> {
+                mc.setScreen(null);
+                grabScreenshot(mc, "08_all_items_wall.png");
                 state = State.CLEANUP_AND_STOP;
                 waitTicks = 8;
             }
             case CLEANUP_AND_STOP -> {
                 restoreClientOptions(mc);
                 state = State.DONE;
-                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 7 screenshots captured successfully.");
+                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 8 screenshots captured successfully ({} items in {}x{} wall).",
+                        wallItemCount, wallCols, wallRows);
                 if (!manualMode) {
                     mc.stop();
                 } else {
@@ -563,6 +655,103 @@ public final class AutoCaptureClientHandler {
             pig.setInvulnerable(true);
             level.addFreshEntity(pig);
         }
+
+        buildItemWall(level);
+    }
+
+    private static List<Item> collectSortedModItems() {
+        List<Map.Entry<ResourceLocation, Item>> entries = new ArrayList<>();
+        for (var entry : ForgeRegistries.ITEMS.getEntries()) {
+            ResourceLocation key = entry.getKey().location();
+            if (Vision_goggles.MOD_ID.equals(key.getNamespace())) {
+                entries.add(Map.entry(key, entry.getValue()));
+            }
+        }
+        entries.sort(Comparator
+                .comparingInt((Map.Entry<ResourceLocation, Item> e) -> getItemSortKey(e.getKey().getPath(), e.getValue()))
+                .thenComparing(e -> e.getKey().getPath()));
+        List<Item> sorted = new ArrayList<>(entries.size());
+        for (var e : entries) {
+            sorted.add(e.getValue());
+        }
+        return sorted;
+    }
+
+    private static int getItemSortKey(String path, Item item) {
+        Integer explicit = ITEM_ORDER_OVERRIDES.get(path);
+        if (explicit != null) {
+            return explicit;
+        }
+        if (item instanceof VisionGogglesItem || path.contains("goggles")) {
+            return 50;
+        }
+        if (item instanceof TacticalFlashlightItem || item instanceof BlockItem || path.contains("manual")) {
+            return 150;
+        }
+        if (path.endsWith("_module")) {
+            return 250;
+        }
+        return 350;
+    }
+
+    private static void buildItemWall(ServerLevel level) {
+        List<Item> items = collectSortedModItems();
+        wallItemCount = items.size();
+        wallCols = Math.min(WALL_COLS, Math.max(1, wallItemCount));
+        wallRows = Math.max(1, (int) Math.ceil(wallItemCount / (double) wallCols));
+
+        int minX = WALL_START_X - 1;
+        int maxX = WALL_START_X + wallCols;
+        int minY = baseY;
+        int maxY = baseY + wallRows + 1;
+
+        // Clear volume & build clean floor in front of the wall
+        for (int x = minX - 2; x <= maxX + 2; x++) {
+            for (int z = WALL_Z - 10; z <= WALL_Z + 1; z++) {
+                level.setBlock(new BlockPos(x, baseY - 1, z), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), 3);
+                for (int y = baseY; y <= maxY + 3; y++) {
+                    level.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        }
+
+        // Discard any previous entities (e.g. GlowItemFrames) in wall area
+        var wallBox = new net.minecraft.world.phys.AABB(
+                minX - 2, baseY - 1, WALL_Z - 10,
+                maxX + 3, maxY + 4, WALL_Z + 2);
+        for (var e : level.getEntities(null, wallBox)) {
+            if (!(e instanceof ServerPlayer)) {
+                e.discard();
+            }
+        }
+
+        // Build backdrop wall: 1-block dark border (deepslate_tiles) + polished_deepslate inner grid
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                boolean border = (x == minX || x == maxX || y == minY || y == maxY);
+                level.setBlock(new BlockPos(x, y, WALL_Z),
+                        (border ? Blocks.DEEPSLATE_TILES : Blocks.POLISHED_DEEPSLATE).defaultBlockState(), 3);
+            }
+        }
+
+        // Mount each registered item in a GlowItemFrame facing NORTH (-Z)
+        // Looking SOUTH (+Z), left-to-right on screen is +X down to -X; top-to-bottom is +Y down to -Y.
+        for (int i = 0; i < items.size(); i++) {
+            int row = i / wallCols;
+            int col = i % wallCols;
+            int x = WALL_START_X + (wallCols - 1 - col);
+            int y = baseY + 1 + (wallRows - 1 - row);
+
+            BlockPos framePos = new BlockPos(x, y, WALL_Z - 1);
+            GlowItemFrame frame = new GlowItemFrame(level, framePos, Direction.NORTH);
+            frame.setItem(new ItemStack(items.get(i)), false);
+            frame.setInvulnerable(true);
+            frame.setSilent(true);
+            level.addFreshEntity(frame);
+        }
+
+        Vision_goggles.LOGGER.info("[VG-AutoCapture] Mounted {} vision_goggles items on {}x{} wall at X=[{}..{}] Y=[{}..{}] Z={}",
+                wallItemCount, wallCols, wallRows, minX, maxX, minY, maxY, WALL_Z);
     }
 
     private static void spawnShowcaseStand(ServerLevel level, double x, double y, double z, ItemStack helmet) {
