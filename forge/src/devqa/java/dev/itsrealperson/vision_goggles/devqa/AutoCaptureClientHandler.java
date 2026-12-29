@@ -5,8 +5,10 @@ import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.block.ModificationStationBlock;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
 import dev.itsrealperson.vision_goggles.client.TacticalPingManager;
+import dev.itsrealperson.vision_goggles.client.VisionRenderer;
 import dev.itsrealperson.vision_goggles.client.gui.ModificationStationScreen;
 import dev.itsrealperson.vision_goggles.client.gui.TacticalManualScreen;
+import dev.itsrealperson.vision_goggles.client.gui.TacticalRadialScreen;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem;
 import dev.itsrealperson.vision_goggles.item.VisionGogglesItem;
@@ -14,9 +16,11 @@ import dev.itsrealperson.vision_goggles.recipe.StationBlueprints;
 import dev.itsrealperson.vision_goggles.registry.ModBlocks;
 import dev.itsrealperson.vision_goggles.registry.ModItems;
 import dev.itsrealperson.vision_goggles.util.ModConstants;
+import dev.itsrealperson.vision_goggles.util.VisionMode;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.tutorial.TutorialSteps;
@@ -25,6 +29,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -35,6 +42,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.TropicalFish;
+import net.minecraft.world.entity.animal.Turtle;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.GlowItemFrame;
 import net.minecraft.world.entity.npc.Villager;
@@ -67,10 +76,12 @@ import java.util.Map;
 public final class AutoCaptureClientHandler {
 
     private static final String WORLD_NAME = "vg_autocapture_world";
-    private static final long HARD_TIMEOUT_MS = 120_000L;
+    private static final long HARD_TIMEOUT_MS = 180_000L;
     private static final int WALL_START_X = 20;
     private static final int WALL_Z = 4;
     private static final int WALL_COLS = 7;
+    private static final int TANK_CENTER_X = -16;
+    private static final int TANK_CENTER_Z = 0;
 
     private static final Map<String, Integer> ITEM_ORDER_OVERRIDES = Map.ofEntries(
             // 0: Goggles
@@ -122,6 +133,10 @@ public final class AutoCaptureClientHandler {
         SHOT_08_SETUP, SHOT_08_SNAP,
         SHOT_09_SETUP, SHOT_09_START_MINIGAME, SHOT_09_SNAP,
         SHOT_10_SETUP, SHOT_10_PING, SHOT_10_SNAP,
+        SHOT_11_SETUP, SHOT_11_SNAP,
+        SHOT_12_SETUP, SHOT_12_WAIT_PULSE, SHOT_12_SNAP,
+        SHOT_13_SETUP, SHOT_13_OPEN_WHEEL, SHOT_13_SNAP,
+        SHOT_14_SETUP, SHOT_14_SNAP,
         CLEANUP_AND_STOP,
         DONE
     }
@@ -129,6 +144,7 @@ public final class AutoCaptureClientHandler {
     private static State state = State.IDLE;
     private static long startTimeMs = -1L;
     private static int waitTicks = 0;
+    private static int sonarWaitGuard = 0;
     private static int baseY = -60;
     private static int wallCols = WALL_COLS;
     private static int wallRows = 1;
@@ -236,7 +252,11 @@ public final class AutoCaptureClientHandler {
         if (state == State.SHOT_04_SNAP || state == State.SHOT_05_SNAP
                 || state == State.SHOT_07_SNAP || state == State.SHOT_08_SNAP
                 || state == State.SHOT_09_START_MINIGAME || state == State.SHOT_09_SNAP
-                || state == State.SHOT_10_PING || state == State.SHOT_10_SNAP) {
+                || state == State.SHOT_10_PING || state == State.SHOT_10_SNAP
+                || state == State.SHOT_11_SETUP || state == State.SHOT_11_SNAP
+                || state == State.SHOT_12_SETUP || state == State.SHOT_12_WAIT_PULSE || state == State.SHOT_12_SNAP
+                || state == State.SHOT_13_SETUP || state == State.SHOT_13_OPEN_WHEEL || state == State.SHOT_13_SNAP
+                || state == State.SHOT_14_SETUP || state == State.SHOT_14_SNAP) {
             mc.getToasts().clear();
             mc.gui.getChat().clearMessages(true);
         }
@@ -598,13 +618,212 @@ public final class AutoCaptureClientHandler {
                 mc.gui.getChat().clearMessages(true);
                 grabScreenshot(mc, "10_tactical_ping_and_hud.png");
                 TacticalPingManager.clear();
+                state = State.SHOT_11_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_11_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                setOpticalZoom(false, 1.0f);
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(6000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        ItemStack hydro = createActiveGoggles(ModItems.HYDRO_GOGGLES.get());
+                        sp.setItemSlot(EquipmentSlot.HEAD, hydro);
+                        sp.inventoryMenu.broadcastChanges();
+                        sp.inventoryMenu.sendAllDataToRemote();
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        teleportAndLook(sp, TANK_CENTER_X + 0.5, baseY + 0.6, TANK_CENTER_Z - 2.3, 0.0f, 6.0f);
+                    }
+                });
+                state = State.SHOT_11_SNAP;
+                waitTicks = 34;
+            }
+            case SHOT_11_SNAP -> {
+                mc.setScreen(null);
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "11_hydro_underwater.png");
+                state = State.SHOT_12_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_12_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                sonarWaitGuard = 0;
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(18000L);
+                    // Spawn two targets directly behind the z=4 stone wall inside the 3.5x zoomed FOV
+                    Villager sonarVillager = EntityType.VILLAGER.create(level);
+                    if (sonarVillager != null) {
+                        sonarVillager.moveTo(-0.5, baseY, 1.8, 0.0f, 0.0f);
+                        sonarVillager.setNoAi(true);
+                        sonarVillager.setInvulnerable(true);
+                        level.addFreshEntity(sonarVillager);
+                    }
+                    Pig sonarPig = EntityType.PIG.create(level);
+                    if (sonarPig != null) {
+                        sonarPig.moveTo(1.5, baseY, 1.8, 0.0f, 0.0f);
+                        sonarPig.setNoAi(true);
+                        sonarPig.setInvulnerable(true);
+                        level.addFreshEntity(sonarPig);
+                    }
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        ItemStack proZoomSonar = createProGogglesWithModules(
+                                true,
+                                VisionMode.NIGHT_VISION.getId(),
+                                ModConstants.ID_NIGHT_VISION,
+                                ModConstants.ID_ZOOM,
+                                ModConstants.ID_SONAR
+                        );
+                        proZoomSonar.getOrCreateTag().putInt(ModConstants.TAG_SONAR_MODE, 0);
+                        sp.setItemSlot(EquipmentSlot.HEAD, proZoomSonar);
+                        sp.inventoryMenu.broadcastChanges();
+                        sp.inventoryMenu.sendAllDataToRemote();
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        // Stand on the +Z side of the z=4 stone brick wall looking -Z through it
+                        teleportAndLook(sp, 0.5, baseY + 0.3, 9.5, 180.0f, 3.0f);
+                    }
+                });
+                state = State.SHOT_12_WAIT_PULSE;
+                waitTicks = 30;
+            }
+            case SHOT_12_WAIT_PULSE -> {
+                mc.setScreen(null);
+                setOpticalZoom(true, 3.5f);
+                sonarWaitGuard++;
+                long sonarPhase = mc.level.getGameTime() % 200L;
+                // Wait for SonarRadarModule's active pulse window (phase 8..22 -> bright [ECHO Xm] + expanding ring)
+                if ((sonarPhase >= 8L && sonarPhase <= 22L && VisionRenderer.getCurrentZoomFactor() >= 3.2f)
+                        || sonarWaitGuard > 220) {
+                    setSonarPulseTimer(16);
+                    state = State.SHOT_12_SNAP;
+                    waitTicks = 1;
+                }
+            }
+            case SHOT_12_SNAP -> {
+                mc.setScreen(null);
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "12_optical_zoom_and_sonar.png");
+                setOpticalZoom(false, 1.0f);
+                state = State.SHOT_13_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_13_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                setOpticalZoom(false, 1.0f);
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(6000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        ItemStack fullWheelPro = createProGogglesWithModules(
+                                false,
+                                VisionMode.NIGHT_VISION.getId(),
+                                ModConstants.ID_NIGHT_VISION,
+                                ModConstants.ID_THERMAL,
+                                ModConstants.ID_HYDRO,
+                                ModConstants.ID_BIOMETRIC,
+                                ModConstants.ID_ZOOM,
+                                ModConstants.ID_SONAR,
+                                ModConstants.ID_FLASHLIGHT
+                        );
+                        sp.setItemSlot(EquipmentSlot.HEAD, fullWheelPro);
+                        sp.inventoryMenu.broadcastChanges();
+                        sp.inventoryMenu.sendAllDataToRemote();
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        teleportAndLook(sp, 0.5, baseY + 0.8, -3.8, 0.0f, 10.0f);
+                    }
+                });
+                state = State.SHOT_13_OPEN_WHEEL;
+                waitTicks = 20;
+            }
+            case SHOT_13_OPEN_WHEEL -> {
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                mc.setScreen(new TacticalRadialScreen() {
+                    @Override
+                    public void tick() {
+                        // Keep radial wheel open during automated screenshot capture without holding key
+                    }
+
+                    @Override
+                    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+                        super.render(guiGraphics, this.width / 2, this.height / 2 - 48, partialTick);
+                    }
+                });
+                state = State.SHOT_13_SNAP;
+                waitTicks = 10;
+            }
+            case SHOT_13_SNAP -> {
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "13_radial_wheel.png");
+                mc.setScreen(null);
+                state = State.SHOT_14_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_14_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                setOpticalZoom(false, 1.0f);
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(18000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        ItemStack luaRadarPro = createProGogglesWithModules(
+                                true,
+                                VisionMode.NIGHT_VISION.getId(),
+                                ModConstants.ID_NIGHT_VISION,
+                                ModConstants.ID_SONAR,
+                                "vision_goggles:radar_amenazas"
+                        );
+                        luaRadarPro.getOrCreateTag().putInt(ModConstants.TAG_SONAR_MODE, 0);
+                        sp.setItemSlot(EquipmentSlot.HEAD, luaRadarPro);
+                        sp.inventoryMenu.broadcastChanges();
+                        sp.inventoryMenu.sendAllDataToRemote();
+                        sp.getAbilities().mayfly = true;
+                        sp.getAbilities().flying = true;
+                        sp.onUpdateAbilities();
+                        teleportAndLook(sp, 0.5, baseY + 0.8, -3.8, 0.0f, 10.0f);
+                    }
+                });
+                state = State.SHOT_14_SNAP;
+                waitTicks = 38;
+            }
+            case SHOT_14_SNAP -> {
+                mc.setScreen(null);
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "14_lua_hud_radar.png");
                 state = State.CLEANUP_AND_STOP;
                 waitTicks = 8;
             }
             case CLEANUP_AND_STOP -> {
                 restoreClientOptions(mc);
                 state = State.DONE;
-                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 10 screenshots captured successfully ({} items in {}x{} wall).",
+                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 14 screenshots captured successfully ({} items in {}x{} wall).",
                         wallItemCount, wallCols, wallRows);
                 if (!manualMode) {
                     mc.stop();
@@ -618,9 +837,61 @@ public final class AutoCaptureClientHandler {
 
     private static void restoreClientOptions(Minecraft mc) {
         TacticalPingManager.clear();
+        setOpticalZoom(false, 1.0f);
         mc.setScreen(null);
         mc.options.hideGui = false;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
+    }
+
+    private static void setOpticalZoom(boolean locked, float zoomFactor) {
+        try {
+            var fLocked = VisionRenderer.class.getDeclaredField("zoomLocked");
+            fLocked.setAccessible(true);
+            fLocked.setBoolean(null, locked);
+
+            var fActive = VisionRenderer.class.getDeclaredField("zoomActive");
+            fActive.setAccessible(true);
+            fActive.setBoolean(null, locked);
+
+            var fTarget = VisionRenderer.class.getDeclaredField("targetZoomFactor");
+            fTarget.setAccessible(true);
+            fTarget.setFloat(null, zoomFactor);
+
+            var fCurrent = VisionRenderer.class.getDeclaredField("currentZoomFactor");
+            fCurrent.setAccessible(true);
+            fCurrent.setFloat(null, zoomFactor);
+
+            var fZoom = VisionRenderer.class.getDeclaredField("currentZoom");
+            fZoom.setAccessible(true);
+            fZoom.setFloat(null, 1.0f / Math.max(1.0f, zoomFactor));
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.error("[VG-AutoCapture] Failed to set optical zoom state", t);
+        }
+    }
+
+    private static void setSonarPulseTimer(int ticks) {
+        try {
+            var fTimer = VisionRenderer.class.getDeclaredField("sonarPulseTimer");
+            fTimer.setAccessible(true);
+            fTimer.setInt(null, ticks);
+        } catch (Throwable t) {
+            Vision_goggles.LOGGER.error("[VG-AutoCapture] Failed to set sonarPulseTimer", t);
+        }
+    }
+
+    private static ItemStack createProGogglesWithModules(boolean active, int modeId, String... moduleIds) {
+        ModularGogglesItem proItem = (ModularGogglesItem) ModItems.PRO_MODULAR_GOGGLES.get();
+        ItemStack pro = new ItemStack(proItem);
+        CompoundTag nbt = pro.getOrCreateTag();
+        ListTag modules = new ListTag();
+        for (String id : moduleIds) {
+            modules.add(StringTag.valueOf(id));
+        }
+        nbt.put(ModConstants.TAG_MODULES, modules);
+        nbt.putFloat(ModConstants.TAG_BATTERY, (float) proItem.getBatteryCapacity(pro));
+        nbt.putBoolean(ModConstants.TAG_ACTIVE, active);
+        nbt.putInt(ModConstants.TAG_MODE, modeId);
+        return pro;
     }
 
     private static void grabScreenshot(Minecraft mc, String filename) {
@@ -778,7 +1049,103 @@ public final class AutoCaptureClientHandler {
             level.addFreshEntity(pig);
         }
 
+        // Clean stone floor behind z=4 wall for Shot 12 (sonar + optical zoom through stone wall)
+        for (int x = -5; x <= 5; x++) {
+            for (int z = 5; z <= 11; z++) {
+                level.setBlock(new BlockPos(x, baseY - 1, z), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), 3);
+                for (int y = 0; y <= 5; y++) {
+                    level.setBlock(new BlockPos(x, baseY + y, z), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        }
+
         buildItemWall(level);
+        buildUnderwaterTank(level);
+    }
+
+    private static void buildUnderwaterTank(ServerLevel level) {
+        int minX = TANK_CENTER_X - 3;
+        int maxX = TANK_CENTER_X + 3;
+        int minZ = TANK_CENTER_Z - 3;
+        int maxZ = TANK_CENTER_Z + 3;
+        int minY = baseY;
+        int maxY = baseY + 4;
+
+        // Clear tank volume & discard any previous aquatic entities
+        var tankBox = new net.minecraft.world.phys.AABB(
+                minX - 2, baseY - 2, minZ - 2,
+                maxX + 3, maxY + 3, maxZ + 3);
+        for (var e : level.getEntities(null, tankBox)) {
+            if (!(e instanceof ServerPlayer)) {
+                e.discard();
+            }
+        }
+
+        // Build 7x5x7 interior prismarine/deepslate water tank with outer casing
+        for (int x = minX - 1; x <= maxX + 1; x++) {
+            for (int z = minZ - 1; z <= maxZ + 1; z++) {
+                boolean outerWall = (x == minX - 1 || x == maxX + 1 || z == minZ - 1 || z == maxZ + 1);
+                // Floor at baseY - 1
+                boolean floorLantern = !outerWall && (Math.abs(x - TANK_CENTER_X) == 2 && Math.abs(z - TANK_CENTER_Z) == 2);
+                level.setBlock(new BlockPos(x, baseY - 1, z),
+                        (floorLantern ? Blocks.SEA_LANTERN
+                                : ((x + z) % 2 == 0 ? Blocks.PRISMARINE_BRICKS : Blocks.POLISHED_DEEPSLATE)).defaultBlockState(), 3);
+
+                for (int y = minY; y <= maxY; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (outerWall) {
+                        boolean wallLantern = (z == maxZ + 1 && y == minY + 2 && (x == TANK_CENTER_X - 2 || x == TANK_CENTER_X + 2));
+                        level.setBlock(pos,
+                                (wallLantern ? Blocks.SEA_LANTERN
+                                        : (y == minY || y == maxY ? Blocks.DEEPSLATE_BRICKS : Blocks.DARK_PRISMARINE)).defaultBlockState(), 3);
+                    } else {
+                        level.setBlock(pos, Blocks.WATER.defaultBlockState(), 3);
+                    }
+                }
+                // Clear air above tank
+                level.setBlock(new BlockPos(x, maxY + 1, z), Blocks.AIR.defaultBlockState(), 3);
+            }
+        }
+
+        // Place kelp & seagrass along the far flanks so underwater clarity & depth pop
+        int[][] kelpCols = {
+                {minX, maxZ}, {minX + 1, maxZ}, {maxX, maxZ}, {maxX - 1, maxZ},
+                {minX, maxZ - 1}, {maxX, maxZ - 1}
+        };
+        for (int[] col : kelpCols) {
+            level.setBlock(new BlockPos(col[0], minY, col[1]), Blocks.KELP_PLANT.defaultBlockState(), 3);
+            level.setBlock(new BlockPos(col[0], minY + 1, col[1]), Blocks.KELP_PLANT.defaultBlockState(), 3);
+            level.setBlock(new BlockPos(col[0], minY + 2, col[1]), Blocks.KELP.defaultBlockState(), 3);
+        }
+        level.setBlock(new BlockPos(TANK_CENTER_X - 2, minY, TANK_CENTER_Z + 2), Blocks.SEAGRASS.defaultBlockState(), 3);
+        level.setBlock(new BlockPos(TANK_CENTER_X + 2, minY, TANK_CENTER_Z + 2), Blocks.SEAGRASS.defaultBlockState(), 3);
+        level.setBlock(new BlockPos(TANK_CENTER_X, minY, TANK_CENTER_Z + 3), Blocks.SEAGRASS.defaultBlockState(), 3);
+
+        // Spawn Turtle + 2 Tropical Fish suspended cleanly inside the tank
+        Turtle turtle = EntityType.TURTLE.create(level);
+        if (turtle != null) {
+            turtle.moveTo(TANK_CENTER_X + 1.1, baseY + 1.5, TANK_CENTER_Z + 1.8, 155.0f, 0.0f);
+            turtle.setNoAi(true);
+            turtle.setNoGravity(true);
+            turtle.setInvulnerable(true);
+            level.addFreshEntity(turtle);
+        }
+        TropicalFish fish1 = EntityType.TROPICAL_FISH.create(level);
+        if (fish1 != null) {
+            fish1.moveTo(TANK_CENTER_X - 1.0, baseY + 2.2, TANK_CENTER_Z + 1.5, 130.0f, 0.0f);
+            fish1.setNoAi(true);
+            fish1.setNoGravity(true);
+            fish1.setInvulnerable(true);
+            level.addFreshEntity(fish1);
+        }
+        TropicalFish fish2 = EntityType.TROPICAL_FISH.create(level);
+        if (fish2 != null) {
+            fish2.moveTo(TANK_CENTER_X + 0.1, baseY + 2.4, TANK_CENTER_Z + 2.4, -140.0f, 0.0f);
+            fish2.setNoAi(true);
+            fish2.setNoGravity(true);
+            fish2.setInvulnerable(true);
+            level.addFreshEntity(fish2);
+        }
     }
 
     private static List<Item> collectSortedModItems() {
