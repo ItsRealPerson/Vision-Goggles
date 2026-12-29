@@ -24,15 +24,10 @@ public class GogglesStatusModule implements IHudModule {
         CompoundTag nbt = goggles.getTag();
         if (nbt == null) return;
 
-        // 1. Renderizar Modo de Visión Actual (Arriba a la Derecha)
+        // 1. Renderizar Modo de Visión Actual (Abajo a la Derecha)
         boolean isServerActive = nbt.getBoolean(ModConstants.TAG_ACTIVE);
-        int modeId = nbt.contains(ModConstants.TAG_MODE) ? nbt.getInt(ModConstants.TAG_MODE) : -1;
-        VisionMode mode = VisionMode.byId(modeId);
-        
+        VisionMode mode = dev.itsrealperson.vision_goggles.item.VisionGogglesItem.getActiveVisionMode(goggles);
         boolean showMode = isServerActive && mode != null;
-        if (showMode && goggles.getItem() instanceof dev.itsrealperson.vision_goggles.item.ModularGogglesItem modular) {
-            showMode = modular.getModes(goggles).contains(mode);
-        }
 
         if (showMode) {
             Component modeName = mode.getDisplayName();

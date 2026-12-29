@@ -2,10 +2,56 @@ plugins {
     id 'com.github.johnrengelman.shadow'
 }
 
+sourceSets {
+    devqa {
+        java {
+            srcDirs = ['src/devqa/java']
+        }
+        resources {
+            srcDirs = ['src/devqa/resources']
+        }
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
 loom {
     forge {
         mixinConfig "vision_goggles.mixins.json"
         mixinConfig "vision_goggles.forge.mixins.json"
+    }
+
+    mods {
+        "vision_goggles" {
+            sourceSet sourceSets.main
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('gametest') }
+                    || (project.hasProperty('autoCapture') && project.property('autoCapture').toString().toBoolean())
+                    || (project.hasProperty('devqa') && project.property('devqa').toString().toBoolean())) {
+                sourceSet sourceSets.devqa
+            }
+        }
+    }
+
+    runs {
+        client {
+            if (project.hasProperty('autoCapture') && project.property('autoCapture').toString().toBoolean()) {
+                vmArg '-Dvision_goggles.autoCapture=true'
+                programArgs '--width', '1280', '--height', '720'
+                runDir 'run/autocapture'
+                source sourceSets.devqa
+            } else if (project.hasProperty('devqa') && project.property('devqa').toString().toBoolean()) {
+                source sourceSets.devqa
+            }
+        }
+        gameTestServer {
+            server()
+            name 'Forge GameTest Server'
+            source sourceSets.devqa
+            vmArg '-Dforge.enabledGameTestNamespaces=vision_goggles'
+            vmArg '-Dforge.gameTestServer=true'
+            ideConfigGenerated true
+            runDir 'run/gametest'
+        }
     }
 }
 
@@ -42,9 +88,11 @@ dependencies {
 
     // Geckolib
     modImplementation "software.bernie.geckolib:geckolib-forge-${rootProject.minecraft_version}:${rootProject.geckolib_version}"
+    forgeRuntimeLibrary "com.eliotlash.mclib:mclib:20"
 
     // Lua Scripting Engine (provided at runtime by vision_core, relocated to match)
     implementation "org.luaj:luaj-jse:3.0.1"
+    forgeRuntimeLibrary "org.luaj:luaj-jse:3.0.1"
 
     // JEI Forge API (Compile only)
     modCompileOnly "mezz.jei:jei-${rootProject.minecraft_version}-forge-api:${rootProject.jei_version}"
@@ -55,6 +103,13 @@ dependencies {
     // Vision Core library modules (loaded as a separate mod at runtime)
     implementation(project(path: ':core-common', configuration: 'namedElements')) { transitive false }
     implementation(project(path: ':core-forge', configuration: 'namedElements')) { transitive false }
+    developmentForge(project(path: ':core-common', configuration: 'namedElements')) { transitive false }
+
+    // Optional local compat mods for dev/QA testing (never packaged in production JAR)
+    def devCompatDir = rootProject.file('run/dev-compat-mods')
+    if (devCompatDir.exists()) {
+        modLocalRuntime fileTree(dir: devCompatDir, include: '*.jar')
+    }
 }
 
 processResources {
@@ -87,4 +142,26 @@ components.java {
     withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
         skip()
     }
+}
+
+// Dedicated Dev/QA JAR bundling main + shadowBundle + devqa (GameTests, AutoCapture, /vgqa)
+// Production shadowJar / remapJar remain completely untouched with ZERO devqa classes.
+tasks.register('devQaShadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    dependsOn classes, devqaClasses
+    from sourceSets.main.output
+    from sourceSets.devqa.output
+    exclude "fabric.mod.json"
+    exclude "architectury.common.json"
+    exclude "META-INF/services/**"
+
+    configurations = [project.configurations.shadowBundle]
+    archiveClassifier = 'devqa-shadow'
+
+    relocate 'org.luaj', 'dev.itsrealperson.vision_core.shadow.org.luaj'
+}
+
+tasks.register('devQaJar', net.fabricmc.loom.task.RemapJarTask) {
+    dependsOn tasks.named('devQaShadowJar')
+    inputFile.set(tasks.named('devQaShadowJar').flatMap { it.archiveFile })
+    archiveClassifier = 'devqa'
 }
