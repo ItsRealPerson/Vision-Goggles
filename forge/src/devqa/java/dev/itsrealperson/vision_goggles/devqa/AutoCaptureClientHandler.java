@@ -4,6 +4,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import dev.itsrealperson.vision_goggles.Vision_goggles;
 import dev.itsrealperson.vision_goggles.block.ModificationStationBlock;
 import dev.itsrealperson.vision_goggles.block.entity.ModificationStationBlockEntity;
+import dev.itsrealperson.vision_goggles.client.TacticalPingManager;
+import dev.itsrealperson.vision_goggles.client.gui.ModificationStationScreen;
 import dev.itsrealperson.vision_goggles.client.gui.TacticalManualScreen;
 import dev.itsrealperson.vision_goggles.item.ModularGogglesItem;
 import dev.itsrealperson.vision_goggles.item.TacticalFlashlightItem;
@@ -65,7 +67,7 @@ import java.util.Map;
 public final class AutoCaptureClientHandler {
 
     private static final String WORLD_NAME = "vg_autocapture_world";
-    private static final long HARD_TIMEOUT_MS = 90_000L;
+    private static final long HARD_TIMEOUT_MS = 120_000L;
     private static final int WALL_START_X = 20;
     private static final int WALL_Z = 4;
     private static final int WALL_COLS = 7;
@@ -118,6 +120,8 @@ public final class AutoCaptureClientHandler {
         SHOT_06_SETUP, SHOT_06_SNAP,
         SHOT_07_SETUP, SHOT_07_SNAP,
         SHOT_08_SETUP, SHOT_08_SNAP,
+        SHOT_09_SETUP, SHOT_09_START_MINIGAME, SHOT_09_SNAP,
+        SHOT_10_SETUP, SHOT_10_PING, SHOT_10_SNAP,
         CLEANUP_AND_STOP,
         DONE
     }
@@ -229,7 +233,10 @@ public final class AutoCaptureClientHandler {
         if (mc.screen instanceof PauseScreen) {
             mc.setScreen(null);
         }
-        if (state == State.SHOT_04_SNAP || state == State.SHOT_05_SNAP || state == State.SHOT_07_SNAP || state == State.SHOT_08_SNAP) {
+        if (state == State.SHOT_04_SNAP || state == State.SHOT_05_SNAP
+                || state == State.SHOT_07_SNAP || state == State.SHOT_08_SNAP
+                || state == State.SHOT_09_START_MINIGAME || state == State.SHOT_09_SNAP
+                || state == State.SHOT_10_PING || state == State.SHOT_10_SNAP) {
             mc.getToasts().clear();
             mc.gui.getChat().clearMessages(true);
         }
@@ -477,13 +484,127 @@ public final class AutoCaptureClientHandler {
             case SHOT_08_SNAP -> {
                 mc.setScreen(null);
                 grabScreenshot(mc, "08_all_items_wall.png");
+                state = State.SHOT_09_SETUP;
+                waitTicks = 10;
+            }
+            case SHOT_09_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(6000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        clearPlayerGear(sp);
+                        teleportAndLook(sp, 0.5, baseY + 0.5, -1.65, 0.0f, 24.0f);
+                        BlockPos stationPos = new BlockPos(0, baseY, 0);
+                        if (level.getBlockEntity(stationPos) instanceof ModificationStationBlockEntity station) {
+                            StationBlueprints.Blueprint bp = StationBlueprints.byId("night_vision_goggles");
+                            if (bp != null && !StationBlueprints.areAllStaged(station.getStagedItems(), bp)) {
+                                station.selectBlueprint(sp, bp.id());
+                                for (int i = 0; i < bp.ingredients().size(); i++) {
+                                    station.addIngredient(sp, i);
+                                }
+                            }
+                            dev.architectury.registry.menu.MenuRegistry.openExtendedMenu(sp, station);
+                        }
+                    }
+                });
+                state = State.SHOT_09_START_MINIGAME;
+                waitTicks = 18;
+            }
+            case SHOT_09_START_MINIGAME -> {
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                if (mc.screen instanceof ModificationStationScreen stationScreen) {
+                    try {
+                        java.lang.reflect.Method m = ModificationStationScreen.class.getDeclaredMethod("onAssembleButtonPressed");
+                        m.setAccessible(true);
+                        m.invoke(stationScreen);
+                    } catch (Throwable t) {
+                        Vision_goggles.LOGGER.error("[VG-AutoCapture] Failed to trigger assembly minigame", t);
+                    }
+                } else {
+                    Vision_goggles.LOGGER.warn("[VG-AutoCapture] Expected ModificationStationScreen, got {}", mc.screen);
+                }
+                state = State.SHOT_09_SNAP;
+                waitTicks = 16;
+            }
+            case SHOT_09_SNAP -> {
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "09_station_minigame_ui.png");
+                if (mc.player != null) {
+                    mc.player.closeContainer();
+                }
+                mc.setScreen(null);
+                state = State.SHOT_10_SETUP;
+                waitTicks = 12;
+            }
+            case SHOT_10_SETUP -> {
+                mc.setScreen(null);
+                mc.options.hideGui = false;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                TacticalPingManager.clear();
+                server.execute(() -> {
+                    ServerLevel level = server.overworld();
+                    level.setDayTime(18000L);
+                    ServerPlayer sp = getSingleplayer(server);
+                    if (sp != null) {
+                        sp.closeContainer();
+                        clearPlayerGear(sp);
+                        ItemStack bio = createActiveGoggles(ModItems.BIOMETRIC_GOGGLES.get());
+                        sp.setItemSlot(EquipmentSlot.HEAD, bio);
+                        sp.inventoryMenu.broadcastChanges();
+                        sp.inventoryMenu.sendAllDataToRemote();
+                        teleportAndLook(sp, 0.5, baseY + 0.8, -3.8, -14.0f, 10.0f);
+                    }
+                });
+                state = State.SHOT_10_PING;
+                waitTicks = 28;
+            }
+            case SHOT_10_PING -> {
+                mc.setScreen(null);
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                var searchBox = new net.minecraft.world.phys.AABB(-6, baseY - 2, -4, 6, baseY + 6, 6);
+                List<Villager> villagers = mc.level.getEntitiesOfClass(Villager.class, searchBox);
+                if (!villagers.isEmpty()) {
+                    Villager v = villagers.get(0);
+                    TacticalPingManager.onPingReceived(
+                            mc.player.getUUID(),
+                            mc.player.getName().getString(),
+                            v.getX(),
+                            v.getY() + v.getBbHeight() * 0.65,
+                            v.getZ(),
+                            v.getId(),
+                            v.getDisplayName().getString()
+                    );
+                } else {
+                    TacticalPingManager.onPingReceived(
+                            mc.player.getUUID(),
+                            mc.player.getName().getString(),
+                            3.2, baseY + 1.3, 0.5,
+                            -1, "Villager"
+                    );
+                }
+                state = State.SHOT_10_SNAP;
+                waitTicks = 18;
+            }
+            case SHOT_10_SNAP -> {
+                mc.setScreen(null);
+                mc.getToasts().clear();
+                mc.gui.getChat().clearMessages(true);
+                grabScreenshot(mc, "10_tactical_ping_and_hud.png");
+                TacticalPingManager.clear();
                 state = State.CLEANUP_AND_STOP;
                 waitTicks = 8;
             }
             case CLEANUP_AND_STOP -> {
                 restoreClientOptions(mc);
                 state = State.DONE;
-                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 8 screenshots captured successfully ({} items in {}x{} wall).",
+                Vision_goggles.LOGGER.info("[VG-AutoCapture] All 10 screenshots captured successfully ({} items in {}x{} wall).",
                         wallItemCount, wallCols, wallRows);
                 if (!manualMode) {
                     mc.stop();
@@ -496,6 +617,7 @@ public final class AutoCaptureClientHandler {
     }
 
     private static void restoreClientOptions(Minecraft mc) {
+        TacticalPingManager.clear();
         mc.setScreen(null);
         mc.options.hideGui = false;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
